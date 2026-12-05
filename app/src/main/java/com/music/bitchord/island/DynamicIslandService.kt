@@ -33,6 +33,7 @@ import com.music.bitchord.MainActivity
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DynamicIslandPosition
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,12 +77,18 @@ object DynamicIsland {
      */
     fun repostNotification(context: Context) {
         if (!AppSettings.dynamicIslandEnabled.value || !canDrawOverlays(context)) return
-        ContextCompat.startForegroundService(
-            context,
-            Intent(context, DynamicIslandService::class.java).apply {
-                action = DynamicIslandService.ACTION_REPOST_NOTIFICATION
-            },
-        )
+        // startForegroundService throws on API 31+ when the app is in the
+        // background without an exemption — the same throw the sync path
+        // already guards. A refused re-post only costs the notification
+        // rebuild, never the app.
+        runCatching {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, DynamicIslandService::class.java).apply {
+                    action = DynamicIslandService.ACTION_REPOST_NOTIFICATION
+                },
+            )
+        }
     }
 
     /** The system screen that grants the overlay permission, for the Settings row. */
@@ -106,7 +113,23 @@ object DynamicIsland {
  */
 class DynamicIslandService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /**
+     * A crash inside the island must never take the app down: the service
+     * starts itself from the main screen's first composition, so a throw
+     * here — in the overlay window, the recomposer, the Visualizer — used
+     * to kill the whole app right after the splash, with no way back in
+     * because the switch that starts it stays on. On any uncaught
+     * exception the island stops itself and switches itself off, so the
+     * app can always open and the island can be turned back on from
+     * Settings once the cause is fixed.
+     */
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, _ ->
+                runCatching { AppSettings.setDynamicIslandEnabled(false) }
+                runCatching { stopSelf() }
+            },
+    )
 
     /** The EQ's live magnitudes, one per bar, while the Visualizer holds. */
     private val _eqLevels = MutableStateFlow(FloatArray(EQ_BARS))

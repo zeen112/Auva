@@ -19,7 +19,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 
 /**
- * The launch screen, and the app's only splash: the splash video full screen.
+ * The launch screen, and the app's only splash: the splash video centred
+ * with a small margin, at 92% of full-bleed cover size.
  *
  * There used to be two splashes back to back — the SplashScreen API's static
  * Auva icon, held until the video's first frame, and then the video itself,
@@ -85,10 +86,14 @@ class SplashActivity : AppCompatActivity() {
                 val width = root.width
                 val height = root.height
                 if (width <= 0 || height <= 0) return
+                // Cover scale, then slightly smaller: the video sits centred
+                // with a #121212 margin around it instead of filling the
+                // whole window edge to edge. Both dimensions scale by the
+                // same factor, so the aspect ratio is never distorted.
                 val scale = maxOf(
                     width / VIDEO_WIDTH.toFloat(),
                     height / VIDEO_HEIGHT.toFloat(),
-                )
+                ) * VIDEO_SCALE
                 surface.layoutParams = FrameLayout.LayoutParams(
                     (VIDEO_WIDTH * scale).toInt(),
                     (VIDEO_HEIGHT * scale).toInt(),
@@ -158,13 +163,29 @@ class SplashActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        // Leaving the splash (home, another app) stops the video; coming back
-        // restarts the activity from scratch rather than resuming mid-splash.
-        if (!wentNext) finish()
+        // Never finish here: pausing is also what happens for an instant
+        // when the main screen starts, and finishing on any pause meant a
+        // hiccup in that handoff — or an incoming call, the screen going
+        // off, any transient pause — could leave the app with no activity
+        // at all. Pause the video instead, and stop the safety timeout so
+        // it cannot carry the user into the main screen from the
+        // background; onResume puts both back.
+        player?.pause()
+        handler.removeCallbacks(safetyTimeout)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!wentNext) {
+            player?.play()
+            handler.removeCallbacks(safetyTimeout)
+            handler.postDelayed(safetyTimeout, SAFETY_TIMEOUT_MS)
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(safetyTimeout)
+        handler.removeCallbacks(retryNext)
         player?.release()
         player = null
         super.onDestroy()
@@ -172,11 +193,30 @@ class SplashActivity : AppCompatActivity() {
 
     private fun goNext() {
         if (wentNext) return
-        wentNext = true
+        goNextAttempts++
         handler.removeCallbacks(safetyTimeout)
-        startActivity(Intent(this, MainActivity::class.java))
-        finish()
+        val intent = Intent(this, MainActivity::class.java)
+        // Starting the main screen must never silently fail: if the start
+        // throws, the splash used to finish anyway and the app simply
+        // vanished. Retry once with NEW_TASK; if that also fails, stay on
+        // the fallback view and try again a few times instead of closing
+        // — a tap retries by hand after the attempts run out.
+        val started = runCatching { startActivity(intent) }.isSuccess ||
+            runCatching {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        if (started) {
+            wentNext = true
+            finish()
+        } else if (goNextAttempts < MAX_GO_NEXT_ATTEMPTS) {
+            fallbackView.visibility = View.VISIBLE
+            handler.postDelayed(retryNext, RETRY_DELAY_MS)
+        } else {
+            fallbackView.visibility = View.VISIBLE
+        }
     }
+
+    private val retryNext = Runnable { goNext() }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -184,6 +224,10 @@ class SplashActivity : AppCompatActivity() {
         const val ASSET_URI = "asset:///splash.mp4"
         const val SAFETY_TIMEOUT_MS = 12_000L
         const val FALLBACK_HOLD_MS = 1_200L
+        const val RETRY_DELAY_MS = 1_500L
+        const val MAX_GO_NEXT_ATTEMPTS = 5
+        /** How much of the full-bleed cover size the video is shown at. */
+        const val VIDEO_SCALE = 0.92f
         /** The video's own size: 9:16 — see the surface sizing in [onCreate]. */
         const val VIDEO_WIDTH = 720
         const val VIDEO_HEIGHT = 1280
