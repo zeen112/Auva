@@ -4,7 +4,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.infiniteTransition
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -95,7 +94,10 @@ fun StreakFlame(
         StreakTier.HOT -> 3
         StreakTier.LEGENDARY -> 5
     }
-    val embers = (0 until emberCount).map { index ->
+    // Always five animations, however many embers are drawn: the count of
+    // @Composable calls must not change when the streak crosses a tier, or
+    // composition slots shift under the ones after them.
+    val embers = (0 until MAX_EMBERS).map { index ->
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -118,8 +120,10 @@ fun StreakFlame(
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
             },
     ) {
-        val w = size.width
-        val h = size.height
+        // `size` here is the canvas's own pixel size, not the flame's [size]
+        // parameter above — hence the explicit receiver.
+        val w = this.size.width
+        val h = this.size.height
         if (tier == StreakTier.LEGENDARY) {
             // The gold glow behind the flame, soft and wide.
             drawCircle(
@@ -131,7 +135,7 @@ fun StreakFlame(
         drawFlame(w, h, 1f, tier.outer)
         drawFlame(w, h, 0.55f, tier.inner)
         if (!reduceMotion) {
-            embers.forEachIndexed { index, progress ->
+            embers.take(emberCount).forEachIndexed { index, progress ->
                 val p by progress
                 val x = w * (0.32f + 0.14f * index + 0.05f * kotlin.math.sin(p * 6.28f + index))
                 val y = h * (0.30f - 0.55f * p)
@@ -178,6 +182,9 @@ private fun streakTier(days: Int): StreakTier = when {
     days >= 7 -> StreakTier.HOT
     else -> StreakTier.WARM
 }
+
+/** How many ember animations exist; fewer are drawn on the lower tiers. */
+private const val MAX_EMBERS = 5
 
 /**
  * The streak beside the Replay button on Home: a flame and the live count,
