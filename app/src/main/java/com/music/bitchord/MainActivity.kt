@@ -592,10 +592,6 @@ private fun BitChordApp(
     // and the page is a sibling of the bar rather than a child.
     val navBarScroll = rememberFloatingTabBarScrollConnection()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    // Explore loads the first time it's shown, not at launch beside Home.
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
-    }
     /**
      * Whether the player's sheet is up. The player is always a full-screen
      * take-over raised over the page, on every window size — the library
@@ -603,25 +599,14 @@ private fun BitChordApp(
      * permanent pane.
      */
     var showNowPlaying by remember { mutableStateOf(false) }
-    // The DAC's own volume while direct USB output owns it; the full player
-    // has its own bar for that, so the HUD stays out of its way.
-    androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
     // The Top Picks and mood artwork loop forever; nobody sees it with the
     // app in the background or Now Playing pulled up over the page.
     val appForeground = com.music.bitchord.ui.rememberIsForeground()
     val artworkMotion = appForeground && !showNowPlaying
-    // Top Picks turns over each hour; coming back to the app after a
-    // turn-over is an open too.
-    LaunchedEffect(appForeground) {
-        if (appForeground) viewModel.refreshTopPicksIfStale()
-    }
     // The Dynamic Island follows its switch: starting it here covers a fresh
     // launch with the switch already on — the Settings row covers the flip,
     // and the service stops itself when the switch goes off.
     val dynamicIslandEnabled by AppSettings.dynamicIslandEnabled.collectAsStateWithLifecycle()
-    LaunchedEffect(dynamicIslandEnabled) {
-        DynamicIsland.sync(context)
-    }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
     // flies its artwork between them — see [PlayerDock].
@@ -667,12 +652,6 @@ private fun BitChordApp(
     // so on a cold launch this simply arms it and it opens as the controller
     // connects.
     val openPlayerRequested by PlayerDeepLink.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(openPlayerRequested) {
-        if (openPlayerRequested) {
-            showNowPlaying = true
-            PlayerDeepLink.handled()
-        }
-    }
     /**
      * What the in-app browser is open for, or null while it is closed —
      * signing in, or picking a channel in YouTube Music's own Accounts list.
@@ -883,15 +862,7 @@ private fun BitChordApp(
     val topDetail = detailStack.lastOrNull()
     /** The release page on screen, or null when a route or a tab is. */
     val detail = topDetail?.takeIf { visibleEntry == null }
-    // The reorder list lives on its playlist's page; leaving that page by any
-    // route — Back, a tab, another page over it — puts the list away with it.
-    LaunchedEffect(detail?.browseId) {
-        if (reorderTarget?.browseId != detail?.browseId) reorderTarget = null
-    }
 
-    SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
-    )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
@@ -930,12 +901,6 @@ private fun BitChordApp(
      */
     val updateNotice = updateAvailable
 
-    LaunchedEffect(updateNotice) {
-        if (updateNotice != null && !updateDialogShown) {
-            updateDialogShown = true
-            showUpdateDialog = true
-        }
-    }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
@@ -960,25 +925,6 @@ private fun BitChordApp(
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
     var activeJamInviteServer by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // An invite is navigation and an action: reveal the Jam settings page now,
-    // then let that page join once an account is available. Keeping the code
-    // here lets a sign-in round trip return to the invite it started from.
-    LaunchedEffect(incomingJamInvite) {
-        val invite = incomingJamInvite ?: return@LaunchedEffect
-        activeJamInviteCode = invite.code
-        activeJamInviteServer = invite.serverUrl
-        dismissPlayer()
-        replayStory = null
-        showReplayShare = false
-        webSession = null
-        navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
-        JamInviteLink.handled()
-    }
-    LaunchedEffect(signedIn, activeJamInviteCode) {
-        if (signedIn && activeJamInviteCode != null) {
-            navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
-        }
-    }
     val account by viewModel.account.collectAsStateWithLifecycle()
     val selectedChannelName by viewModel.selectedChannelName.collectAsStateWithLifecycle()
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
@@ -1100,55 +1046,9 @@ private fun BitChordApp(
     val downloadIdFor: (String?) -> String? = { id ->
         id?.let { Downloads.recordIdOf(it) ?: it }?.takeIf { it in savedCollections }
     }
-    LaunchedEffect(savedDownloads, savedCollections, topDetail?.browseId) {
-        val openPage = topDetail ?: return@LaunchedEffect
-        val open = openPage.browseId
-        // A downloaded playlist's page is a snapshot of the same folder and goes
-        // stale for the same reasons — and it is the one page a delete can empty
-        // out entirely, which is worth saying rather than leaving rows behind
-        // that play nothing.
-        // An album or artist out of one of those folders goes stale with it.
-        val folder = LocalGroups.folderOf(open) ?: open
-        if (openPage.songs !is UiState.Loading &&
-            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
-        ) {
-            viewModel.reloadLocalDetail(open)
-        }
-    }
-    // An offline playlist's page is the store's, and follows it: a track
-    // removed from its menu, or a like from the player, leaves no stale row.
-    // Apart from the effect above so a like never re-lists the Downloads folder.
-    LaunchedEffect(topDetail?.browseId, offlinePlaylists) {
-        val openPage = topDetail ?: return@LaunchedEffect
-        if (openPage.songs !is UiState.Loading && OfflinePlaylists.isOfflinePlaylist(openPage.browseId)) {
-            viewModel.reloadLocalDetail(openPage.browseId)
-        }
-    }
-    LaunchedEffect(localMusicFolderUri, filterNonMusicAudio) {
-        val open = topDetail?.browseId
-        if (open == "local:all" || LocalGroups.folderOf(open) == "local:all") {
-            viewModel.reloadLocalDetail(open!!)
-        }
-    }
-    LaunchedEffect(webdavUrl) {
-        if (topDetail?.browseId == com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID)
-        }
-    }
-    LaunchedEffect(smbHost) {
-        if (topDetail?.browseId == com.music.bitchord.data.smb.SmbConfig.BROWSE_ID) {
-            viewModel.reloadLocalDetail(com.music.bitchord.data.smb.SmbConfig.BROWSE_ID)
-        }
-    }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
-    // A music video's picture follows this controller's clock — see [MusicVideoEngine].
-    DisposableEffect(controller) {
-        MusicVideoEngine.attach(controller)
-        onDispose { MusicVideoEngine.attach(null) }
-    }
     // A resume in a party is performed on the instant the server schedules, not
     // when it was pressed, and nothing about the player moves in between — so
     // the transport spends that round trip drawn as though the tap never landed.
@@ -1163,20 +1063,9 @@ private fun BitChordApp(
     var queueNotice by remember { mutableStateOf<QueueActionNotice?>(null) }
     var queueNoticeId by remember { mutableIntStateOf(0) }
     var queueUndoNotice by remember { mutableStateOf<QueueActionNotice?>(null) }
-    LaunchedEffect(queueUndo) {
-        queueUndoNotice = queueUndo?.let { notice ->
-            queueNoticeId += 1
-            QueueActionNotice(queueNoticeId, notice.message)
-        }
-    }
     val showQueueNotice: (String) -> Unit = { message ->
         queueNoticeId += 1
         queueNotice = QueueActionNotice(queueNoticeId, message)
-    }
-    LaunchedEffect(queueNotice?.id) {
-        val shown = queueNotice ?: return@LaunchedEffect
-        delay(3_000)
-        if (queueNotice?.id == shown.id) queueNotice = null
     }
     // Why a control did nothing, on the same strip above the mini player that
     // already answers "added to queue". Reached from every surface that had a
@@ -1252,27 +1141,6 @@ private fun BitChordApp(
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val lyricsSourceOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val prioritizeSyllableSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
-    LaunchedEffect(
-        player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources,
-        lyricsSourceOrder, prioritizeSyllableSync,
-    ) {
-        player.song?.let {
-            viewModel.loadLyrics(
-                it.videoId,
-                it.title,
-                it.artist,
-                // The player's own length, and the catalogue's where it has
-                // none yet. Paused, ExoPlayer never finishes preparing the
-                // track it was skipped to, so it reports no duration at all —
-                // and a lookup that waits for one waits for ever, which left
-                // the lyrics of a paused track loading until it was played.
-                player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis(),
-                it.albumName,
-                it.localUri,
-                isVideo = it.isVideo,
-            )
-        }
-    }
 
     val homeListState = rememberLazyListState()
     val exploreListState = rememberLazyListState()
@@ -1305,19 +1173,6 @@ private fun BitChordApp(
         selectedTab == TAB_LIBRARY -> MainViewModel.Feed.LIBRARY
         selectedTab == TAB_RADIO -> MainViewModel.Feed.MIXES
         else -> null
-    }
-    // The lead shelf is listening history, so opening Home after playing
-    // something is exactly when it needs re-fetching.
-    LaunchedEffect(currentFeed) {
-        if (currentFeed == MainViewModel.Feed.HOME) viewModel.onHomeShown()
-        // Likewise for Library: a playlist created or a song liked since it
-        // was last fetched is a change to exactly this page.
-        if (currentFeed == MainViewModel.Feed.LIBRARY) viewModel.onLibraryShown()
-    }
-    // Keyed on the account too: the mixes are one listener's, and a sign-in
-    // or switch while the page is open is a different set of them.
-    LaunchedEffect(currentFeed, signedIn, account) {
-        if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onMixesShown()
     }
 
     val currentPull = when (currentFeed) {
@@ -1368,11 +1223,6 @@ private fun BitChordApp(
     // A device folder's tab and selection, kept the same way and for the same
     // reason: an album opened from the folder replaces its page until Back.
     val localFolderStates = remember { mutableMapOf<String, LocalFolderState>() }
-    LaunchedEffect(detailStack.map { it.browseId }) {
-        val open = detailStack.mapTo(HashSet()) { it.browseId }
-        detailListStates.keys.retainAll(open)
-        localFolderStates.keys.retainAll(open)
-    }
     // Each pushed page's saved state (see the page switcher below), held while
     // the page is on the stack and dropped as it leaves it, so the next visit
     // to the same route starts fresh.
@@ -1380,11 +1230,6 @@ private fun BitChordApp(
     val pageKeysSeen = remember { mutableSetOf<String>() }
     val livePageKeys = navigator.entries.map { AppDestination.Route(it).key } +
         detailStack.map { AppDestination.Release(it.browseId).key }
-    LaunchedEffect(livePageKeys) {
-        val gone = pageKeysSeen.filter { it !in livePageKeys }
-        gone.forEach(pageStates::removeState)
-        pageKeysSeen.removeAll(gone.toSet())
-    }
     val detailTitleDrop = with(LocalDensity.current) { DETAIL_TITLE_DROP.toPx() }
     val detailScrolled by remember(detailListState, detailTitleDrop) {
         derivedStateOf {
@@ -1668,25 +1513,6 @@ private fun BitChordApp(
             id = first?.playbackSourceId,
         )
         playFrom(songs, index, source)
-    }
-    LaunchedEffect(player.song?.videoId) {
-        if (optimisticVersionSong?.videoId == player.song?.videoId ||
-            (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
-        ) {
-            optimisticVersionSong = null
-        }
-        if (activeRadioSeed?.first != player.song?.videoId) activeRadioSeed = null
-        if (keepVideoId != player.song?.videoId) keepVideoId = null
-        if (player.song?.videoId != convertedAudioId) {
-            convertedFromVideo = null
-            convertedAudioId = null
-            switchingAudioVersion = false
-        }
-        if (player.song?.videoId != convertedVideoId) {
-            convertedFromAudio = null
-            convertedVideoId = null
-            switchingAudioVersion = false
-        }
     }
 
     /**
@@ -2063,80 +1889,6 @@ private fun BitChordApp(
      * without spending the request is what lets the second run serve it.
      */
     val linkRequest by MusicLink.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(linkRequest, controller) {
-        val request = linkRequest ?: return@LaunchedEffect
-        // Nothing here can be served without somewhere to play it — even the
-        // branches that only push a page are a beat away from a tap on one of
-        // its rows, and half-serving a request would spend it.
-        val session = controller ?: return@LaunchedEffect
-        when (request) {
-            is LinkRequest.Track -> {
-                val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
-                if (song == null) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.couldnt_open_link),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    // A link is one song named on purpose, which is exactly the
-                    // case [playRadio] exists for: play it and let AutoPlay
-                    // carry on, rather than queueing something around it.
-                    playRadio(
-                        song,
-                        QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId),
-                    )
-                }
-            }
-            is LinkRequest.Page -> {
-                dismissPlayer()
-                // Titled by the page itself once it lands — a link carries a
-                // browse id and nothing else. See MainViewModel.openDetail.
-                viewModel.openDetail(request.browseId, title = "")
-            }
-            is LinkRequest.Search -> {
-                val songs = if (!request.play) null else {
-                    YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
-                        ?.filterIsInstance<SearchResult.Track>()
-                }
-                val top = songs?.firstOrNull()?.song
-                if (top != null) {
-                    playRadio(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
-                } else {
-                    // Either the link was a search to look at, or "play X"
-                    // found nothing to start — and the results are a better
-                    // answer to a spoken request than silence is.
-                    dismissPlayer()
-                    navigator.clear()
-                    selectedTab = TAB_SEARCH
-                    viewModel.searchFor(request.query)
-                }
-            }
-            // "Play music", nothing named. The playback service restores its
-            // bounded queue before the controller connects, so this resumes
-            // both a live session and one recovered after process death.
-            LinkRequest.Resume -> if (session.mediaItemCount > 0) session.play()
-            // A file from a file manager. The read grant that came with the
-            // intent lasts as long as this task; a persistable one, when the
-            // sender offered it, keeps the track playable after a restart.
-            is LinkRequest.LocalFile -> {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        request.uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
-                val song = LocalMediaRepository.songFromUri(context, request.uri)
-                playFrom(
-                    listOf(song),
-                    0,
-                    QueueSource(openedFileLabel, PlaybackSourceType.SHARED_LINK, song.localUri),
-                )
-                showNowPlaying = true
-            }
-        }
-        MusicLink.handled()
-    }
 
     // ---- Album / playlist menu ----
 
@@ -2588,9 +2340,6 @@ private fun BitChordApp(
             )
         }
     }
-    // The story has its own soundtrack: whatever was playing stops for it, and
-    // stays stopped after, rather than coming back in under the last card.
-    LaunchedEffect(yearStoryOpen) { if (yearStoryOpen) controller?.pause() }
     val replayCards = remember(replay.summary) {
         replay.summary?.takeUnless { it.isEmpty }?.cards(context).orEmpty()
     }
@@ -2602,16 +2351,6 @@ private fun BitChordApp(
     // mini player still costs nothing.
     val playerShowing = showNowPlaying
     var links by remember { mutableStateOf<Song?>(null) }
-    LaunchedEffect(player.song?.videoId, playerShowing) {
-        links = null
-        linksLoading = false
-        if (!playerShowing) return@LaunchedEffect
-        val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
-        linksLoading = true
-        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
-        linksLoading = false
-    }
     val playerSong = player.song?.let { current ->
         val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
         current.copy(
@@ -2619,15 +2358,6 @@ private fun BitChordApp(
             albumId = current.albumId ?: extra.albumId,
             albumName = current.albumName ?: extra.albumName,
         )
-    }
-    // The three-dot menu snapshots the track into songActions when it's opened,
-    // so a menu opened before the lookup above resolves would otherwise be
-    // stuck without album/artist rows even after the ids come in. Keep it in
-    // sync while it's showing this track.
-    LaunchedEffect(playerSong) {
-        if (playerSong != null && songActions?.videoId == playerSong.videoId) {
-            songActions = playerSong
-        }
     }
 
     // The player's whole parameter list, kept apart from the sheet that
@@ -3012,6 +2742,314 @@ private fun BitChordApp(
             }
         }
     }
+
+    // The effect registrations, hoisted out of this composable's own
+    // body: [BitChordApp] was already at the JVM's 64 KiB method limit,
+    // and these are the part of it that can move without changing what
+    // they read or when they run. They register in the same order, in
+    // the same composition pass, and their blocks still run after
+    // composition; only the scope they are registered from changes.
+    @Composable
+    fun BitChordAppEffects() {
+        // Explore loads the first time it's shown, not at launch beside Home.
+        LaunchedEffect(selectedTab) {
+            if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
+        }
+
+        // The DAC's own volume while direct USB output owns it; the full player
+        // has its own bar for that, so the HUD stays out of its way.
+        androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
+
+        // Top Picks turns over each hour; coming back to the app after a
+        // turn-over is an open too.
+        LaunchedEffect(appForeground) {
+            if (appForeground) viewModel.refreshTopPicksIfStale()
+        }
+
+        LaunchedEffect(dynamicIslandEnabled) {
+            DynamicIsland.sync(context)
+        }
+
+        LaunchedEffect(openPlayerRequested) {
+            if (openPlayerRequested) {
+                showNowPlaying = true
+                PlayerDeepLink.handled()
+            }
+        }
+
+        // The reorder list lives on its playlist's page; leaving that page by any
+        // route — Back, a tab, another page over it — puts the list away with it.
+        LaunchedEffect(detail?.browseId) {
+            if (reorderTarget?.browseId != detail?.browseId) reorderTarget = null
+        }
+
+        SystemBarIcons(
+            dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        )
+
+        LaunchedEffect(updateNotice) {
+            if (updateNotice != null && !updateDialogShown) {
+                updateDialogShown = true
+                showUpdateDialog = true
+            }
+        }
+
+        // An invite is navigation and an action: reveal the Jam settings page now,
+        // then let that page join once an account is available. Keeping the code
+        // here lets a sign-in round trip return to the invite it started from.
+        LaunchedEffect(incomingJamInvite) {
+            val invite = incomingJamInvite ?: return@LaunchedEffect
+            activeJamInviteCode = invite.code
+            activeJamInviteServer = invite.serverUrl
+            dismissPlayer()
+            replayStory = null
+            showReplayShare = false
+            webSession = null
+            navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
+            JamInviteLink.handled()
+        }
+
+        LaunchedEffect(signedIn, activeJamInviteCode) {
+            if (signedIn && activeJamInviteCode != null) {
+                navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
+            }
+        }
+
+        LaunchedEffect(savedDownloads, savedCollections, topDetail?.browseId) {
+            val openPage = topDetail ?: return@LaunchedEffect
+            val open = openPage.browseId
+            // A downloaded playlist's page is a snapshot of the same folder and goes
+            // stale for the same reasons — and it is the one page a delete can empty
+            // out entirely, which is worth saying rather than leaving rows behind
+            // that play nothing.
+            // An album or artist out of one of those folders goes stale with it.
+            val folder = LocalGroups.folderOf(open) ?: open
+            if (openPage.songs !is UiState.Loading &&
+                (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
+                    com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
+            ) {
+                viewModel.reloadLocalDetail(open)
+            }
+        }
+
+        // An offline playlist's page is the store's, and follows it: a track
+        // removed from its menu, or a like from the player, leaves no stale row.
+        // Apart from the effect above so a like never re-lists the Downloads folder.
+        LaunchedEffect(topDetail?.browseId, offlinePlaylists) {
+            val openPage = topDetail ?: return@LaunchedEffect
+            if (openPage.songs !is UiState.Loading && OfflinePlaylists.isOfflinePlaylist(openPage.browseId)) {
+                viewModel.reloadLocalDetail(openPage.browseId)
+            }
+        }
+
+        LaunchedEffect(localMusicFolderUri, filterNonMusicAudio) {
+            val open = topDetail?.browseId
+            if (open == "local:all" || LocalGroups.folderOf(open) == "local:all") {
+                viewModel.reloadLocalDetail(open!!)
+            }
+        }
+
+        LaunchedEffect(webdavUrl) {
+            if (topDetail?.browseId == com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID) {
+                viewModel.reloadLocalDetail(com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID)
+            }
+        }
+
+        LaunchedEffect(smbHost) {
+            if (topDetail?.browseId == com.music.bitchord.data.smb.SmbConfig.BROWSE_ID) {
+                viewModel.reloadLocalDetail(com.music.bitchord.data.smb.SmbConfig.BROWSE_ID)
+            }
+        }
+
+        // A music video's picture follows this controller's clock — see [MusicVideoEngine].
+        DisposableEffect(controller) {
+            MusicVideoEngine.attach(controller)
+            onDispose { MusicVideoEngine.attach(null) }
+        }
+
+        LaunchedEffect(queueUndo) {
+            queueUndoNotice = queueUndo?.let { notice ->
+                queueNoticeId += 1
+                QueueActionNotice(queueNoticeId, notice.message)
+            }
+        }
+
+        LaunchedEffect(queueNotice?.id) {
+            val shown = queueNotice ?: return@LaunchedEffect
+            delay(3_000)
+            if (queueNotice?.id == shown.id) queueNotice = null
+        }
+
+        LaunchedEffect(
+            player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources,
+            lyricsSourceOrder, prioritizeSyllableSync,
+        ) {
+            player.song?.let {
+                viewModel.loadLyrics(
+                    it.videoId,
+                    it.title,
+                    it.artist,
+                    // The player's own length, and the catalogue's where it has
+                    // none yet. Paused, ExoPlayer never finishes preparing the
+                    // track it was skipped to, so it reports no duration at all —
+                    // and a lookup that waits for one waits for ever, which left
+                    // the lyrics of a paused track loading until it was played.
+                    player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis(),
+                    it.albumName,
+                    it.localUri,
+                    isVideo = it.isVideo,
+                )
+            }
+        }
+
+        // The lead shelf is listening history, so opening Home after playing
+        // something is exactly when it needs re-fetching.
+        LaunchedEffect(currentFeed) {
+            if (currentFeed == MainViewModel.Feed.HOME) viewModel.onHomeShown()
+            // Likewise for Library: a playlist created or a song liked since it
+            // was last fetched is a change to exactly this page.
+            if (currentFeed == MainViewModel.Feed.LIBRARY) viewModel.onLibraryShown()
+        }
+
+        // Keyed on the account too: the mixes are one listener's, and a sign-in
+        // or switch while the page is open is a different set of them.
+        LaunchedEffect(currentFeed, signedIn, account) {
+            if (currentFeed == MainViewModel.Feed.MIXES) viewModel.onMixesShown()
+        }
+
+        LaunchedEffect(detailStack.map { it.browseId }) {
+            val open = detailStack.mapTo(HashSet()) { it.browseId }
+            detailListStates.keys.retainAll(open)
+            localFolderStates.keys.retainAll(open)
+        }
+
+        LaunchedEffect(livePageKeys) {
+            val gone = pageKeysSeen.filter { it !in livePageKeys }
+            gone.forEach(pageStates::removeState)
+            pageKeysSeen.removeAll(gone.toSet())
+        }
+
+        LaunchedEffect(player.song?.videoId) {
+            if (optimisticVersionSong?.videoId == player.song?.videoId ||
+                (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
+            ) {
+                optimisticVersionSong = null
+            }
+            if (activeRadioSeed?.first != player.song?.videoId) activeRadioSeed = null
+            if (keepVideoId != player.song?.videoId) keepVideoId = null
+            if (player.song?.videoId != convertedAudioId) {
+                convertedFromVideo = null
+                convertedAudioId = null
+                switchingAudioVersion = false
+            }
+            if (player.song?.videoId != convertedVideoId) {
+                convertedFromAudio = null
+                convertedVideoId = null
+                switchingAudioVersion = false
+            }
+        }
+
+        LaunchedEffect(linkRequest, controller) {
+            val request = linkRequest ?: return@LaunchedEffect
+            // Nothing here can be served without somewhere to play it — even the
+            // branches that only push a page are a beat away from a tap on one of
+            // its rows, and half-serving a request would spend it.
+            val session = controller ?: return@LaunchedEffect
+            when (request) {
+                is LinkRequest.Track -> {
+                    val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                    if (song == null) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.couldnt_open_link),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        // A link is one song named on purpose, which is exactly the
+                        // case [playRadio] exists for: play it and let AutoPlay
+                        // carry on, rather than queueing something around it.
+                        playRadio(
+                            song,
+                            QueueSource(sharedLinkLabel, PlaybackSourceType.SHARED_LINK, song.videoId),
+                        )
+                    }
+                }
+                is LinkRequest.Page -> {
+                    dismissPlayer()
+                    // Titled by the page itself once it lands — a link carries a
+                    // browse id and nothing else. See MainViewModel.openDetail.
+                    viewModel.openDetail(request.browseId, title = "")
+                }
+                is LinkRequest.Search -> {
+                    val songs = if (!request.play) null else {
+                        YtMusicRepository.search(request.query, SearchFilter.SONGS).getOrNull()
+                            ?.filterIsInstance<SearchResult.Track>()
+                    }
+                    val top = songs?.firstOrNull()?.song
+                    if (top != null) {
+                        playRadio(top, QueueSource(searchLabel, PlaybackSourceType.SEARCH))
+                    } else {
+                        // Either the link was a search to look at, or "play X"
+                        // found nothing to start — and the results are a better
+                        // answer to a spoken request than silence is.
+                        dismissPlayer()
+                        navigator.clear()
+                        selectedTab = TAB_SEARCH
+                        viewModel.searchFor(request.query)
+                    }
+                }
+                // "Play music", nothing named. The playback service restores its
+                // bounded queue before the controller connects, so this resumes
+                // both a live session and one recovered after process death.
+                LinkRequest.Resume -> if (session.mediaItemCount > 0) session.play()
+                // A file from a file manager. The read grant that came with the
+                // intent lasts as long as this task; a persistable one, when the
+                // sender offered it, keeps the track playable after a restart.
+                is LinkRequest.LocalFile -> {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            request.uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val song = LocalMediaRepository.songFromUri(context, request.uri)
+                    playFrom(
+                        listOf(song),
+                        0,
+                        QueueSource(openedFileLabel, PlaybackSourceType.SHARED_LINK, song.localUri),
+                    )
+                    showNowPlaying = true
+                }
+            }
+            MusicLink.handled()
+        }
+
+        // The story has its own soundtrack: whatever was playing stops for it, and
+        // stays stopped after, rather than coming back in under the last card.
+        LaunchedEffect(yearStoryOpen) { if (yearStoryOpen) controller?.pause() }
+
+        LaunchedEffect(player.song?.videoId, playerShowing) {
+            links = null
+            linksLoading = false
+            if (!playerShowing) return@LaunchedEffect
+            val current = player.song ?: return@LaunchedEffect
+            if (current.albumId != null && current.artistId != null) return@LaunchedEffect
+            linksLoading = true
+            links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
+            linksLoading = false
+        }
+
+        // The three-dot menu snapshots the track into songActions when it's opened,
+        // so a menu opened before the lookup above resolves would otherwise be
+        // stuck without album/artist rows even after the ids come in. Keep it in
+        // sync while it's showing this track.
+        LaunchedEffect(playerSong) {
+            if (playerSong != null && songActions?.videoId == playerSong.videoId) {
+                songActions = playerSong
+            }
+        }
+    }
+    BitChordAppEffects()
 
     Box(
         Modifier
