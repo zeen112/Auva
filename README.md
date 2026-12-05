@@ -1,156 +1,42 @@
-<div align="center">
+# Auva
 
-<br/>
-<br/>
+### Pemutar musik gratis untuk Android — lirik ikut jalan, chord ikut bunyi.
 
-<img src="Logo.png" alt="BitChord app icon" width="200" />
+Auva adalah pemutar musik gratis, tanpa iklan, tanpa langganan. Lirik tersinkron per kata, chord gitar di atas lirik, Dynamic Island, poster dan video lirik untuk story, sampai impor playlist dari Spotify.
 
-# BitChord
+![Auva](Logo.png)
 
-### Aesthetic YouTube Music Client
+**Unduh untuk Android** · Android 8.0+ · Tanpa iklan
 
-<br/>
+## Yang bisa kamu lakukan
 
-[![Latest release](https://img.shields.io/github/v/release/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![License](https://img.shields.io/github/license/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/blob/main/LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/kushagrasinghx/BitChord/total?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![Listening now](https://api.bitchord.kushagrasingh.in/api/stats/live/badge.svg)](https://api.bitchord.kushagrasingh.in/api/stats/live)
+1. **Lirik yang ikut jalan** — muncul tepat saat dinyanyikan, baris demi baris, bahkan kata demi kata. Cari ke banyak sumber lirik sekaligus, lalu pilih yang paling cocok. Bisa diterjemahkan.
+2. **Chord gitar yang pas dengan lagunya** — chord muncul di atas lirik, tepat di kata saat chord itu dimainkan. Versi mudah, kunci C, atau asli. Transpos dan capo sesukamu, lengkap dengan diagram jari.
+3. **Dynamic Island di atas aplikasi lain** — buka aplikasi lain saat musik diputar, Auva tetap ada sebagai pulau kecil di atas layar. Ketuk untuk membuka kartu berisi sampul, progres, tombol putar, dan lirik yang sedang dinyanyikan. 6 preset tampilan, warna bisa diatur.
+4. **Bagikan lirik sebagai gambar atau video** — pilih baris favoritmu, jadikan gambar atau video pendek lengkap dengan lagunya. Rasio 1:1, 4:5, 9:16, atau 16:9. Latar kaca, polos, buram, atau gradasi.
+5. **Bawa playlist dari Spotify** — tempel tautan playlist atau album Spotify, Auva menyusun playlist yang sama di Pustaka. Hubungkan akun Spotify untuk membawa semua playlist dan lagu yang kamu sukai. Tautan Apple Music juga bisa.
+6. **Poster lagu yang bisa jadi video** — pilih sampai lima lagu dan satu foto atau video. Auva memotong latarnya otomatis, jadi kamu berdiri di depan kartu lagu yang melayang. Simpan sebagai video 8–15 detik dengan suara lagu, foto bergerak, atau gambar.
+7. **Auva Recap** — menit mendengarkan, lagu dan artis teratas dalam bentuk cerita, dan streak harian yang terus menyala. Lihat `docs/RECAP-AUVA-DNA.md`.
+8. **Ekualiser yang mudah** — pilih preset, atau geser Bass, Vokal, dan Treble. Yang suka detail bisa mengatur per frekuensi.
+9. **Gaya suara** — Normal, Sped Up, Slowed + Reverb, Nightcore, Lo-fi, 8D, dan Concert. Sekali ketuk dari pemutar.
+10. **Kenali lagu** — dengar lagu enak di kafe? Ketuk mikrofon, Auva mendengarkan sebentar lalu memberi tahu judulnya.
+11. **Semua dari satu panel** — timer tidur, mode ambient, tempo dan nada, mulai radio, sampai buat poster, langsung dari pemutar.
+12. **20 pilihan ikon** — ganti ikon Auva di layar utama: Night, Glass, Gold, Neon, Aurora, dan banyak lagi.
+13. **Unduh untuk offline** — simpan lagu di HP dan putar tanpa internet. Musik yang sudah ada di HP juga bisa diputar.
+14. **Terang atau gelap** — tampilan gelap atau terang, dengan gaya Kaca atau Datar.
 
-<br/>
+Masih ada lagi: lirik di layar kunci, widget layar utama, mode ambient, timer tidur dan alarm musik, tempo dan nada, mode video, podcast, terjemahan lirik, sinkron dengan akun YouTube Music, sinkron dengan aplikasi PC lewat kode QR, cadangan dan pemulihan, impor playlist CSV dan M3U, musik di HP.
 
-[**Download**](#download) · [**Features**](#features) · [**Contributing**](#contributing) · [**Support**](#support) · [**Disclaimer**](#disclaimer)
+## Unduh
 
-<br/>
+Unduh Auva hanya dari rilis resmi repo ini. Android 8.0 atau yang lebih baru.
 
-<a href="https://fmhy.net/mobile#youtube-music" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/fmhy/cozy.svg" alt="Featured on FMHY" height="55"/></a>
-<a href="https://trendshift.io/repositories/177639?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-177639" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/177639" alt="kushagrasinghx%2FBitChord | Trendshift" width="250" height="55"/></a>
+## Privasi
 
-</div>
+Auva tidak menampilkan iklan dan tidak memasang pelacak iklan atau analitik. Perpustakaan dan riwayat mendengarkanmu tersimpan di HP kamu.
 
-> [!IMPORTANT]
-> BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
+## Lisensi
 
----
+Auva adalah perangkat lunak bebas di bawah **GNU General Public License v3.0 (GPLv3)**. Lihat file `LICENSE`.
 
-<div align="center">
-
-<img src="Banner.png" alt="BitChord banner" width="100%" />
-
-<h1><a id="features"></a>Features</h1>
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-
-#### Playback
-- **Search, browse and play** anything available on YouTube Music.
-- **Hi-Res lossless audio** — FLAC/ALAC from a configured module source, with YouTube Music as fallback.
-- **Gapless playback with true crossfade**, adjustable 0–12s.
-- **Automix [Beta]** — DJ-style transitions with beat-matching and tempo-stretching.
-- **Offline downloads** — save tracks with embedded metadata.
-- **Local music library** integration.
-- **Background playback** via a proper foreground media session.
-- **Apple-like lyrics animation** — credit to [binimum](https://github.com/binimum/am-lyrics).
-
-#### Connectivity & Accounts
-- **Sign in with your Google account** for personalized content.
-- **Spotify integration** — connect your account to play your playlists and Liked Songs.
-- **Discord Rich Presence** — in-app login, live track/artist/album and progress.
-- **Scrobbling** to Last.fm and ListenBrainz.
-- **Pluggable sources** — add, edit, test and health-check module sources.
-
-    </td>
-    <td width="50%" valign="top">
-
-#### Experience
-- **Animated album canvas** — motion artwork on the now-playing screen.
-- **Word-synced lyrics** — word/syllable-level highlighting from multiple sources.
-- **Lyrics providers** — credit to [lrc.red](https://lrc.red), [BiniLyrics](https://github.com/binimum), [BetterLyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [Unison](https://unison.boidu.dev), [Megalobiz](https://www.megalobiz.com), [KuGou](https://www.kugou.com), [LRCLIB](https://lrclib.net) and [Genius](https://genius.com).
-- **Dynamic, artwork-driven theming** — Material palette extracted from album art.
-- **Frosted-glass UI** — Telegram-style translucent bars via Haze, Material 3 theming.
-
-#### Controls & Tweaks
-- **Per-network audio quality** — separate quality ceilings for Wi-Fi and mobile data.
-- **Playback speed control** (0.5×–2.0×) and **skip silence**.
-- **Sleep timer** — fixed presets or "stop after this track".
-- **System equalizer** integration.
-- **Bit-perfect USB exclusive output** — sends lossless tracks to a USB DAC unchanged, at each track's own rate and bit depth. Thanks to [Mornye](https://github.com/mornyeapp/Mornye) for the reference.
-- **Stats for nerds** — codec, bit depth, sample rate, and more on the now-playing screen.
-
-    </td>
-  </tr>
-</table>
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="download"></a>Download</h1>
-
-<a href="https://github.com/kushagrasinghx/BitChord/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
-
-Grab the latest signed APK from the [Releases](https://github.com/kushagrasinghx/BitChord/releases) page. Sideloading requires enabling "Install unknown apps" for whichever app you download it with.
-
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="contributing"></a>Contributing</h1>
-
-We welcome contributions to BitChord! Please review our [Contributing Guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before submitting a Pull Request.
-
-[**Contributing Guide**](CONTRIBUTING.md) · [**Code of Conduct**](CODE_OF_CONDUCT.md) · [**Maintainers**](MAINTAINERS.md) · [**Additional Docs**](ADDITIONAL.md)
-
-### Thanks to all contributors ❤
-
-<a href="https://github.com/kushagrasinghx/BitChord/graphs/contributors">
-  <img src="https://raw.githubusercontent.com/kushagrasinghx/BitChord/contributors/contributors.svg" />
-</a>
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="support"></a>Support</h1>
-
-BitChord is free and always will be — if it's earned a spot in your rotation, you can chip in here:
-
-<a href="https://ko-fi.com/kushagrasinghx" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/kofi-singular-alt/cozy.svg" alt="Support me on Ko-fi" height="55"/></a>
-<a href="https://paypal.me/kuxhagrasingh" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/paypal-plural/cozy.svg" alt="Support us on PayPal" height="55"/></a>
-
-<br/>
-<img src="upi_support.jpg" alt="UPI Support" width="250" />
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="disclaimer"></a>Disclaimer & Legal Notice</h1>
-
-BitChord is an independent, community-driven third-party audio player and client. It is **not** associated with Google LLC, YouTube Music, Deezer, Telegram, or any of their parent companies.
-
-* **No Media Hosting:** BitChord does not host, upload, or store copyrighted music files. It operates strictly as an interface to scan local device storage or stream media directly from public, public-facing, or user-authenticated APIs.
-* **Fair Use & API Usage:** This software is created solely for personal research, educational, and fair-use purposes. The user is entirely responsible for ensuring their usage aligns with their local copyright laws and YouTube Terms of Service.
-* **No Ad-Blocking Guarantee:** While BitChord focuses on providing a clean listening environment, it does not guarantee permanent bypasses or modifications to commercial third-party platform conditions.
-* **Copyleft:** BitChord is free software under the GPLv3. The license does not let anyone forbid others from selling or redistributing copies, but any distribution must come with the Corresponding Source under the same license.
-
-</div>
-
----
-
-<div align="center">
-
-<h1><a id="license"></a>License</h1>
-
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details.
-
-</div>
+> Auva dibangun dari kode sumber terbuka (GPLv3). Atribusi lengkap ada di About → Open Source di dalam aplikasi.
