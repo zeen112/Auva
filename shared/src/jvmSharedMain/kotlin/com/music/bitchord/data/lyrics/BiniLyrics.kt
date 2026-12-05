@@ -37,7 +37,15 @@ object BiniLyrics {
     private const val BASE = "https://lyrics-api.binimum.org/"
 
     /** Lyrics, and the ISRC of the recording they were matched to. */
-    data class Match(val isrc: String?, val lines: List<LyricLine>)
+    data class Match(
+        val isrc: String?,
+        val lines: List<LyricLine>,
+        /** What BiniLyrics says the track is, for [LyricsValidator]. */
+        val title: String? = null,
+        val artist: String? = null,
+        /** Milliseconds, as published; null when BiniLyrics did not say. */
+        val durationMs: Long? = null,
+    )
 
     /**
      * Which recording this is, without fetching its words.
@@ -104,7 +112,13 @@ object BiniLyrics {
         val document = hit.lyricsUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
         val ttml = get(document) ?: return@withContext null
         val lines = TtmlLyrics.parse(ttml).takeIf { it.isNotEmpty() } ?: return@withContext null
-        Match(hit.isrc?.takeIf { it.isNotBlank() }, lines)
+        Match(
+            hit.isrc?.takeIf { it.isNotBlank() },
+            lines,
+            hit.trackName,
+            hit.artistName,
+            hit.duration?.let { (it * 1000).toLong() },
+        )
     }
 
     suspend fun lyrics(

@@ -117,7 +117,13 @@ object ListeningStats {
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
         // before anything is playing.
-        writer.launch { synchronized(lock) { bucketFor(YearMonth.now()) } }
+        writer.launch {
+            synchronized(lock) { bucketFor(YearMonth.now()) }
+            // A returning listener's streak is already in the history — see
+            // [refreshStreak] — so it is counted on open, not only after
+            // today's first three minutes.
+            refreshStreak(force = true)
+        }
     }
 
     private val ready: Boolean get() = this::directory.isInitialized
@@ -249,7 +255,7 @@ object ListeningStats {
      * than re-serialising a month every time a track ticks over.
      */
     fun flush() {
-        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot) } }
+        pending()?.let { (key, snapshot) -> writer.launch { write(key, snapshot); refreshStreak() } }
     }
 
     /** As [flush], for a caller that is about to read back what it wrote. */
@@ -435,6 +441,96 @@ object ListeningStats {
      * owns and uploads.
      */
     fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
+
+    // ── Streak ────────────────────────────────────────────────────────────
+
+    /**
+     * The listening streak as of [today], counted back from the history.
+     *
+     * A day qualifies with [STREAK_DAY_MS] of listening — three minutes, the
+     * same "actually listened" bar the recorder uses for a play. Days are
+     * calendar days in the device's time zone, across months, this device's
+     * months and synced peers' alike.
+     *
+     * Today not having qualified yet neither counts nor breaks anything: the
+     * day is still being listened to. Only a full calendar day without three
+     * minutes breaks the run, so the streak counted is the run ending on the
+     * last qualifying day — today, or yesterday when today is still pending.
+     */
+    suspend fun streak(today: LocalDate = LocalDate.now()): StreakStatus = withContext(Dispatchers.IO) {
+        flushAndAwait()
+        val dayMs = HashMap<LocalDate, Long>()
+        allMonths().forEach { month ->
+            bucketsOf(month).forEach { bucket ->
+                bucket.days.forEach { (day, ms) ->
+                    runCatching { LocalDate.of(month.year, month.monthValue, day) }.getOrNull()
+                        ?.let { date -> dayMs[date] = (dayMs[date] ?: 0L) + ms }
+                }
+            }
+        }
+        computeStreak(dayMs, today)
+    }
+
+    /**
+     * [streak] over an already-built day map, so it is testable without files.
+     *
+     * [longest] is the best run anywhere in the history, not just the live
+     * one: a broken streak keeps its record.
+     */
+    internal fun computeStreak(dayMs: Map<LocalDate, Long>, today: LocalDate): StreakStatus {
+        fun qualifies(date: LocalDate) = (dayMs[date] ?: 0L) >= STREAK_DAY_MS
+        val last = when {
+            qualifies(today) -> today
+            qualifies(today.minusDays(1)) -> today.minusDays(1)
+            else -> null
+        }
+        var current = 0
+        var cursor = last
+        while (cursor != null && qualifies(cursor)) {
+            current++
+            cursor = cursor.minusDays(1)
+        }
+        var longest = 0
+        var run = 0
+        var day = dayMs.keys.minOrNull()
+        val end = dayMs.keys.maxOrNull()
+        while (day != null && end != null && !day.isAfter(end)) {
+            if (qualifies(day)) {
+                run++
+                longest = maxOf(longest, run)
+            } else {
+                run = 0
+            }
+            day = day.plusDays(1)
+        }
+        return StreakStatus(current, last, maxOf(longest, current))
+    }
+
+    /**
+     * Recomputes the streak from history and stores it in [AppSettings],
+     * where Home and the Replay page read it.
+     *
+     * Called on app open and after a flush — the two moments new listening
+     * lands — and throttled to once a minute otherwise: the months are small
+     * but reading all of them every thirty seconds of playback would be
+     * paying for an answer that changes at most once a day.
+     */
+    suspend fun refreshStreak(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastStreakRefreshMs < STREAK_REFRESH_MIN_MS) return
+        lastStreakRefreshMs = now
+        val status = runCatching { streak() }.getOrNull() ?: return
+        runCatching { com.music.bitchord.data.settings.AppSettings.setListeningStreak(status) }
+    }
+
+    @Volatile
+    private var lastStreakRefreshMs = 0L
+
+    /** A day counts toward the streak at three minutes of listening. */
+    const val STREAK_DAY_MS = 180_000L
+
+    /** At most this often is the streak recomputed without being asked. */
+    private const val STREAK_REFRESH_MIN_MS = 60_000L
 
     /**
      * Another device's months have been downloaded or dropped: the summary
@@ -977,6 +1073,21 @@ object ListeningStats {
 public data class DayStats(
     var ms: Long = 0L,
     var plays: Int = 0,
+)
+
+/**
+ * The listening streak: consecutive calendar days with at least
+ * [ListeningStats.STREAK_DAY_MS] of listening.
+ *
+ * [current] is the run ending on [lastQualified] — today, or yesterday while
+ * today is still being listened to; 0 when a full day has already passed
+ * without qualifying. [longest] is the best run in the history, kept even
+ * after the live one breaks.
+ */
+data class StreakStatus(
+    val current: Int = 0,
+    val lastQualified: LocalDate? = null,
+    val longest: Int = 0,
 )
 
 /** One track's totals inside a bucket. */

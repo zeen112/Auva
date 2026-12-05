@@ -50,6 +50,8 @@
     <string name="lyrics_already_in_language">Lirik ini sudah dalam %1$s</string>
     <string name="lyrics_already_romanized">Lirik ini sudah memakai huruf Latin</string>
     <string name="lyrics_by">Lirik oleh %1$s</string>
+    <string name="lyrics_possibly_mismatched">lirik mungkin tidak cocok</string>
+    <string name="listening_streak_days">%1$d hari beruntun</string>
     <string-array name="lyrics_intro_lines">
         <item>Ketukan mulai terasa</item>
         <item>Lagu segera dimulai</item>

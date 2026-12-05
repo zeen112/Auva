@@ -337,6 +337,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val lyricsSource: StateFlow<LyricsSource?> = _lyricsSource.asStateFlow()
 
     /**
+     * Whether [lyrics] is the best answer available rather than a vouched one:
+     * every provider either missed or was rejected by the lyrics validator.
+     * The player shows a "possibly mismatched" badge with it, and the
+     * provider picker stays the way to switch away from it.
+     */
+    private val _lyricsPossiblyMismatched = MutableStateFlow(false)
+    val lyricsPossiblyMismatched: StateFlow<Boolean> = _lyricsPossiblyMismatched.asStateFlow()
+
+    /**
      * Whether the lookup for the current track has finished. [lyrics] alone
      * can't tell "still looking" apart from "looked, found nothing" — both
      * are null — and the player needs that distinction to show "Lyrics not
@@ -363,6 +372,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val artist: String,
         val durationMs: Long,
         val album: String?,
+        val isVideo: Boolean,
     )
 
     private var currentLyricsRequest: LyricsRequest? = null
@@ -394,6 +404,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         durationMs: Long,
         album: String? = null,
         localUri: String? = null,
+        isVideo: Boolean = false,
     ) {
         val sources = if (AppSettings.syncedLyrics.value) {
             AppSettings.lyricsSources.value
@@ -415,7 +426,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lyricsFor = key
         lyricsGeneration += 1
         val generation = lyricsGeneration
-        currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album)
+        currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album, isVideo)
         selectedLyricsSource = null
         manualLyricsJobs.values.forEach(Job::cancel)
         manualLyricsJobs.clear()
@@ -424,6 +435,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
         _lyrics.value = null
         _lyricsSource.value = null
+        _lyricsPossiblyMismatched.value = false
         lyricsJob?.cancel()
         if (sources.isEmpty()) {
             // Switched off, or every source unticked. Nothing to look up, and
@@ -468,6 +480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     providerFinished(generation, source, result)
                 },
                 onSourceCancelled = { source -> providerCancelled(generation, source) },
+                isVideo = isVideo,
             )
             val picked = selectedLyricsSource?.let(lyricsProviderResults::get)
             // The file's own words beat a stranger's untimed copy; only timing,
@@ -477,9 +490,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (selected == null && embeddedPlain != null) {
                 _lyrics.value = embeddedPlain
                 _lyricsSource.value = null
+                _lyricsPossiblyMismatched.value = false
             } else {
                 _lyrics.value = selected?.lines
                 _lyricsSource.value = selected?.source
+                _lyricsPossiblyMismatched.value = selected?.possiblyMismatched == true
             }
             _lyricsChecked.value = true
         }
@@ -529,6 +544,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     providerFinished(generation, provider, result)
                 },
                 onSourceCancelled = { provider -> providerCancelled(generation, provider) },
+                isVideo = request.isVideo,
             )
         }
     }
@@ -573,6 +589,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun showLyricsResult(result: LyricsRepository.Result) {
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
+        _lyricsPossiblyMismatched.value = result.possiblyMismatched
         _lyricsChecked.value = true
     }
 

@@ -48,6 +48,10 @@ object LrcRed {
     /**
      * [get] is how the document is fetched; [LyricsRepository] passes one that
      * shares the download with [BiniLyrics], which wants the very same file.
+     *
+     * The [Match] also carries what lrc.red says the track is — its title,
+     * artist and length — so [LyricsValidator] can check the words belong
+     * to the recording being played rather than a namesake.
      */
     suspend fun lyrics(
         title: String,
@@ -55,17 +59,30 @@ object LrcRed {
         durationMs: Long,
         isrc: String? = null,
         get: suspend (String) -> String? = { lyricsGet(it) },
-    ): List<LyricLine>? = withContext(Dispatchers.IO) {
+    ): Match? = withContext(Dispatchers.IO) {
         val known = isrc?.let(::documentUrl)
-        if (known != null) document(known, get)?.let { return@withContext it }
+        if (known != null) {
+            document(known, get)?.let { return@withContext Match(it) }
+        }
 
         // A known recording lrc.red doesn't have — a local file's tag naming a
         // release it never indexed — still gets a search: the same song is
         // often catalogued under a sibling release's code.
         val hit = search(title, artist, durationMs) ?: return@withContext null
         val found = hit.isrc?.let(::documentUrl)?.takeIf { it != known } ?: return@withContext null
-        document(found, get)
+        document(found, get)?.let {
+            Match(it, hit.title, hit.artist, hit.duration?.let { seconds -> (seconds * 1000).toLong() })
+        }
     }
+
+    /** Lyrics, and what lrc.red says they are for. */
+    data class Match(
+        val lines: List<LyricLine>,
+        val title: String? = null,
+        val artist: String? = null,
+        /** Milliseconds, as published; null when lrc.red did not say. */
+        val durationMs: Long? = null,
+    )
 
     private suspend fun document(url: String, get: suspend (String) -> String?): List<LyricLine>? =
         get(url)?.let(TtmlLyrics::parse)?.takeIf { it.isNotEmpty() }

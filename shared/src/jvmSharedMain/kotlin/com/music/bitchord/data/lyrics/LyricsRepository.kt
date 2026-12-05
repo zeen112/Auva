@@ -67,7 +67,22 @@ import java.util.concurrent.ConcurrentHashMap
 object LyricsRepository {
 
     /** Lyrics, and which source they turned out to come from. */
-    data class Result(val source: LyricsSource, val lines: List<LyricLine>)
+    data class Result(
+        val source: LyricsSource,
+        val lines: List<LyricLine>,
+        /** What the provider says these words are for, where it says anything. */
+        val claimedTitle: String? = null,
+        val claimedArtist: String? = null,
+        /** Milliseconds, as the provider published it; null when it did not say. */
+        val claimedDurationMs: Long? = null,
+        /**
+         * The best answer available, but no check vouched for it: every
+         * provider either missed or was rejected by [LyricsValidator], so
+         * this one is shown with a "possibly mismatched" badge and the
+         * provider picker left open to switch away from it.
+         */
+        val possiblyMismatched: Boolean = false,
+    )
 
     /**
      * [sources] is the user's pick from Settings; anything not in it is not
@@ -103,10 +118,61 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+        /**
+         * A music video's picture, not just its audio. Its id names the video,
+         * its runtime includes visual intros and outros, and neither is what
+         * the audio catalogues filed the song under — so when the video-keyed
+         * lookups miss, a second pass searches the audio catalogues by
+         * title and artist with no duration to compare against.
+         */
+        isVideo: Boolean = false,
     ): Result? = coroutineScope {
+        val first = attempt(
+            videoId, title, artist, durationMs, album, sources, order,
+            prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult,
+            onSourceCancelled, isVideo,
+        )
+        if (first != null || !isVideo) return@coroutineScope first
+        // The video's own id found nothing anywhere, and the audio catalogues
+        // were asked with a runtime the video does not share with its audio.
+        // Ask them again by name alone: the video-keyed sources already
+        // missed, and a duration of zero tells the rest not to rank on one.
+        attempt(
+            videoId, title, artist, 0L, album, sources, order,
+            prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult,
+            onSourceCancelled, isVideo, excludeVideoIdSources = true,
+        )
+    }
+
+    /**
+     * One race over the enabled sources, in [order], with the winner chosen
+     * by [pick]. Sources this video id already had rejected in this session
+     * are not asked again — a provider that answered wrong once answers
+     * wrong again, and re-asking it only costs the round trip.
+     */
+    private suspend fun CoroutineScope.attempt(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String?,
+        sources: Set<LyricsSource>,
+        order: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+        isrc: String?,
+        onSourceStarted: ((LyricsSource) -> Unit)?,
+        onSourceResult: ((LyricsSource, Result?) -> Unit)?,
+        onSourceCancelled: ((LyricsSource) -> Unit)?,
+        isVideo: Boolean,
+        excludeVideoIdSources: Boolean = false,
+    ): Result? {
+        val rejected = rejectedFor(videoId)
         val sequence = (order + LyricsSource.offered)
             .distinct()
-            .filter { it in sources && !it.hidden }
+            .filter { it in sources && !it.hidden && it !in rejected }
+            .let { list ->
+                if (excludeVideoIdSources) list.filterNot { it in VIDEO_ID_SOURCES } else list
+            }
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -157,7 +223,15 @@ object LyricsRepository {
         }
 
         try {
-            pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
+            return pick(
+                racing.map { (source, job) -> source to suspend { job.await() } },
+                prioritizeSyllableSync,
+                title = searchTitle,
+                artist = searchArtist,
+                durationMs = durationMs,
+                isVideo = isVideo,
+                videoId = videoId,
+            )
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
@@ -173,19 +247,51 @@ object LyricsRepository {
      *
      * Plain and line-synced are kept apart: a plain result that happened to
      * arrive first must not shadow a line-synced one further down the order.
+     *
+     * Every answer is checked by [LyricsValidator] before it is used: a
+     * fragment, a wrong-length match or a recording the provider itself
+     * names differently is rejected and the search moves on to the next
+     * provider. A rejection is remembered against [videoId] for the session,
+     * so the same provider is not re-asked for the same track. When nothing
+     * passes, the best rejected answer is still returned — with
+     * [Result.possiblyMismatched] set, so the player can say so — because
+     * flagged lyrics the listener can switch away from beat a blank panel.
+     *
+     * A word-sync claim only wins outright when at least half its lines
+     * actually carry words; a mostly-untimed answer that happens to time
+     * one line is treated as line-synced.
      */
     internal suspend fun pick(
         racing: List<Pair<LyricsSource, suspend () -> Result?>>,
         prioritizeSyllableSync: Boolean,
+        title: String = "",
+        artist: String = "",
+        durationMs: Long = 0L,
+        isVideo: Boolean = false,
+        videoId: String = "",
     ): Result? {
         var lineSynced: Result? = null
         var plain: Result? = null
+        var rejectedLineSynced: Result? = null
+        var rejectedPlain: Result? = null
         for ((source, await) in racing) {
             // If we already found a line-synced or better result, skip Genius completely
             if ((lineSynced ?: plain) != null && source == LyricsSource.GENIUS) continue
 
             val found = runCatching { await() }.getOrNull() ?: continue
-            if (found.lines.any { it.isWordSynced }) return found
+            when (LyricsValidator.validate(found.lines, durationMs, found.claimedTitle, found.claimedArtist, title, artist, isVideo)) {
+                is LyricsValidator.Verdict.Accepted -> Unit
+                is LyricsValidator.Verdict.Rejected -> {
+                    rememberRejected(videoId, source)
+                    if (found.lines.any { it.timeMs > 0 }) {
+                        if (rejectedLineSynced == null) rejectedLineSynced = found
+                    } else if (rejectedPlain == null) {
+                        rejectedPlain = found
+                    }
+                    continue
+                }
+            }
+            if (found.lines.any { it.isWordSynced } && LyricsValidator.wordSyncClaimHolds(found.lines)) return found
             if (found.lines.any { it.timeMs > 0 }) {
                 if (!prioritizeSyllableSync) return found
                 if (lineSynced == null) lineSynced = found
@@ -193,7 +299,7 @@ object LyricsRepository {
                 plain = found
             }
         }
-        return lineSynced ?: plain
+        return lineSynced ?: plain ?: (rejectedLineSynced ?: rejectedPlain)?.copy(possiblyMismatched = true)
     }
 
     private suspend fun fetch(
@@ -208,29 +314,49 @@ object LyricsRepository {
         hit: BiniLyrics.Hit?,
         /** Fetches a document once per lookup, however many sources want it. */
         get: suspend (String) -> String?,
-    ): List<LyricLine>? {
+    ): Fetched? {
         val found = when (source) {
             LyricsSource.LRC_RED -> LrcRed.lyrics(title, artist, durationMs, isrc, get)
+                ?.let { Fetched(it.lines, it.title, it.artist, it.durationMs) }
             LyricsSource.BETTER_LYRICS -> BetterLyrics.lyrics(title, artist, durationMs, album)
+                ?.let(::Fetched)
             LyricsSource.BETTER_LYRICS_PORTATO -> BetterLyrics.portato(title, artist, durationMs, album)
+                ?.let(::Fetched)
             LyricsSource.LYRICS_PLUS -> LyricsPlus.lyrics(title, artist, durationMs, album, isrc)
+                ?.let(::Fetched)
             LyricsSource.BINI_LYRICS ->
                 (hit?.let { BiniLyrics.lyricsFor(it, get) }
                     ?: BiniLyrics.lyrics(title, artist, durationMs, album, isrc, get))
                     ?.also { remember(videoId, it.isrc) }
-                    ?.lines
+                    ?.let { Fetched(it.lines, it.title, it.artist, it.durationMs) }
             LyricsSource.UNISON -> Unison.lyrics(title, artist, durationMs, album)
+                ?.let(::Fetched)
             LyricsSource.SIMP_MUSIC -> SimpMusicLyrics.lyrics(videoId, durationMs)
+                ?.let(::Fetched)
             LyricsSource.YOUTUBE_TRANSCRIPT -> YouTubeTranscriptLyrics.lyrics(videoId)
+                ?.let(::Fetched)
             LyricsSource.YOUTUBE_MUSIC -> YouTubeMusicLyrics.lyrics(videoId)
+                ?.let(::Fetched)
             LyricsSource.LRCLIB -> LrcLib.lyrics(title, artist, durationMs)
+                ?.let { Fetched(it.lines, it.title, it.artist, it.durationMs) }
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
+                ?.let(::Fetched)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
+                ?.let(::Fetched)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
+                ?.let(::Fetched)
         }
         // An instrumental's "pure music, please enjoy" is no lyrics, whoever relays it.
-        return found?.takeUnless(KuGou::isInstrumentalNotice)
+        return found?.takeUnless { KuGou.isInstrumentalNotice(it.lines) }
     }
+
+    /** One provider's answer: its lines, and what it says they are for. */
+    private data class Fetched(
+        val lines: List<LyricLine>,
+        val title: String? = null,
+        val artist: String? = null,
+        val durationMs: Long? = null,
+    )
 
     /**
      * Whichever source won, its lines get the same last pass: the answering
@@ -239,8 +365,14 @@ object LyricsRepository {
      * [TtmlLyrics] knows it structurally — [withBackgroundVocals] leaves that
      * one's own split alone.
      */
-    private fun result(source: LyricsSource, lines: List<LyricLine>) =
-        Result(source, lines.withBackgroundVocals())
+    private fun result(source: LyricsSource, fetched: Fetched) =
+        Result(
+            source,
+            fetched.lines.withBackgroundVocals(),
+            claimedTitle = fetched.title,
+            claimedArtist = fetched.artist,
+            claimedDurationMs = fetched.durationMs,
+        )
 
     /**
      * Longest the lookup will wait to find out which recording this is.
@@ -298,6 +430,39 @@ object LyricsRepository {
         if (isrc.isNullOrBlank() || videoId.isEmpty()) return
         isrcs.put(videoId, isrc)
     }
+
+    /**
+     * The sources asked for a video id that asked for words keyed on that id
+     * alone. They are the ones a music video's second pass — title and artist
+     * against the audio catalogues — has already seen miss.
+     */
+    private val VIDEO_ID_SOURCES = setOf(
+        LyricsSource.SIMP_MUSIC,
+        LyricsSource.YOUTUBE_TRANSCRIPT,
+        LyricsSource.YOUTUBE_MUSIC,
+    )
+
+    /**
+     * Providers whose answer for a video id [LyricsValidator] rejected, this
+     * session only. In memory like [isrcs], and for the same reason: a
+     * rejection kept on disk would keep a wrong answer wrong after the
+     * provider fixed its catalogue, and losing it costs one round trip.
+     */
+    private val rejectedSources: MutableMap<String, MutableSet<LyricsSource>> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, MutableSet<LyricsSource>>(REMEMBERED, 0.75f, true) {
+                override fun removeEldestEntry(eldest: Map.Entry<String, MutableSet<LyricsSource>>) =
+                    size > REMEMBERED
+            },
+        )
+
+    private fun rememberRejected(videoId: String, source: LyricsSource) {
+        if (videoId.isEmpty()) return
+        rejectedSources.getOrPut(videoId) { Collections.synchronizedSet(mutableSetOf()) } += source
+    }
+
+    private fun rejectedFor(videoId: String): Set<LyricsSource> =
+        rejectedSources[videoId]?.toSet() ?: emptySet()
 
     /**
      * Documents fetched during one lookup, by URL, so two sources after the

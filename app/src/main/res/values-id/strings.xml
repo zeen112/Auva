@@ -517,6 +517,9 @@
     <string name="lyrics_share_gradient">Gradien</string>
     <string name="lyrics_share_show_logo">Tampilkan logo Auva</string>
     <string name="listening_shape">Pola mendengarkan Anda</string>
+    <string name="listening_streak_title">Streak mendengarkan</string>
+    <string name="listening_streak_days">%1$d hari beruntun</string>
+    <string name="listening_streak_longest">Terpanjang: %1$d hari</string>
     <string name="member_since">Anggota sejak</string>
     <string name="member_since_value">Anggota sejak %1$s</string>
     <string name="midday">tengah hari</string>

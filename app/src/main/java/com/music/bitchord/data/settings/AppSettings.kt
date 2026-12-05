@@ -15,12 +15,14 @@ import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.stats.StreakStatus
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
 
 
 /**
@@ -553,6 +555,14 @@ object AppSettings {
 
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
     val liquidGlass = MutableStateFlow(false)
+
+    /**
+     * The listening streak — consecutive days with at least three minutes of
+     * listening — as [ListeningStats] last computed it from the history.
+     * Stored, not derived on read: the months are read once per refresh
+     * (app open, and after a flush) rather than on every composition.
+     */
+    val listeningStreak = MutableStateFlow(StreakStatus())
 
     /**
      * Frosts the glass instead of refracting it, for phones the lens shader is too
@@ -1148,6 +1158,12 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        listeningStreak.value = StreakStatus(
+            current = prefs.getInt(KEY_STREAK_CURRENT, 0),
+            lastQualified = prefs.getString(KEY_STREAK_LAST_DATE, null)
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            longest = prefs.getInt(KEY_STREAK_LONGEST, 0),
+        )
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
@@ -1679,6 +1695,17 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    /** Stores a freshly computed streak; a no-op when nothing changed. */
+    fun setListeningStreak(status: StreakStatus) {
+        if (listeningStreak.value == status) return
+        listeningStreak.value = status
+        prefs.edit()
+            .putInt(KEY_STREAK_CURRENT, status.current)
+            .putInt(KEY_STREAK_LONGEST, status.longest)
+            .putString(KEY_STREAK_LAST_DATE, status.lastQualified?.toString())
+            .apply()
     }
 
     fun setProgressiveBlur(value: Boolean) {
@@ -2486,6 +2513,9 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_STREAK_CURRENT = "listening_streak_current"
+    private const val KEY_STREAK_LONGEST = "listening_streak_longest"
+    private const val KEY_STREAK_LAST_DATE = "listening_streak_last_date"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"

@@ -3117,6 +3117,8 @@ internal fun rememberLyricsTranslation(
     /** What the status line says while the lyrics are still being looked up. */
     loadingText: String,
     haptics: Haptics,
+    /** Best available lyrics, but no check vouched for them — badged, not hidden. */
+    lyricsPossiblyMismatched: Boolean = false,
 ): LyricsTranslationUi {
     val reduceTranslationMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val configuredLocale = appLanguageTag()
@@ -3308,7 +3310,17 @@ internal fun rememberLyricsTranslation(
             stringResource(Res.string.lyrics_already_in_language, translationLanguageName)
         romanizationState is LyricsTranslationUiState.SameLanguage ->
             stringResource(Res.string.lyrics_already_romanized)
-        lyricsSource != null -> stringResource(Res.string.lyrics_by, lyricsSource.label)
+        lyricsSource != null -> {
+            val credit = stringResource(Res.string.lyrics_by, lyricsSource.label)
+            // Flagged, not hidden: the words are the best any provider had,
+            // and the status line is already the button that opens the
+            // provider picker, so switching away is one tap.
+            if (lyricsPossiblyMismatched) {
+                "$credit • ${stringResource(Res.string.lyrics_possibly_mismatched)}"
+            } else {
+                credit
+            }
+        }
         lyricsUnavailable -> stringResource(Res.string.no_lyrics_found)
         lyrics.isNullOrEmpty() -> loadingText
         else -> stringResource(Res.string.lyrics_saved_with_download)

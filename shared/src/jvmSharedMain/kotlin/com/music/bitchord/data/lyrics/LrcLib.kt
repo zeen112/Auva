@@ -29,49 +29,95 @@ object LrcLib {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Synced lyrics for a track, or null when nothing usable is published. */
-    suspend fun lyrics(title: String, artist: String, durationMs: Long): List<LyricLine>? =
+    /**
+     * Synced lyrics for a track, or null when nothing usable is published.
+     *
+     * The [Match] also carries what LRCLIB says the track is — its title,
+     * artist and length — so [LyricsValidator] can check the words belong
+     * to the recording being played rather than a namesake.
+     */
+    suspend fun lyrics(title: String, artist: String, durationMs: Long): Match? =
         withContext(Dispatchers.IO) {
             val cleanTitle = title.clean()
             val cleanArtist = artist.clean()
             val seconds = (durationMs / 1000).toInt()
 
             val exact = runCatching { exactMatch(cleanTitle, cleanArtist, seconds) }.getOrNull()
-            val synced = exact ?: runCatching { bestSearchHit(cleanTitle, cleanArtist, seconds) }
+            val hit = exact ?: runCatching { bestSearchHit(cleanTitle, cleanArtist, seconds) }
                 .getOrNull()
-            synced?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
+            hit?.let { (lrc, trackName, artistName, duration) ->
+                parseLrc(lrc).takeIf { it.isNotEmpty() }?.let { lines ->
+                    Match(lines, trackName, artistName, duration?.let { (it * 1000).toLong() })
+                }
+            }
         }
 
-    private fun exactMatch(title: String, artist: String, seconds: Int): String? {
+    /** Lyrics, and what LRCLIB says they are for. */
+    data class Match(
+        val lines: List<LyricLine>,
+        val title: String? = null,
+        val artist: String? = null,
+        /** Milliseconds, as published; null when LRCLIB did not say. */
+        val durationMs: Long? = null,
+    )
+
+    private fun exactMatch(title: String, artist: String, seconds: Int): Hit? {
         val url = "$BASE/get".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
             .addQueryParameter("duration", seconds.toString())
             .build()
         val body = get(url.toString()) ?: return null
-        return (json.parseToJsonElement(body) as? JsonObject)
-            ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
+        val obj = json.parseToJsonElement(body) as? JsonObject ?: return null
+        val synced = obj["syncedLyrics"]?.jsonPrimitive?.contentOrNull ?: return null
+        return Hit(
+            synced,
+            obj["trackName"]?.jsonPrimitive?.contentOrNull,
+            obj["artistName"]?.jsonPrimitive?.contentOrNull,
+            obj["duration"]?.jsonPrimitive?.doubleOrNull,
+        )
     }
 
     /**
      * Fuzzy fallback. Prefers whichever hit is closest in length to what we're
      * actually playing — same song, different edit, would drift otherwise.
+     * With no length to compare against (a video, whose runtime includes its
+     * visuals), the first hit with synced lyrics wins instead: ranking by
+     * closeness to zero would only ever return the shortest track.
      */
-    private fun bestSearchHit(title: String, artist: String, seconds: Int): String? {
+    private fun bestSearchHit(title: String, artist: String, seconds: Int): Hit? {
         val url = "$BASE/search".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
             .build()
         val body = get(url.toString()) ?: return null
         val hits = json.parseToJsonElement(body) as? JsonArray ?: return null
-        return hits.mapNotNull { it as? JsonObject }
+        val withLyrics = hits.mapNotNull { it as? JsonObject }
             .filter { it["syncedLyrics"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true }
-            .minByOrNull {
+        val best = if (seconds <= 0) {
+            withLyrics.firstOrNull()
+        } else {
+            withLyrics.minByOrNull {
                 val d = it["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
                 abs(d - seconds)
             }
-            ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
+        } ?: return null
+        return Hit(
+            best["syncedLyrics"]?.jsonPrimitive?.contentOrNull ?: return null,
+            best["trackName"]?.jsonPrimitive?.contentOrNull,
+            best["artistName"]?.jsonPrimitive?.contentOrNull,
+            best["duration"]?.jsonPrimitive?.doubleOrNull,
+        )
     }
+
+    /** One LRCLIB answer: its words, and what it says they are for. */
+    private data class Hit(
+        val syncedLyrics: String,
+        val trackName: String?,
+        val artistName: String?,
+        /** Seconds, fractional. */
+        val duration: Double?,
+    )
 
     private fun get(url: String): String? {
         val request = Request.Builder().url(url).header("User-Agent", AGENT).build()

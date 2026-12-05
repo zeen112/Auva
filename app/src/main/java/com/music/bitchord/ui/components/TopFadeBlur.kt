@@ -4,6 +4,7 @@ import androidx.compose.animation.core.EaseInOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -136,9 +137,12 @@ fun TopBarBlur(
         modifier = modifier
             .fillMaxWidth()
             .height(topBarHeight())
-            .optimizedHazeEffect(
-                state = hazeState,
-                style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
+            // One surface for the bar: liquid glass when it is on, Haze
+            // otherwise — see [auvaSurface].
+            .auvaSurface(
+                shape = RoundedCornerShape(0.dp),
+                hazeState = hazeState,
+                hazeStyle = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
             ),
     )
 }

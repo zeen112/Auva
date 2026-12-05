@@ -949,6 +949,8 @@ fun NowPlayingScreen(
     onListenTogether: () -> Unit,
     lyrics: List<LyricLine>?,
     lyricsSource: LyricsSource?,
+    /** Best available lyrics, but no check vouched for them — see the badge in the status line. */
+    lyricsPossiblyMismatched: Boolean = false,
     lyricsProviderStates: Map<LyricsSource, LyricsProviderState>,
     onSelectLyricsProvider: (LyricsSource) -> Unit,
     lyricsUnavailable: Boolean,
@@ -1276,6 +1278,7 @@ fun NowPlayingScreen(
         trackId = song.videoId,
         lyrics = lyrics,
         lyricsSource = lyricsSource,
+        lyricsPossiblyMismatched = lyricsPossiblyMismatched,
         lyricsUnavailable = lyricsUnavailable,
         loadingText = lyricsLoadingText,
         haptics = haptics,

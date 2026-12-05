@@ -302,6 +302,7 @@ import com.music.bitchord.sharedui.resources.search_hint
 import com.music.bitchord.sharedui.resources.search_addons_hint
 import com.music.bitchord.sharedui.resources.search_library_hint
 import com.music.bitchord.ui.components.TopBarDownloadButton
+import com.music.bitchord.ui.components.auvaSurface
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import com.music.bitchord.ui.components.topBarContentPadding
 import com.music.bitchord.ui.components.topBarHeight
@@ -973,6 +974,7 @@ private fun BitChordApp(
     val historyState by viewModel.history.collectAsStateWithLifecycle()
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     val lyricsSource by viewModel.lyricsSource.collectAsStateWithLifecycle()
+    val lyricsPossiblyMismatched by viewModel.lyricsPossiblyMismatched.collectAsStateWithLifecycle()
     val lyricsChecked by viewModel.lyricsChecked.collectAsStateWithLifecycle()
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
@@ -1254,6 +1256,7 @@ private fun BitChordApp(
                 player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis(),
                 it.albumName,
                 it.localUri,
+                isVideo = it.isVideo,
             )
         }
     }
@@ -2556,6 +2559,9 @@ private fun BitChordApp(
     val replayYear = com.music.bitchord.ui.replay.year.rememberReplayYear(
         active = selectedTab == TAB_HOME || yearStoryOpen,
     )
+    // The listening streak's flame beside it, from the stored status
+    // [ListeningStats] refreshes on open and after each flush.
+    val listeningStreak by AppSettings.listeningStreak.collectAsStateWithLifecycle()
     val replayYearDescription = replayYear?.let {
         stringResource(R.string.replay_year_open, it.year.toString())
     }
@@ -2920,6 +2926,7 @@ private fun BitChordApp(
             },
             lyrics = lyrics,
             lyricsSource = lyricsSource,
+            lyricsPossiblyMismatched = lyricsPossiblyMismatched,
             lyricsProviderStates = lyricsProviderStates,
             onSelectLyricsProvider = viewModel::selectLyricsProvider,
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
@@ -3604,6 +3611,13 @@ private fun BitChordApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                listeningStreak = listeningStreak.let {
+                                    com.music.bitchord.ui.components.ListeningStreak(it.current, it.longest)
+                                }.takeIf { it.current > 0 },
+                                onOpenStreak = {
+                                    replayLandingPage = ReplayStoryPage.INTRO
+                                    navigator.push(AppRoute.Replay)
+                                },
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -6426,14 +6440,12 @@ private fun FrostedFolderMenu(
 }
 
 /** The scrim and frosted panel both top-bar menus are drawn on. */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 private fun FrostedMenuPanel(
     hazeState: HazeState,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val shape = MaterialTheme.shapes.extraLarge
     Box(
         Modifier
@@ -6450,16 +6462,9 @@ private fun FrostedMenuPanel(
                 .padding(top = 56.dp, end = 20.dp)
                 .width(IntrinsicSize.Max)
                 .clip(shape)
-                .then(
-                    if (reduceDynamicBlur) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
-                    } else {
-                        Modifier.optimizedHazeEffect(
-                            state = hazeState,
-                            style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
-                        )
-                    },
-                )
+                // One surface for the panel: liquid glass when it is on, Haze
+                // otherwise, solid when dynamic blur is reduced — see [auvaSurface].
+                .auvaSurface(shape = shape, hazeState = hazeState)
                 .clickable(onClick = {}),
         ) {
             Column(Modifier.padding(vertical = 8.dp), content = content)

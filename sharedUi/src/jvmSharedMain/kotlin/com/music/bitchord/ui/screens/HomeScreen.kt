@@ -13,6 +13,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.music.bitchord.ui.components.longPressMenuClickable
+import com.music.bitchord.ui.components.ListeningStreak
+import com.music.bitchord.ui.components.StreakChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -155,6 +157,10 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    /** The live listening streak, drawn as a flame beside the Replay button; null while there is none. */
+    listeningStreak: ListeningStreak? = null,
+    /** Opens the Replay page from the streak chip. */
+    onOpenStreak: (() -> Unit)? = null,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
@@ -187,7 +193,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item { HomeTitle(title, replayYear, listeningStreak, onOpenStreak) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -462,6 +468,8 @@ fun CompactTrackRow(
 private fun HomeTitle(
     title: String,
     replayYear: ReplayYearBadge? = null,
+    listeningStreak: ListeningStreak? = null,
+    onOpenStreak: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
@@ -485,6 +493,10 @@ private fun HomeTitle(
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
                 ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            }
+            if (listeningStreak != null && listeningStreak.current > 0 && onOpenStreak != null) {
+                Spacer(Modifier.width(10.dp))
+                StreakChip(streak = listeningStreak, onClick = onOpenStreak)
             }
         }
         // "Listen now" is hidden for now; the wordmark above stays.

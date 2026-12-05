@@ -53,15 +53,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.data.stats.StreakStatus
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.StreakFlame
 import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
@@ -169,6 +173,7 @@ fun ReplayScreen(
 
         val textColor = if (dark) Color.White else Color.Black
         val textVariant = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
+        val streak by AppSettings.listeningStreak.collectAsStateWithLifecycle()
 
         LazyColumn(
             state = listState,
@@ -176,6 +181,10 @@ fun ReplayScreen(
             contentPadding = contentPadding,
         ) {
             item("heading") { Heading(state, onPeriodChange, dark) }
+
+            if (streak.current > 0) {
+                item("streak") { StreakRow(streak, dark) }
+            }
 
             when {
                 state.loading && summary == null -> item("loading") {
@@ -532,6 +541,43 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
 // ── Tail ────────────────────────────────────────────────────────────────────
 
 @Composable
+/**
+ * The listening streak on the Replay page: the live flame, the live count,
+ * and the record. Nothing while there is no streak — the page is about what
+ * was listened to, and a zero is not a highlight.
+ */
+@Composable
+private fun StreakRow(streak: StreakStatus, dark: Boolean) {
+    val textColor = if (dark) Color.White else Color.Black
+    val textVariant = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER + 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StreakFlame(streakDays = streak.current, size = 30.dp)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(
+                text = stringResource(R.string.listening_streak_days, streak.current),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor,
+            )
+            Text(
+                text = if (streak.longest > streak.current) {
+                    stringResource(R.string.listening_streak_longest, streak.longest)
+                } else {
+                    stringResource(R.string.listening_streak_title)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = textVariant,
+            )
+        }
+    }
+}
+
 private fun Habits(summary: ReplaySummary, dark: Boolean) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {

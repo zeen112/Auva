@@ -37,6 +37,10 @@ import com.music.bitchord.ui.components.backdrop.highlight.HighlightElement
 import com.music.bitchord.ui.components.backdrop.internal.ShapeProvider
 import com.music.bitchord.ui.components.backdrop.shadow.Shadow
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.materials.HazeMaterials
 
 /** Whether the liquid glass nav bar is turned on — see [AppSettings.liquidGlass]. */
 val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
@@ -188,6 +192,48 @@ fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
             shapeProvider = shapeProvider,
             highlight = { Highlight.Default },
         ),
+    )
+}
+
+/**
+ * One surface for every floating panel, card and bar: it reads
+ * [LocalLiquidGlassEnabled] and picks the rendering, so no call site repeats
+ * the decision and none can drift from it.
+ *
+ *  - Liquid Glass on and supported: real [liquidGlass] — blur, lens and rim,
+ *    frosted instead of refracting under [AppSettings.glassPerformance].
+ *  - Otherwise, with a [hazeState]: the Haze material ([hazeStyle], thin by
+ *    default) — the same frost every surface had before Liquid Glass existed.
+ *  - Otherwise: a solid [fallbackColor] fill.
+ *
+ * [AppSettings.reduceDynamicBlur] beats all three: it is the setting that
+ * promises solid fills everywhere, and a surface sampling a backdrop
+ * [MainActivity] has stopped recording would be sampling nothing. A null
+ * [hazeState] means the surface has no backdrop to sample, so it is solid
+ * even with the toggle off — the same answer the old call sites gave.
+ *
+ * No rim is drawn here: call sites that want the hairline add their own
+ * border, as [FloatingBottomBar] and the artwork top bar already do.
+ */
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+fun Modifier.auvaSurface(
+    shape: CornerBasedShape,
+    hazeState: HazeState? = null,
+    fallbackColor: Color = MaterialTheme.colorScheme.surface,
+    hazeStyle: HazeStyle? = null,
+): Modifier {
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    return clip(shape).then(
+        when {
+            reduceDynamicBlur -> Modifier.background(fallbackColor, shape)
+            LocalLiquidGlassEnabled.current && isGlassSupported() -> liquidGlass(shape)
+            hazeState != null -> optimizedHazeEffect(
+                state = hazeState,
+                style = hazeStyle ?: HazeMaterials.thin(fallbackColor),
+            )
+            else -> Modifier.background(fallbackColor, shape)
+        },
     )
 }
 
