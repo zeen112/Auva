@@ -43,6 +43,7 @@ class SplashActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
     private var wentNext = false
+    private var goNextAttempts = 0
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var fallbackView: ImageView
 
