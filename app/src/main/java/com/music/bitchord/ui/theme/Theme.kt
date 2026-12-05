@@ -11,6 +11,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -111,7 +112,12 @@ val SFProDisplayLegacy = FontFamily(
  * Inter, Manrope and Space Grotesk, all SIL OFL from Google Fonts, shipped
  * as variable fonts — one file each, with the weight axis picked per entry
  * below so every step of the scale draws its own cut.
+ *
+ * [FontVariation] is experimental: the weight axis is stable in practice and
+ * the release build treats the un-annotated use as an error, so the opt-in
+ * lives here, on the one function that touches it.
  */
+@OptIn(ExperimentalTextApi::class)
 private fun variableFamily(@androidx.annotation.FontRes resId: Int) = FontFamily(
     Font(resId, FontWeight.W400, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(resId, FontWeight.W500, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
