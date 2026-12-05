@@ -1,0 +1,417 @@
+package com.music.bitchord.island
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.media.audiofx.Visualizer
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SavedStateRegistry
+import androidx.lifecycle.SavedStateRegistryController
+import androidx.lifecycle.SavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeSavedStateRegistryOwner
+import com.music.bitchord.MainActivity
+import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DynamicIslandPosition
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Starts or stops the island to match the switch and the overlay permission.
+ * Called from Settings when the switch flips and from the main screen when it
+ * comes up, so the island follows the switch without the app having to be
+ * opened into Settings first.
+ */
+object DynamicIsland {
+    fun sync(context: Context) {
+        val intent = Intent(context, DynamicIslandService::class.java)
+        if (AppSettings.dynamicIslandEnabled.value && canDrawOverlays(context)) {
+            ContextCompat.startForegroundService(context, intent)
+        } else {
+            context.stopService(intent)
+        }
+    }
+
+    fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    /** The system screen that grants the overlay permission, for the Settings row. */
+    fun overlayPermissionIntent(context: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+            data = android.net.Uri.fromParts("package", context.packageName, null)
+        }
+}
+
+/**
+ * The Dynamic Island: a floating pill over other apps while music plays.
+ *
+ * A foreground service, because the island has to outlive the app's own
+ * activity — it is the thing still on screen when the listener has gone
+ * elsewhere. Its window is an overlay ([WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY]),
+ * so it only exists while the user has granted the overlay permission; without
+ * it the service stops itself and the island stays off.
+ *
+ * The island never replaces the media notification: that notification stays
+ * the transport the lock screen and the shade offer, and this pill is the
+ * glanceable one for everywhere else.
+ */
+class DynamicIslandService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The EQ's live magnitudes, one per bar, while the Visualizer holds. */
+    private val _eqLevels = MutableStateFlow(FloatArray(EQ_BARS))
+    val eqLevels = _eqLevels.asStateFlow()
+
+    /** False when the Visualizer could not be attached: the UI draws animated bars instead. */
+    private val _visualizerLive = MutableStateFlow(false)
+    val visualizerLive = _visualizerLive.asStateFlow()
+
+    private lateinit var windowManager: WindowManager
+    private var composeView: ComposeView? = null
+    private var recomposer: Recomposer? = null
+    private var recomposerJob: Job? = null
+    private lateinit var lifecycleOwner: IslandLifecycleOwner
+
+    /** Where the user has dragged the island to, in px, on top of its setting. */
+    private var dragX = 0
+    private var dragY = 0
+    private var expanded = false
+
+    private val visualizer = IslandVisualizer(
+        onLevels = { _eqLevels.value = it },
+        onLive = { _visualizerLive.value = it },
+    )
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        // The three-argument startForeground is API 29+; below that the type
+        // rides on the manifest entry alone.
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        if (!DynamicIsland.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+
+        lifecycleOwner = IslandLifecycleOwner()
+        val view = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(lifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+        }
+        val recomposer = Recomposer(Dispatchers.Main)
+        this.recomposer = recomposer
+        recomposerJob = serviceScope.launch { recomposer.runRecomposeAndApplyChanges() }
+        view.setParentCompositionContext(recomposer)
+        view.setContent { DynamicIslandUi(service = this) }
+        composeView = view
+        windowManager.addView(view, islandParams(expanded = false))
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME)
+
+        // Off means off, wherever the switch was flipped.
+        serviceScope.launch {
+            AppSettings.dynamicIslandEnabled.collect { enabled ->
+                if (!enabled) stopSelf()
+            }
+        }
+        // The audio session changes when the player is rebuilt: the
+        // Visualizer belongs to the session, so it moves with it.
+        serviceScope.launch {
+            AppSettings.audioSessionId.collect { sessionId ->
+                if (sessionId != 0) visualizer.start(sessionId) else visualizer.stop()
+            }
+        }
+        // The position setting moves the island home; a drag is a detour from
+        // that home, not a new one, so it resets when the setting changes.
+        serviceScope.launch {
+            AppSettings.dynamicIslandPosition.collect {
+                dragX = 0
+                dragY = 0
+                applyParams()
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!DynamicIsland.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        visualizer.stop()
+        runCatching { composeView?.let(windowManager::removeViewImmediate) }
+        composeView?.disposeComposition()
+        composeView = null
+        recomposerJob?.cancel()
+        recomposer?.close()
+        recomposer = null
+        if (::lifecycleOwner.isInitialized) {
+            lifecycleOwner.handleEvent(Lifecycle.Event.ON_DESTROY)
+        }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    /** Called by the UI when a track arrives or the queue runs out. */
+    fun onVisibilityChanged(visible: Boolean) {
+        composeView?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    /** Called by the UI when the island expands or collapses. */
+    fun onExpandedChanged(expanded: Boolean) {
+        if (this.expanded == expanded) return
+        this.expanded = expanded
+        applyParams()
+    }
+
+    /** Called by the UI as the island is dragged. */
+    fun onDrag(dx: Float, dy: Float) {
+        val (width, height) = windowSize()
+        val maxDx = (width / 2 - (60 * resources.displayMetrics.density).roundToInt())
+            .coerceAtLeast(0)
+        val maxDy = (height - (200 * resources.displayMetrics.density).roundToInt())
+            .coerceAtLeast(0)
+        dragX = (dragX + dx.roundToInt()).coerceIn(-maxDx, maxDx)
+        dragY = (dragY + dy.roundToInt()).coerceIn(-topMarginPx(), maxDy)
+        applyParams()
+    }
+
+    private fun applyParams() {
+        val view = composeView ?: return
+        runCatching { windowManager.updateViewLayout(view, islandParams(expanded)) }
+    }
+
+    /** The window's own size, with the pre-30 display path for old phones. */
+    private fun windowSize(): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.let { display ->
+                val metrics = android.util.DisplayMetrics()
+                display.getMetrics(metrics)
+                metrics.widthPixels to metrics.heightPixels
+            }
+        }
+
+    private fun topMarginPx(): Int {
+        val statusBar = resources.getIdentifier("status_bar_height", "dimen", "android")
+            .takeIf { it > 0 }
+            ?.let { resources.getDimensionPixelSize(it) } ?: 0
+        return statusBar + (8 * resources.displayMetrics.density).roundToInt()
+    }
+
+    private fun islandParams(expanded: Boolean): WindowManager.LayoutParams {
+        val position = AppSettings.dynamicIslandPosition.value
+        val gravity = Gravity.TOP or when (position) {
+            DynamicIslandPosition.TOP_LEFT -> Gravity.START
+            DynamicIslandPosition.TOP_CENTER -> Gravity.CENTER_HORIZONTAL
+            DynamicIslandPosition.TOP_RIGHT -> Gravity.END
+        }
+        return WindowManager.LayoutParams(
+            if (expanded) WindowManager.LayoutParams.MATCH_PARENT
+            else WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            // Not focusable, and touches outside the window fall through to
+            // the app underneath: the island must never swallow a tap meant
+            // for something else. Layout in screen so it can sit over the
+            // status bar's own strip, where the camera cutout lives.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            this.gravity = gravity
+            x = dragX
+            y = topMarginPx() + dragY
+            // The island sits in the cutout's own strip rather than under
+            // it: the short edges are where a centred camera lives.
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            title = "Auva Dynamic Island"
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.dynamic_island_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = getString(R.string.dynamic_island_subtitle)
+                    setShowBadge(false)
+                },
+            )
+        }
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.dynamic_island_notification_text))
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
+    }
+
+    companion object {
+        private const val NOTIFICATION_ID = 4401
+        private const val CHANNEL_ID = "dynamic_island"
+        const val EQ_BARS = 5
+    }
+}
+
+/**
+ * A [LifecycleOwner] (and saved-state owner) for the island's ComposeView.
+ * A service has no window of its own to borrow one from, so the island owns
+ * its lifecycle outright: created and resumed with the service, destroyed
+ * with it.
+ */
+private class IslandLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
+
+    fun handleEvent(event: Lifecycle.Event) {
+        if (event == Lifecycle.Event.ON_CREATE) {
+            savedStateRegistryController.performAttach()
+            savedStateRegistryController.performRestore(null)
+        }
+        lifecycleRegistry.handleLifecycleEvent(event)
+    }
+}
+
+/**
+ * The EQ's ears: a [Visualizer] on the player's audio session, turning the
+ * FFT into one magnitude per bar. Anything it cannot do — an unsupported
+ * session, a device that refuses the capture — reports not-live instead of
+ * throwing, and the UI falls back to bars animated from the playing state.
+ */
+private class IslandVisualizer(
+    private val onLevels: (FloatArray) -> Unit,
+    private val onLive: (Boolean) -> Unit,
+) {
+    private var visualizer: Visualizer? = null
+
+    fun start(sessionId: Int) {
+        stop()
+        if (sessionId == 0) return
+        try {
+            val viz = Visualizer(sessionId)
+            viz.captureSize = Visualizer.getCaptureSizeRange()[1]
+            viz.setDataCaptureListener(
+                object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(
+                        visualizer: Visualizer?,
+                        waveform: ByteArray?,
+                        samplingRate: Int,
+                    ) = Unit
+
+                    override fun onFftDataCapture(
+                        visualizer: Visualizer?,
+                        fft: ByteArray?,
+                        samplingRate: Int,
+                    ) {
+                        if (fft == null || fft.size < 4) return
+                        onLevels(FloatArray(DynamicIslandService.EQ_BARS) { band ->
+                            // Five log-spaced bands across the FFT's bins. The
+                            // bins live at fft[2 + bin * 2] — the first pair is
+                            // the DC header — so the last addressable bin is
+                            // (size - 2) / 2 - 1, and the bands are clamped to
+                            // it: reading past the array would throw on the
+                            // capture thread.
+                            val bins = (fft.size - 2) / 2
+                            val low = (Math.pow(2.0, band.toDouble() * 2.0) - 1).toInt()
+                                .coerceIn(0, bins - 1)
+                            val high = (Math.pow(2.0, (band + 1).toDouble() * 2.0) - 1).toInt()
+                                .coerceIn(low + 1, bins)
+                            var sum = 0f
+                            var count = 0
+                            for (bin in low until high) {
+                                val re = fft[2 + bin * 2].toInt()
+                                val im = fft[2 + bin * 2 + 1].toInt()
+                                sum += kotlin.math.sqrt((re * re + im * im).toFloat())
+                                count++
+                            }
+                            ((sum / count.coerceAtLeast(1)) / 96f).coerceIn(0f, 1f)
+                        })
+                    }
+                },
+                Visualizer.getMaxCaptureRate() / 2,
+                false,
+                true,
+            )
+            viz.enabled = true
+            visualizer = viz
+            onLive(true)
+        } catch (_: Exception) {
+            visualizer = null
+            onLive(false)
+        }
+    }
+
+    fun stop() {
+        runCatching {
+            visualizer?.enabled = false
+            visualizer?.release()
+        }
+        visualizer = null
+        onLive(false)
+    }
+}

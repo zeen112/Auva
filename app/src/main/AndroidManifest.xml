@@ -12,6 +12,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!--
+      The Dynamic Island floats over other apps, so it draws through the
+      overlay window: granted by the user in Settings, never asked for up
+      front. Without it the island simply stays off — see DynamicIslandService.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
          this, so granting it doesn't override a user who turned buzzing off. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -72,6 +79,7 @@
         android:name=".BitChordApplication"
         android:allowBackup="true"
         android:appCategory="audio"
+        android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -629,6 +637,18 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!--
+          The Dynamic Island: a floating pill over other apps while music
+          plays. Not exported: only this app starts it, from Settings or the
+          main screen, and it stops itself when the switch goes off or the
+          overlay permission is missing. mediaPlayback because everything it
+          shows is the track now playing.
+        -->
+        <service
+            android:name=".island.DynamicIslandService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!--
           Commands from the Auva watch app (wearos/). Exported because Play

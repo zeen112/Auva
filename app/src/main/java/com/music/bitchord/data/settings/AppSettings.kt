@@ -191,6 +191,39 @@ enum class SongSort {
 }
 
 /**
+ * The Dynamic Island's six presets. A preset is a shortcut: picking one
+ * writes its four values into the matching settings below, and the sliders
+ * stay free to move afterwards. Persisted by name, so the order can change
+ * freely.
+ *
+ * @property size the island's size as a scale of its default.
+ * @property cornerRadiusDp the island's corner radius in dp.
+ * @property opacity the island's opacity, 0.5–1.
+ * @property accentArgb the island's accent colour as ARGB; 0 follows the app
+ *   theme's primary.
+ */
+enum class DynamicIslandPreset(
+    val size: Float,
+    val cornerRadiusDp: Int,
+    val opacity: Float,
+    val accentArgb: Int,
+) {
+    COMPACT(0.85f, 28, 0.95f, 0),
+    CLASSIC(1.0f, 28, 1.0f, 0),
+    GLASS(1.0f, 28, 0.75f, 0),
+    MINIMAL(0.9f, 16, 0.9f, 0),
+    BOLD(1.15f, 20, 1.0f, 0xFFFFB020.toInt()),
+    NEON(1.05f, 32, 0.95f, 0xFF00E5A0.toInt()),
+}
+
+/** Where the Dynamic Island sits along the top edge. */
+enum class DynamicIslandPosition {
+    TOP_LEFT,
+    TOP_CENTER,
+    TOP_RIGHT,
+}
+
+/**
  * App settings, backed by SharedPreferences and exposed as flows.
  *
  * PlaybackService runs in the same process as the UI, so it observes these
@@ -581,6 +614,31 @@ object AppSettings {
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
+
+    /**
+     * The floating Dynamic Island over other apps while music plays. Off
+     * until the user turns it on in Settings — and it stays off without the
+     * overlay permission, however this reads.
+     */
+    val dynamicIslandEnabled = MutableStateFlow(false)
+
+    /** Which of the six island presets was applied last; the four values below are what it wrote. */
+    val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.CLASSIC)
+
+    /** Where the island sits: the top edge's left, centre or right. */
+    val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)
+
+    /** The island's size as a scale of its default, 0.8–1.3. */
+    val dynamicIslandSize = MutableStateFlow(1f)
+
+    /** The island's corner radius in dp, 0–32. */
+    val dynamicIslandCornerRadius = MutableStateFlow(28)
+
+    /** The island's opacity, 0.5–1. */
+    val dynamicIslandOpacity = MutableStateFlow(1f)
+
+    /** The island's accent colour as ARGB; 0 follows the app theme's primary. */
+    val dynamicIslandAccent = MutableStateFlow(0)
 
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
@@ -1158,6 +1216,22 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        dynamicIslandEnabled.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, false)
+        dynamicIslandPreset.value = runCatching {
+            DynamicIslandPreset.valueOf(
+                prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null) ?: DynamicIslandPreset.CLASSIC.name,
+            )
+        }.getOrDefault(DynamicIslandPreset.CLASSIC)
+        dynamicIslandPosition.value = runCatching {
+            DynamicIslandPosition.valueOf(
+                prefs.getString(KEY_DYNAMIC_ISLAND_POSITION, null) ?: DynamicIslandPosition.TOP_CENTER.name,
+            )
+        }.getOrDefault(DynamicIslandPosition.TOP_CENTER)
+        dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 1f).coerceIn(0.8f, 1.3f)
+        dynamicIslandCornerRadius.value =
+            prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
+        dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
+        dynamicIslandAccent.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
         listeningStreak.value = StreakStatus(
             current = prefs.getInt(KEY_STREAK_CURRENT, 0),
             lastQualified = prefs.getString(KEY_STREAK_LAST_DATE, null)
@@ -1695,6 +1769,58 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    fun setDynamicIslandEnabled(value: Boolean) {
+        dynamicIslandEnabled.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_ENABLED, value).apply()
+    }
+
+    /**
+     * Applies a preset: writes its four values into the matching settings as
+     * well as recording the preset itself, so the sliders show what it did.
+     */
+    fun setDynamicIslandPreset(preset: DynamicIslandPreset) {
+        dynamicIslandPreset.value = preset
+        dynamicIslandSize.value = preset.size
+        dynamicIslandCornerRadius.value = preset.cornerRadiusDp
+        dynamicIslandOpacity.value = preset.opacity
+        dynamicIslandAccent.value = preset.accentArgb
+        prefs.edit()
+            .putString(KEY_DYNAMIC_ISLAND_PRESET, preset.name)
+            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, preset.size)
+            .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, preset.cornerRadiusDp)
+            .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, preset.opacity)
+            .putInt(KEY_DYNAMIC_ISLAND_ACCENT, preset.accentArgb)
+            .apply()
+    }
+
+    fun setDynamicIslandPosition(value: DynamicIslandPosition) {
+        dynamicIslandPosition.value = value
+        prefs.edit().putString(KEY_DYNAMIC_ISLAND_POSITION, value.name).apply()
+    }
+
+    fun setDynamicIslandSize(value: Float) {
+        val coerced = value.coerceIn(0.8f, 1.3f)
+        dynamicIslandSize.value = coerced
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_SIZE, coerced).apply()
+    }
+
+    fun setDynamicIslandCornerRadius(value: Int) {
+        val coerced = value.coerceIn(0, 32)
+        dynamicIslandCornerRadius.value = coerced
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, coerced).apply()
+    }
+
+    fun setDynamicIslandOpacity(value: Float) {
+        val coerced = value.coerceIn(0.5f, 1f)
+        dynamicIslandOpacity.value = coerced
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_OPACITY, coerced).apply()
+    }
+
+    fun setDynamicIslandAccent(value: Int) {
+        dynamicIslandAccent.value = value
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_ACCENT, value).apply()
     }
 
     /** Stores a freshly computed streak; a no-op when nothing changed. */
@@ -2513,6 +2639,13 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
+    private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
+    private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
+    private const val KEY_DYNAMIC_ISLAND_SIZE = "dynamic_island_size"
+    private const val KEY_DYNAMIC_ISLAND_CORNER_RADIUS = "dynamic_island_corner_radius"
+    private const val KEY_DYNAMIC_ISLAND_OPACITY = "dynamic_island_opacity"
+    private const val KEY_DYNAMIC_ISLAND_ACCENT = "dynamic_island_accent"
     private const val KEY_STREAK_CURRENT = "listening_streak_current"
     private const val KEY_STREAK_LONGEST = "listening_streak_longest"
     private const val KEY_STREAK_LAST_DATE = "listening_streak_last_date"

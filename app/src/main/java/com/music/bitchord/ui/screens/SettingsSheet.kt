@@ -15,12 +15,15 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -176,10 +179,13 @@ import com.music.bitchord.R
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.settings.DynamicIslandPosition
+import com.music.bitchord.data.settings.DynamicIslandPreset
 import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
+import com.music.bitchord.island.DynamicIsland
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
 import com.music.bitchord.ui.theme.Inter
@@ -305,6 +311,13 @@ fun SettingsScreen(
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
     val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
+    val dynamicIslandEnabled by AppSettings.dynamicIslandEnabled.collectAsStateWithLifecycle()
+    val dynamicIslandPreset by AppSettings.dynamicIslandPreset.collectAsStateWithLifecycle()
+    val dynamicIslandPosition by AppSettings.dynamicIslandPosition.collectAsStateWithLifecycle()
+    val dynamicIslandSize by AppSettings.dynamicIslandSize.collectAsStateWithLifecycle()
+    val dynamicIslandCornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsStateWithLifecycle()
+    val dynamicIslandOpacity by AppSettings.dynamicIslandOpacity.collectAsStateWithLifecycle()
+    val dynamicIslandAccent by AppSettings.dynamicIslandAccent.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
@@ -385,6 +398,19 @@ fun SettingsScreen(
         ActivityResultContracts.StartActivityForResult(),
     ) {
         batteryExempt = isBatteryOptimizationExempt(context)
+    }
+    // The overlay-permission prompt's own return: re-reads whether the island
+    // may draw over other apps, so the row below shows the fresh state — and
+    // starts the island at once when the permission just landed, since the
+    // switch was already on while it waited.
+    var overlayAllowed by remember {
+        mutableStateOf(DynamicIsland.canDrawOverlays(context))
+    }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        overlayAllowed = DynamicIsland.canDrawOverlays(context)
+        DynamicIsland.sync(context)
     }
     val localMusicFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -1791,6 +1817,138 @@ fun SettingsScreen(
                     },
                 )
             }
+            // The Dynamic Island: a floating pill over other apps while music
+            // plays. The switch alone does not summon it — the overlay
+            // permission below is the other half, and without it the island
+            // stays off however the switch reads.
+            val dynamicIslandTitle = stringResource(R.string.dynamic_island)
+            row(dynamicIslandTitle, "island", "overlay", "floating", "pill") {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = dynamicIslandTitle,
+                    subtitle = stringResource(R.string.dynamic_island_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = dynamicIslandEnabled,
+                            onCheckedChange = { on ->
+                                AppSettings.setDynamicIslandEnabled(on)
+                                DynamicIsland.sync(context)
+                            },
+                        )
+                    },
+                    onClick = {
+                        AppSettings.setDynamicIslandEnabled(!dynamicIslandEnabled)
+                        DynamicIsland.sync(context)
+                    },
+                )
+            }
+            if (dynamicIslandEnabled) {
+                val overlayPermissionTitle = stringResource(R.string.dynamic_island_permission)
+                row(overlayPermissionTitle, "island", "overlay", "permission") {
+                    SettingsRow(
+                        icon = SfIcons.Fullscreen,
+                        title = overlayPermissionTitle,
+                        subtitle = stringResource(R.string.dynamic_island_permission_subtitle),
+                        value = stringResource(
+                            if (overlayAllowed) R.string.battery_optimization_allowed
+                            else R.string.battery_optimization_not_allowed,
+                        ),
+                        onClick = {
+                            if (overlayAllowed) return@SettingsRow
+                            val intent = DynamicIsland.overlayPermissionIntent(context)
+                            runCatching {
+                                if (intent.resolveActivity(context.packageManager) != null) {
+                                    overlayPermissionLauncher.launch(intent)
+                                }
+                            }
+                        },
+                    )
+                }
+                val islandPresetTitle = stringResource(R.string.dynamic_island_preset)
+                row(islandPresetTitle, "island", "preset", "style") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = islandPresetTitle,
+                    )
+                    DynamicIslandPresetChips(
+                        selected = dynamicIslandPreset,
+                        onSelect = { AppSettings.setDynamicIslandPreset(it) },
+                    )
+                }
+                val islandPositionTitle = stringResource(R.string.dynamic_island_position)
+                row(islandPositionTitle, "island", "position", "left", "center", "right") {
+                    SettingsRow(
+                        icon = SfIcons.Tune,
+                        title = islandPositionTitle,
+                    )
+                    SegmentedControl(
+                        options = DynamicIslandPosition.entries.map {
+                            stringResource(
+                                when (it) {
+                                    DynamicIslandPosition.TOP_LEFT ->
+                                        R.string.dynamic_island_position_left
+                                    DynamicIslandPosition.TOP_CENTER ->
+                                        R.string.dynamic_island_position_center
+                                    DynamicIslandPosition.TOP_RIGHT ->
+                                        R.string.dynamic_island_position_right
+                                },
+                            )
+                        },
+                        selectedIndex = DynamicIslandPosition.entries.indexOf(dynamicIslandPosition),
+                        onSelect = {
+                            AppSettings.setDynamicIslandPosition(DynamicIslandPosition.entries[it])
+                        },
+                        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+                val islandSizeTitle = stringResource(R.string.dynamic_island_size)
+                row(islandSizeTitle, "island", "size") {
+                    SliderRow(
+                        icon = SfIcons.Fullscreen,
+                        title = islandSizeTitle,
+                        value = "${(dynamicIslandSize * 100).roundToInt()}%",
+                        sliderValue = dynamicIslandSize,
+                        onSliderValue = { AppSettings.setDynamicIslandSize(it) },
+                        valueRange = 0.8f..1.3f,
+                        steps = 9,
+                    )
+                }
+                val islandRadiusTitle = stringResource(R.string.dynamic_island_corner_radius)
+                row(islandRadiusTitle, "island", "corner", "radius", "round") {
+                    SliderRow(
+                        icon = SfIcons.Gradient,
+                        title = islandRadiusTitle,
+                        value = "${dynamicIslandCornerRadius} dp",
+                        sliderValue = dynamicIslandCornerRadius.toFloat(),
+                        onSliderValue = { AppSettings.setDynamicIslandCornerRadius(it.roundToInt()) },
+                        valueRange = 0f..32f,
+                        steps = 31,
+                    )
+                }
+                val islandOpacityTitle = stringResource(R.string.dynamic_island_opacity)
+                row(islandOpacityTitle, "island", "opacity", "transparent") {
+                    SliderRow(
+                        icon = SfIcons.BlurOn,
+                        title = islandOpacityTitle,
+                        value = "${(dynamicIslandOpacity * 100).roundToInt()}%",
+                        sliderValue = dynamicIslandOpacity,
+                        onSliderValue = { AppSettings.setDynamicIslandOpacity(it) },
+                        valueRange = 0.5f..1f,
+                        steps = 9,
+                    )
+                }
+                val islandAccentTitle = stringResource(R.string.dynamic_island_accent)
+                row(islandAccentTitle, "island", "accent", "colour", "color") {
+                    SettingsRow(
+                        icon = SfIcons.Appearance,
+                        title = islandAccentTitle,
+                    )
+                    DynamicIslandAccentRow(
+                        selected = dynamicIslandAccent,
+                        onSelect = { AppSettings.setDynamicIslandAccent(it) },
+                    )
+                }
+            }
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player") {
                 SettingsRow(
@@ -3111,6 +3269,123 @@ internal fun SegmentedControl(
     disabled: Set<Int> = emptySet(),
 ) {
     PillSegmentedControl(options, selectedIndex, onSelect, modifier, enabled, disabled)
+}
+
+/**
+ * The island's six presets as a wrapping row of pills, the one in force
+ * filled. Picking one writes its values into the size, corner, opacity and
+ * accent settings below.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DynamicIslandPresetChips(
+    selected: DynamicIslandPreset,
+    onSelect: (DynamicIslandPreset) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DynamicIslandPreset.entries.forEach { preset ->
+            val isSelected = preset == selected
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    .clickable { onSelect(preset) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(
+                        when (preset) {
+                            DynamicIslandPreset.COMPACT -> R.string.dynamic_island_preset_compact
+                            DynamicIslandPreset.CLASSIC -> R.string.dynamic_island_preset_classic
+                            DynamicIslandPreset.GLASS -> R.string.dynamic_island_preset_glass
+                            DynamicIslandPreset.MINIMAL -> R.string.dynamic_island_preset_minimal
+                            DynamicIslandPreset.BOLD -> R.string.dynamic_island_preset_bold
+                            DynamicIslandPreset.NEON -> R.string.dynamic_island_preset_neon
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The island's accent: the theme's own primary, as a labelled pill, or one
+ * of six fixed colours, a dot each. The one in force is ringed and ticked.
+ */
+@Composable
+private fun DynamicIslandAccentRow(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val themeSelected = selected == 0
+        Box(
+            modifier = Modifier
+                .background(
+                    color = if (themeSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(16.dp),
+                )
+                .clickable { onSelect(0) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.dynamic_island_accent_theme),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (themeSelected) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        listOf(
+            0xFFF5F4F0.toInt(),
+            0xFFFFB020.toInt(),
+            0xFF00E5A0.toInt(),
+            0xFF6CB8FF.toInt(),
+            0xFFB388FF.toInt(),
+            0xFFFF7A90.toInt(),
+        ).forEach { argb ->
+            val isSelected = argb == selected
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(Color(argb), CircleShape)
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                        else Color.White.copy(alpha = 0.2f),
+                        shape = CircleShape,
+                    )
+                    .clickable { onSelect(argb) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (argb == 0xFFF5F4F0.toInt()) Color.Black else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 // ---- Pages ------------------------------------------------------------------
