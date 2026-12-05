@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Same UIAlertController shape as [UpdateAvailableDialog] — frosted card,
@@ -875,7 +876,7 @@ private fun ChoiceRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = stringResource(R.string.selected),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

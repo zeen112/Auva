@@ -42,6 +42,7 @@ import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Where to send the music: the receivers on this network, opened from the
@@ -137,7 +138,7 @@ private fun CastDeviceRow(
                 imageVector = if (connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = if (connected) 1f else 0.8f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         Spacer(Modifier.width(16.dp))
@@ -173,7 +174,7 @@ private fun CastDeviceRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(AuvaIconSize.Small),
             )
         }
     }

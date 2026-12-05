@@ -62,6 +62,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.download.DownloadProgress
 import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 
@@ -342,7 +343,7 @@ private fun DownloadManagerRow(
                         } else {
                             Color.White
                         },
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(AuvaIconSize.Medium),
                     )
                 }
             }
@@ -438,7 +439,7 @@ private fun RowAction(
             imageVector = icon,
             contentDescription = label,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
     }
 }
@@ -477,7 +478,7 @@ private val RING_SIZE = 26.dp
 private val GLYPH_IN_RING = 15.dp
 
 /** With no ring around it, the glyph is a normal bar icon. */
-private val GLYPH_SIZE = 22.dp
+private val GLYPH_SIZE = AuvaIconSize.Medium
 
 /** A row's cover: under a track row's 52dp, since this is a status list. */
 private val ART_SIZE = 44.dp

@@ -382,6 +382,12 @@
     <string name="font_legacy">Legacy</string>
     <string name="font_default_subtitle">SF Pro Display · Apple Music weights</string>
     <string name="font_legacy_subtitle">SF Pro Display · Original heavy weights</string>
+    <string name="font_inter">Inter</string>
+    <string name="font_inter_subtitle">Inter · Clean and neutral</string>
+    <string name="font_manrope">Manrope</string>
+    <string name="font_manrope_subtitle">Manrope · Friendly and geometric</string>
+    <string name="font_space_grotesk">Space Grotesk</string>
+    <string name="font_space_grotesk_subtitle">Space Grotesk · Quirky and technical</string>
     <string name="font_footer">Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.</string>
     <string name="reduce_animation">Reduce animation</string>
     <string name="reduce_animation_subtitle">Freezes the main player\'s gradient instead of drifting</string>
@@ -423,6 +429,11 @@
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>
     <string name="stop_music_on_close">Stop music on close from recents</string>
     <string name="stop_music_on_close_subtitle">Stops playback when swiped away from recent apps</string>
+    <string name="battery_optimization">Battery optimization</string>
+    <string name="battery_optimization_subtitle">Some phones stop background playback to save battery. Exempt Auva so music keeps playing when the screen is off.</string>
+    <string name="battery_optimization_allowed">Unrestricted</string>
+    <string name="battery_optimization_not_allowed">Restricted</string>
+    <string name="splash_skip">Skip</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
     <string name="hide_status_bar_in_player">Hide status bar in player</string>

@@ -77,6 +77,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.icons.BitChordIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -284,7 +285,7 @@ private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) 
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(AuvaIconSize.Small),
         )
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
@@ -403,7 +404,7 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
             imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = null,
             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(AuvaIconSize.Large),
         )
     }
 }
@@ -508,7 +509,7 @@ private fun NewPlaylistForm(
                         Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.clear_name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(AuvaIconSize.Small),
                     )
                 }
             }

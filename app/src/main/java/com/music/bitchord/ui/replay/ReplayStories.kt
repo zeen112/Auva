@@ -18,11 +18,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -73,9 +71,11 @@ import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.stats.ReplaySummary
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.bitchord.ui.theme.HideSystemBars
 import com.music.bitchord.ui.theme.AccentRed
 import kotlinx.coroutines.launch
 
@@ -125,6 +125,11 @@ fun ReplayStories(
      */
     paused: Boolean = false,
 ) {
+    // The story takes the whole screen: both system bars are hidden while it
+    // is open and come back when it leaves composition, so the 9:16 card is no
+    // longer letterboxed inside the safe area. See [HideSystemBars].
+    HideSystemBars(true)
+
     // A category with nothing in it has no card: an empty page in the middle of
     // a story reads as the app having lost something.
     val pages = remember(summary) {
@@ -213,17 +218,13 @@ fun ReplayStories(
     // one — see [storyHue].
     val palette = rememberArtworkColors(artwork).rotated(storyHue(page))
 
-    // The system bars are kept outside the frame rather than padded for inside
-    // it: the card is a fixed canvas and its own margins are part of the
-    // design, so an inset applied within would move the headline on one phone
-    // and not another. Fitting the whole card into the safe area instead leaves
-    // it identical everywhere and puts the letterboxing where the bars are.
+    // The system bars are hidden while the story is open, so the card fills
+    // the screen instead of sitting letterboxed inside the safe area; they
+    // come back when the story leaves composition. See [HideSystemBars].
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         StoryFrame {
@@ -498,7 +499,7 @@ private fun StoryPage(
                     imageVector = Icons.Rounded.IosShare,
                     contentDescription = stringResource(R.string.share_my_replay),
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
             }
         }

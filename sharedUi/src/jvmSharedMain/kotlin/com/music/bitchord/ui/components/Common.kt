@@ -108,6 +108,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.border
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The left and right inset every page's content sits at — the artist page's
@@ -467,7 +468,7 @@ private fun QueueSwipeLabel(playNext: Boolean) {
             if (playNext) Icons.Rounded.PlaylistPlay else Icons.Rounded.PlaylistAdd,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
         Spacer(Modifier.width(6.dp))
         Text(
@@ -538,7 +539,7 @@ private fun SongRowContent(
                         imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(Res.string.now_playing),
                         tint = activeTint,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(AuvaIconSize.Large),
                     )
                 } else {
                     Text(
@@ -608,7 +609,7 @@ private fun SongRowContent(
                 Icons.Rounded.CheckCircle,
                 contentDescription = stringResource(Res.string.selected),
                 tint = activeTint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         if (isCurrent && trackNumber == null && !searchPlayingStyle) {
@@ -617,7 +618,7 @@ private fun SongRowContent(
                 imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(Res.string.now_playing),
                 tint = activeTint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         if (matching) {

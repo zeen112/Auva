@@ -43,6 +43,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Which channel to listen as — the Google account's own, or one of its brand
@@ -249,7 +250,7 @@ private fun ChannelRow(channel: AccountChannel, selected: Boolean, onClick: () -
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

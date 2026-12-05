@@ -80,6 +80,7 @@ import com.music.bitchord.ui.player.MESH_CYCLE_MILLIS
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.WelcomeMeshPalettes
 import com.music.bitchord.ui.player.cyclingMeshPalette
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The two welcome pages: a name for Listen Together, then the YouTube sign-in.
@@ -427,7 +428,7 @@ private fun BackButton(onClick: () -> Unit) {
             contentDescription = stringResource(R.string.onboarding_back),
             tint = Color.White,
             modifier = Modifier
-                .size(18.dp)
+                .size(AuvaIconSize.Small)
                 .graphicsLayer { scaleX = -1f },
         )
     }

@@ -79,6 +79,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlin.math.roundToInt
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The bar's own height, above whatever inset it is sitting under.
@@ -577,7 +578,7 @@ fun TopBarAccountButton(
                     Icons.Rounded.Person,
                     contentDescription = stringResource(R.string.switch_account),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(AuvaIconSize.Small),
                 )
             }
         }

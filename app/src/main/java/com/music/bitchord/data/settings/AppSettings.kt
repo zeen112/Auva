@@ -136,8 +136,11 @@ enum class ThemeMode(val label: String) {
  * How the app's SF Pro Display is set. [DEFAULT] draws each weight one cut
  * lighter and spaces it to Apple Music's own screens; [LEGACY] is the cut the
  * app shipped with before that, every weight its own and spaced tight.
+ *
+ * [INTER], [MANROPE] and [SPACE_GROTESK] are open-licensed (SIL OFL)
+ * alternatives from Google Fonts, drawn at their own weights.
  */
-enum class AppFont { DEFAULT, LEGACY }
+enum class AppFont { DEFAULT, LEGACY, INTER, MANROPE, SPACE_GROTESK }
 
 /**
  * Which of the equaliser's two tabs is driving the sound.
@@ -484,8 +487,16 @@ object AppSettings {
     /** Preferred UI refresh rate while [highPerformanceMode] is enabled. */
     val performanceRefreshRate = MutableStateFlow(DEFAULT_PERFORMANCE_REFRESH_RATE)
 
-    /** Stop playback when the app is swiped away from the recent apps screen. */
-    val stopOnTaskRemoved = MutableStateFlow(true)
+    /**
+     * Stop playback when the app is swiped away from the recent apps screen.
+     *
+     * Off by default: swiping the app away is how people tidy their recents,
+     * not how they ask the music to stop, and the foreground service is what
+     * keeps it playing. Anyone who wants the old behaviour can still turn
+     * this on in Settings. A missing preference reads as the new default;
+     * only an explicit earlier choice of on is kept.
+     */
+    val stopOnTaskRemoved = MutableStateFlow(false)
 
     /** Hides the volume slider on the main player, leaving the rest of the layout to reflow. */
     val hideVolumeBar = MutableStateFlow(false)
@@ -1114,7 +1125,9 @@ object AppSettings {
         performanceRefreshRate.value = normalizePerformanceRefreshRate(
             prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
         )
-        stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, true)
+        // Absent reads as off (see [stopOnTaskRemoved]): only a preference a
+        // user actually set to on survives the default change.
+        stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, false)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)

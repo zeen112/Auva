@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * What the volume keys tell [DacVolumeHud]. Kept apart from [DacVolume] so a
@@ -323,7 +324,7 @@ fun DacVolumeHud(hazeState: HazeState) {
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 12.dp)
-                            .size(20.dp),
+                            .size(AuvaIconSize.Medium),
                     )
                 }
             }

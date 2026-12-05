@@ -1,15 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Favorite, unset, on the media notification. The same star BitChordIcons.Star
-  draws in the player; Media3's own ICON_STAR is Material's sharp-tipped one.
--->
+<!-- Love, set. Filled rather than tinted, as SfIcons.HeartFill explains. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M12,3.86L14.33,9.66L20.56,10.08L15.77,14.08L17.29,20.14L12,16.82L6.71,20.14L8.23,14.08L3.44,10.08L9.67,9.66Z"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"

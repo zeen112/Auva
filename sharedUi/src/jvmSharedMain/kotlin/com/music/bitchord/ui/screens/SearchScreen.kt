@@ -87,6 +87,7 @@ import com.music.bitchord.ui.components.SongRow
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.songListSkeleton
+import com.music.bitchord.ui.components.AuvaIconSize
 import java.util.Locale
 
 @Composable
@@ -644,7 +645,7 @@ private fun SuggestionRow(
             Icons.Rounded.Search,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(AuvaIconSize.Large),
         )
         Spacer(Modifier.width(16.dp))
         Text(
@@ -670,7 +671,7 @@ private fun SuggestionRow(
                     Icons.Rounded.NorthWest,
                     contentDescription = stringResource(Res.string.recent_search_edit, term),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(AuvaIconSize.Small),
                 )
             }
         } else {
@@ -900,7 +901,7 @@ private fun LazyListScope.recentAddonSearches(
                 Icons.Rounded.History,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(AuvaIconSize.Large),
             )
             Spacer(Modifier.width(16.dp))
             Text(
@@ -922,7 +923,7 @@ private fun LazyListScope.recentAddonSearches(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(Res.string.recent_search_remove, term),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(AuvaIconSize.Small),
                 )
             }
         }
@@ -1005,7 +1006,7 @@ private fun RecentSearchEntityRow(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(Res.string.recent_search_remove, entity.title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(AuvaIconSize.Small),
                 )
             }
         }

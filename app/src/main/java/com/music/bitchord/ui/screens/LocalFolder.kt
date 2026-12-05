@@ -90,6 +90,7 @@ import com.music.bitchord.ui.components.SongRow
 import com.music.bitchord.ui.components.longPressMenuClickable
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.ArtworkPalette
 
@@ -435,7 +436,7 @@ private fun NewPlaylistRow(palette: ArtworkPalette, onClick: () -> Unit) {
                 BitChordIcons.Plus,
                 contentDescription = null,
                 tint = palette.accent,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(AuvaIconSize.Large),
             )
         }
         Spacer(Modifier.width(16.dp))
@@ -833,7 +834,7 @@ internal fun LocalFolderSelectionBar(
                 Icons.Rounded.Check,
                 contentDescription = stringResource(R.string.select_all),
                 tint = if (dark) Color.White else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         Text(
@@ -932,13 +933,13 @@ private fun RowDownloadButton(song: Song, palette: ArtworkPalette, onDownload: (
                 Icons.Rounded.ErrorOutline,
                 contentDescription = stringResource(R.string.retry),
                 tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
             null -> Icon(
                 if (done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                 contentDescription = stringResource(if (done) R.string.downloaded else R.string.download),
                 tint = if (done) palette.accent else palette.onBackgroundVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -947,7 +948,7 @@ private fun RowDownloadButton(song: Song, palette: ArtworkPalette, onDownload: (
 @Composable
 private fun SelectionAction(icon: ImageVector, label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(AuvaIconSize.Small))
         Spacer(Modifier.width(4.dp))
         Text(label, color = color)
     }

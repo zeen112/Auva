@@ -60,6 +60,7 @@ import com.music.bitchord.ui.player.edgeScrollSpeed
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Which lyric databases the player is allowed to ask.
@@ -238,7 +239,7 @@ private fun SyllableSyncToggle(checked: Boolean, onToggle: () -> Unit) {
                 imageVector = Icons.Rounded.Check,
                 contentDescription = stringResource(R.string.enabled),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -460,7 +461,7 @@ private fun ReorderableSourceList(
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .padding(horizontal = 6.dp)
-                                .size(18.dp)
+                                .size(AuvaIconSize.Small)
                                 // A constant key on purpose — see the note above.
                                 // The row this coroutine belongs to is now pinned
                                 // by [key], so nothing about a reorder should ever
@@ -518,7 +519,7 @@ private fun ReorderableSourceList(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = stringResource(R.string.enabled),
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(AuvaIconSize.Medium),
                             )
                         }
                     }

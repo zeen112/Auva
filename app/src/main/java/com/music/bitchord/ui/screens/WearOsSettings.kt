@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.ui.components.PillTextField
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.wear.WatchAppStatus
 import com.music.bitchord.wear.WatchEntry
 import com.music.bitchord.wear.WatchInstaller
@@ -183,7 +184,7 @@ private fun WatchRow(
                     SfIcons.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
             }
         },
@@ -312,7 +313,7 @@ private fun StatusLine(state: WatchPairingState) {
                 SfIcons.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(AuvaIconSize.Small),
             )
             Spacer(Modifier.width(8.dp))
         }

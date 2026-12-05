@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.AuvaIcon
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
@@ -121,11 +123,11 @@ internal val TAB_VERTICAL_PADDING = 6.5.dp
 internal val TAB_ICON_LABEL_GAP = 1.dp
 
 /**
- * A tab's glyph box. Apple's glyphs stand 21 to 24pt in a bar 61pt tall, a
- * larger share of it than these had at 25dp in 70; at 28 they come out at
- * Apple's sizes, and with the padding above the bar is 62dp.
+ * A tab's glyph box. One of [AuvaIconSize.Large]: the tabs in both bars draw
+ * the same size, so a glyph doesn't change size between the floating bar and
+ * the glass one.
  */
-internal val TAB_ICON_SIZE = 28.dp
+internal val TAB_ICON_SIZE = AuvaIconSize.Large
 
 /** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
 @Composable
@@ -408,16 +410,15 @@ private fun BottomBarItem(
             }
             .padding(vertical = TAB_VERTICAL_PADDING),
     ) {
-        Icon(
+        AuvaIcon(
             imageVector = tab.icon,
             contentDescription = tab.label,
             tint = tint,
-            modifier = Modifier
-                .size(TAB_ICON_SIZE)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
+            size = AuvaIconSize.Large,
+            modifier = Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         )
         Spacer(Modifier.height(TAB_ICON_LABEL_GAP))
         Text(

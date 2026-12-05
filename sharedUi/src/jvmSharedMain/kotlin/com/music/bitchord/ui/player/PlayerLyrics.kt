@@ -152,7 +152,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /** Returns true if any character in [text] belongs to a BMP RTL script. */
 private fun isRtl(text: String): Boolean {
@@ -1529,7 +1529,7 @@ internal fun TranslationToggleButton(
                     else Res.string.translate_lyrics,
                 ),
                 tint = tint,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -1582,7 +1582,7 @@ internal fun RomanizationToggleButton(
                     else Res.string.romanize_lyrics,
                 ),
                 tint = tint,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.wear.WatchInstaller
 import android.content.Context
+import android.os.PowerManager
 import androidx.annotation.StringRes
 import android.content.Intent
 import android.media.AudioFormat
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
@@ -92,6 +94,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.music.bitchord.ui.components.AuvaIcon
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -129,6 +133,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import com.music.bitchord.AppIcon
@@ -176,6 +182,11 @@ import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
+import com.music.bitchord.ui.theme.Inter
+import com.music.bitchord.ui.theme.Manrope
+import com.music.bitchord.ui.theme.SFProDisplay
+import com.music.bitchord.ui.theme.SFProDisplayLegacy
+import com.music.bitchord.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -364,6 +375,16 @@ fun SettingsScreen(
         ActivityResultContracts.StartActivityForResult(),
     ) {
         showPerformanceConfirmation = true
+    }
+    // The battery-exemption prompt's own return: re-reads whether the system
+    // now leaves Auva alone, so the row below shows the fresh state.
+    var batteryExempt by remember {
+        mutableStateOf(isBatteryOptimizationExempt(context))
+    }
+    val batteryExemptionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        batteryExempt = isBatteryOptimizationExempt(context)
     }
     val localMusicFolderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -1741,6 +1762,35 @@ fun SettingsScreen(
                     onClick = { AppSettings.setStopOnTaskRemoved(!stopOnTaskRemoved) },
                 )
             }
+            // The other half of music stopping in the background: even with
+            // the service running, the system's battery saver can kill it.
+            // This asks for the exemption directly, with the current state
+            // shown so the row reads as done once it is granted.
+            val batteryOptimizationTitle = stringResource(R.string.battery_optimization)
+            row(batteryOptimizationTitle, "battery", "background") {
+                SettingsRow(
+                    icon = Icons.Rounded.BatteryChargingFull,
+                    title = batteryOptimizationTitle,
+                    subtitle = stringResource(R.string.battery_optimization_subtitle),
+                    value = stringResource(
+                        if (batteryExempt) R.string.battery_optimization_allowed
+                        else R.string.battery_optimization_not_allowed,
+                    ),
+                    onClick = {
+                        if (batteryExempt) return@SettingsRow
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        ).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        runCatching {
+                            if (intent.resolveActivity(context.packageManager) != null) {
+                                batteryExemptionLauncher.launch(intent)
+                            }
+                        }
+                    },
+                )
+            }
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player") {
                 SettingsRow(
@@ -2234,6 +2284,16 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
     },
 )
 
+/**
+ * Whether the system has been told to leave Auva out of battery optimization,
+ * so Doze and the OEM killers don't stop playback in the background.
+ */
+private fun isBatteryOptimizationExempt(context: Context): Boolean =
+    runCatching {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+    }.getOrDefault(false)
+
 @Composable
 private fun DownloadQuality.localizedLabel(): String = stringResource(
     when (this) {
@@ -2275,6 +2335,9 @@ private fun AppFont.localizedLabel(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default
         AppFont.LEGACY -> R.string.font_legacy
+        AppFont.INTER -> R.string.font_inter
+        AppFont.MANROPE -> R.string.font_manrope
+        AppFont.SPACE_GROTESK -> R.string.font_space_grotesk
     },
 )
 
@@ -2284,8 +2347,20 @@ private fun AppFont.description(): String = stringResource(
     when (this) {
         AppFont.DEFAULT -> R.string.font_default_subtitle
         AppFont.LEGACY -> R.string.font_legacy_subtitle
+        AppFont.INTER -> R.string.font_inter_subtitle
+        AppFont.MANROPE -> R.string.font_manrope_subtitle
+        AppFont.SPACE_GROTESK -> R.string.font_space_grotesk_subtitle
     },
 )
+
+/** The face an [AppFont] sets, for the picker's per-row preview. */
+private fun AppFont.family(): FontFamily = when (this) {
+    AppFont.DEFAULT -> SFProDisplay
+    AppFont.LEGACY -> SFProDisplayLegacy
+    AppFont.INTER -> Inter
+    AppFont.MANROPE -> Manrope
+    AppFont.SPACE_GROTESK -> SpaceGrotesk
+}
 
 @Composable
 private fun AutomixPerformanceMode.localizedLabel(): String = stringResource(
@@ -2528,7 +2603,8 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 internal val GroupShape = RoundedCornerShape(14.dp)
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
-internal val ICON_SIZE = 22.dp
+/** A settings row's leading glyph: one of [AuvaIconSize.Medium], so every row's icon is the same size. */
+internal val ICON_SIZE = AuvaIconSize.Medium
 internal val ICON_GAP = 14.dp
 
 /** Where a row's text starts — dividers are inset to match, as on iOS. */
@@ -2778,18 +2854,16 @@ internal fun SettingsRow(
         if (iconContent != null) {
             iconContent()
         } else if (iconPainter != null) {
-            Icon(
+            AuvaIcon(
                 painter = iconPainter,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(ICON_SIZE),
             )
         } else if (icon != null) {
-            Icon(
+            AuvaIcon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(ICON_SIZE),
             )
         }
         Spacer(Modifier.width(ICON_GAP))
@@ -2928,7 +3002,7 @@ internal fun Chevron() {
         SfIcons.ChevronRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(AuvaIconSize.Medium),
     )
 }
 
@@ -3209,6 +3283,11 @@ fun SettingsChoicePage(
                     label = { it.localizedLabel() },
                     detail = { it.description() },
                     footer = stringResource(R.string.font_footer),
+                    // Each row previews its own face, so the choice is made
+                    // by looking rather than by trusting the name.
+                    labelStyle = {
+                        MaterialTheme.typography.bodyLarge.copy(fontFamily = it.family())
+                    },
                 ) { font ->
                     AppSettings.setAppFont(font)
                     onChosen()
@@ -3234,6 +3313,8 @@ internal fun <T> ChoiceGroup(
     enabled: (T) -> Boolean = { true },
     /** Set where the card is one of several on its page rather than the whole of it. */
     header: String? = null,
+    /** The label's style per option; the font picker previews each face. */
+    labelStyle: @Composable (T) -> TextStyle = { MaterialTheme.typography.bodyLarge },
     onSelect: (T) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -3264,7 +3345,7 @@ internal fun <T> ChoiceGroup(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = label(option),
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = labelStyle(option),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     detail?.let {
@@ -3281,7 +3362,7 @@ internal fun <T> ChoiceGroup(
                         SfIcons.Check,
                         contentDescription = stringResource(R.string.selected),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(AuvaIconSize.Medium),
                     )
                 }
             }

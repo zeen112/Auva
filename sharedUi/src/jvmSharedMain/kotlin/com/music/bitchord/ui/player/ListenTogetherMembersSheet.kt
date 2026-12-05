@@ -38,6 +38,7 @@ import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Who's in the party right now, from the same button that used to drop
@@ -173,7 +174,7 @@ private fun ManageRow(code: String?, onClick: () -> Unit) {
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         Spacer(Modifier.width(13.dp))
@@ -200,7 +201,7 @@ private fun ManageRow(code: String?, onClick: () -> Unit) {
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.35f),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
     }
 }

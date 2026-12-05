@@ -57,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.AuvaIcon
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
@@ -253,11 +255,11 @@ fun GlassNavBar(
                 currentOnTabSelected(index)
             }
             val icon = @Composable {
-                Icon(
+                AuvaIcon(
                     imageVector = tab.icon,
                     contentDescription = tab.label,
                     tint = tint,
-                    modifier = Modifier.size(TAB_ICON_SIZE),
+                    size = AuvaIconSize.Large,
                 )
             }
             val title = @Composable {

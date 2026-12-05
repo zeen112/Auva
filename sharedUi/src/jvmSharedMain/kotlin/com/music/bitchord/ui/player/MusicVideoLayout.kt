@@ -63,6 +63,7 @@ import coil3.request.ImageRequest
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.theme.HideSystemBars
 import kotlinx.coroutines.delay
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /** How long the controls stay over a playing video untouched. */
 private const val VIDEO_CONTROLS_IDLE_MS = 3_500L
@@ -237,7 +238,7 @@ internal fun VideoCornerControls(
                 imageVector = if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(AuvaIconSize.Large),
             )
         }
     }
@@ -367,7 +368,7 @@ private fun QualityRow(name: String, detail: String?, active: Boolean, onSelect:
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
             }
         }

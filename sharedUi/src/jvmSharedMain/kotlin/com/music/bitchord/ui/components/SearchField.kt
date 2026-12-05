@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * True where a search field sits on a surface its host draws — the top bar's
@@ -152,7 +153,7 @@ fun SearchField(
                     Icons.Rounded.Close,
                     contentDescription = stringResource(Res.string.clear_search),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(AuvaIconSize.Small),
                 )
             }
         }

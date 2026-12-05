@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.LINE_FADE
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -738,7 +739,7 @@ internal fun VolumeRow(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = null,
             tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
-            modifier = Modifier.size(20.dp).brightRowChrome(chrome),
+            modifier = Modifier.size(AuvaIconSize.Medium).brightRowChrome(chrome),
         )
         Spacer(Modifier.width(10.dp))
         val ink = sliderInk()
@@ -758,7 +759,7 @@ internal fun VolumeRow(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = null,
             tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
-            modifier = Modifier.size(20.dp).brightRowChrome(chrome),
+            modifier = Modifier.size(AuvaIconSize.Medium).brightRowChrome(chrome),
         )
     }
 }
@@ -1050,7 +1051,7 @@ internal fun CircleGlyph(
                 imageVector = glyph,
                 contentDescription = contentDescription,
                 tint = Color.White,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

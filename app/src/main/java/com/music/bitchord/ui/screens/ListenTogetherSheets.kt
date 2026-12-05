@@ -54,6 +54,7 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.PartyPreview
 import com.music.bitchord.ui.components.PillTextField
 import com.music.bitchord.ui.components.QrCode
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Which of the party sheets is up, if any.
@@ -676,7 +677,7 @@ internal fun InviteSheet(
             shape = RoundedCornerShape(percent = 50),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
-            Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(AuvaIconSize.Medium))
             Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.listen_together_share_link),

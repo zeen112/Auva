@@ -69,6 +69,7 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.SleepTimer
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.theme.ArtworkPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -916,7 +917,7 @@ internal fun ActionRow(
             imageVector = icon,
             contentDescription = null,
             tint = (tint ?: foreground).copy(alpha = alpha),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(AuvaIconSize.Large),
         )
         Spacer(Modifier.width(18.dp))
         Text(

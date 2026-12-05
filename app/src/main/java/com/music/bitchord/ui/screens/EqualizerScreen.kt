@@ -32,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.components.AuvaIconSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -427,7 +428,7 @@ private fun ToneReadout(x: Int, y: Int) {
             imageVector = SfIcons.Waves,
             contentDescription = stringResource(R.string.equalizer_tilt),
             tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -440,7 +441,7 @@ private fun ToneReadout(x: Int, y: Int) {
             imageVector = SfIcons.ShowChart,
             contentDescription = stringResource(R.string.equalizer_contour),
             tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -486,7 +487,7 @@ private fun ChoiceRow(
                 imageVector = SfIcons.Check,
                 contentDescription = stringResource(R.string.selected),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(AuvaIconSize.Large),
             )
         }
     }

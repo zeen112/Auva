@@ -14,6 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
@@ -106,6 +107,23 @@ val SFProDisplayLegacy = FontFamily(
     Font(R.font.sf_pro_display_heavy, FontWeight.W800),
 )
 
+/**
+ * Inter, Manrope and Space Grotesk, all SIL OFL from Google Fonts, shipped
+ * as variable fonts — one file each, with the weight axis picked per entry
+ * below so every step of the scale draws its own cut.
+ */
+private fun variableFamily(@androidx.annotation.FontRes resId: Int) = FontFamily(
+    Font(resId, FontWeight.W400, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(resId, FontWeight.W500, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(resId, FontWeight.W600, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(resId, FontWeight.W700, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    Font(resId, FontWeight.W800, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
+)
+
+val Inter = variableFamily(R.font.inter_variable)
+val Manrope = variableFamily(R.font.manrope_variable)
+val SpaceGrotesk = variableFamily(R.font.space_grotesk_variable)
+
 // Heavy, tight typography — the original scale [AppFont.LEGACY] restores.
 private val LegacyTypography = Typography(
     displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.8).sp),
@@ -149,6 +167,12 @@ fun BitChordTheme(
         typography = when (font) {
             AppFont.DEFAULT -> BitChordTypography
             AppFont.LEGACY -> LegacyTypography
+            // The same scale, set in the chosen face: the spacing was measured
+            // for SF Pro Display, and these faces are close enough to it that
+            // a rescaled variant would be guesswork rather than a fix.
+            AppFont.INTER -> BitChordTypography.withFamily(Inter)
+            AppFont.MANROPE -> BitChordTypography.withFamily(Manrope)
+            AppFont.SPACE_GROTESK -> BitChordTypography.withFamily(SpaceGrotesk)
         },
         content = content,
     )

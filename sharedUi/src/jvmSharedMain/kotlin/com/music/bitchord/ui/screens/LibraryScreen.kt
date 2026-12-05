@@ -61,6 +61,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -282,7 +283,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                     imageVector = BitChordIcons.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
             }
             if (index < links.lastIndex) {

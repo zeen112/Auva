@@ -227,6 +227,11 @@
     <string name="dont_repeat_songs">Jangan ulangi lagu dalam sesi ini</string>
     <string name="stop_music_on_close">Hentikan musik saat ditutup dari aplikasi terbaru</string>
     <string name="stop_music_on_close_subtitle">Menghentikan pemutaran saat aplikasi digeser keluar dari aplikasi terbaru</string>
+    <string name="battery_optimization">Optimasi baterai</string>
+    <string name="battery_optimization_subtitle">Beberapa ponsel menghentikan pemutaran latar belakang untuk menghemat baterai. Kecualikan Auva agar musik tetap diputar saat layar mati.</string>
+    <string name="battery_optimization_allowed">Tidak dibatasi</string>
+    <string name="battery_optimization_not_allowed">Dibatasi</string>
+    <string name="splash_skip">Lewati</string>
     <string name="hide_volume_bar">Sembunyikan bilah volume</string>
     <string name="hide_volume_bar_subtitle">Menghapus penggeser volume dari pemutar utama</string>
     <string name="hide_status_bar_in_player">Sembunyikan bilah status di pemutar</string>
@@ -1419,6 +1424,12 @@
     <string name="font_legacy">Lama</string>
     <string name="font_default_subtitle">SF Pro Display · Ketebalan Apple Music</string>
     <string name="font_legacy_subtitle">SF Pro Display · Ketebalan tebal asli</string>
+    <string name="font_inter">Inter</string>
+    <string name="font_inter_subtitle">Inter · Bersih dan netral</string>
+    <string name="font_manrope">Manrope</string>
+    <string name="font_manrope_subtitle">Manrope · Ramah dan geometris</string>
+    <string name="font_space_grotesk">Space Grotesk</string>
+    <string name="font_space_grotesk_subtitle">Space Grotesk · Unik dan teknis</string>
     <string name="font_footer">Lama mengembalikan huruf yang lebih tebal dan rapat yang dipakai aplikasi sebelum disamakan dengan Apple Music.</string>
     <string name="bit_perfect_output">Output bit-perfect</string>
     <string name="bit_perfect_bypassed_footer">Output bit-perfect sudah siap, jadi pengaturan yang redup dilewati dan versi Dolby Atmos tidak diminta. Semuanya berfungsi lagi saat DAC dilepas atau mode dimatikan.</string>

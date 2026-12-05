@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /** Personal library actions; none edits the playback queue or enters Undo history. */
 enum class QueueBulkAction { PLAYLIST, DOWNLOAD }
@@ -200,7 +201,7 @@ private fun RowScope.BulkActionButton(icon: ImageVector, label: String, enabled:
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(AuvaIconSize.Large))
         // One line on every width and font scale: shrinks a little before it ever ellipsizes.
         BasicText(
             text = label,

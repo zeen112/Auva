@@ -177,6 +177,7 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.detailSkeleton
 import com.music.bitchord.ui.components.topBarContentPadding
 import com.music.bitchord.ui.components.trackColumnWidth
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
@@ -1240,7 +1241,7 @@ private fun DetailSearchField(
             imageVector = BitChordIcons.Search,
             contentDescription = null,
             tint = palette.onBackgroundVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(AuvaIconSize.Small),
         )
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
@@ -1712,7 +1713,7 @@ private fun ActionPill(
             imageVector = icon,
             contentDescription = null,
             tint = content,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(AuvaIconSize.Small),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -2189,7 +2190,7 @@ private fun SuggestedSongRow(
                 Icons.Rounded.Add,
                 contentDescription = stringResource(R.string.add_to_playlist),
                 tint = palette.accent,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

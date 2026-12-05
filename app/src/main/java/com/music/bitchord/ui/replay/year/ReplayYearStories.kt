@@ -31,10 +31,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +75,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.bitchord.ui.theme.HideSystemBars
 import com.music.bitchord.ui.replay.BACK_ZONE
 import com.music.bitchord.ui.replay.Segment
 import com.music.bitchord.ui.replay.StoryFrame
@@ -87,6 +86,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The Replay year story: the year told as a run of loud, animated cards, each
@@ -219,12 +219,15 @@ fun ReplayYearStories(
 
     val palette = paletteFor(year, slide)
 
+    // The story takes the whole screen: both system bars are hidden while it
+    // is open and come back when it leaves composition, so the 9:16 card is no
+    // longer letterboxed inside the safe area. See [HideSystemBars].
+    HideSystemBars(true)
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         StoryFrame {
@@ -309,7 +312,7 @@ fun ReplayYearStories(
                             imageVector = Icons.Rounded.IosShare,
                             contentDescription = stringResource(R.string.share_my_replay),
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(AuvaIconSize.Medium),
                         )
                     }
                 }

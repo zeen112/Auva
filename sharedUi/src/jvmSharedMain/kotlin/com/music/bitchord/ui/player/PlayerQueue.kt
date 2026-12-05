@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
@@ -849,7 +850,7 @@ private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
                 Icons.AutoMirrored.Rounded.PlaylistAdd,
                 contentDescription = label,
                 tint = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -884,7 +885,7 @@ private fun AutoplayHeading(
             BitChordIcons.Infinity,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(AuvaIconSize.Small),
         )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
@@ -1170,7 +1171,7 @@ private fun InlineQueueRow(
                 contentDescription = stringResource(Res.string.drag_to_reorder),
                 tint = Color.White.copy(alpha = 0.4f),
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(AuvaIconSize.Medium)
                     .alpha(if (controlsVisible) 1f else 0f)
                     .then(if (controlsVisible) Modifier else Modifier.clearAndSetSemantics {})
                     .offset(x = if (ltr) 4.dp else (-4).dp)

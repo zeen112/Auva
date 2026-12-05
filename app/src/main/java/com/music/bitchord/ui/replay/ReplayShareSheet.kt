@@ -63,6 +63,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * The picture, and the apps that can take it.
@@ -279,7 +280,7 @@ internal fun ShareAction(
                         imageVector = if (now == ActionState.SAVED) Icons.Rounded.Check else icon,
                         contentDescription = null,
                         tint = foreground,
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(AuvaIconSize.Medium),
                     )
                 }
                 Spacer(Modifier.width(10.dp))

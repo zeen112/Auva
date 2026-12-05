@@ -60,6 +60,7 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Where the music is coming out, and how loud.
@@ -173,7 +174,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
                 imageVector = Icons.Rounded.GraphicEq,
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
         Spacer(Modifier.width(13.dp))
@@ -198,7 +199,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.35f),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
     }
 }
@@ -271,7 +272,7 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.35f),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
     }
 }
@@ -340,7 +341,7 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -413,7 +414,7 @@ private fun OutputRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }
@@ -466,7 +467,7 @@ private fun VolumeRow(routeKey: Any) {
             imageVector = if (level > 0f) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
         Spacer(Modifier.width(12.dp))
         ThinSlider(

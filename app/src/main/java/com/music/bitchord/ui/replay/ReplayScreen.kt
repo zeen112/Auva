@@ -62,6 +62,7 @@ import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.ReplaySummary
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.AuvaIconSize
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
@@ -420,7 +421,7 @@ private fun ReplayActionRow(icon: ImageVector, label: String, dark: Boolean, onC
             imageVector = icon,
             contentDescription = null,
             tint = textColor,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(AuvaIconSize.Small),
         )
         Spacer(Modifier.width(12.dp))
         Text(

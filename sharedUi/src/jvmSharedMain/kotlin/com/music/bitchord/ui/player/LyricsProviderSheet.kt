@@ -42,6 +42,7 @@ import com.music.bitchord.ui.LyricsProviderState
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * Manual provider chooser for the lyrics half-player.
@@ -152,13 +153,13 @@ private fun LyricsProviderRow(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.4f),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
                 else -> Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(AuvaIconSize.Medium),
                 )
             }
         }

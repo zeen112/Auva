@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
+import com.music.bitchord.ui.components.AuvaIconSize
 
 internal enum class QueueSwipeAction { REMOVE, QUEUE }
 
@@ -269,7 +270,7 @@ internal fun QueueSwipeRow(
                 imageVector = if (action == QueueSwipeAction.REMOVE) Icons.Rounded.Delete else Icons.AutoMirrored.Rounded.PlaylistAdd,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(AuvaIconSize.Large),
             )
         }
         Box(Modifier.graphicsLayer {

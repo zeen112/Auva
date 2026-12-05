@@ -42,12 +42,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.notifications.NotificationChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.addon.AddonAuth
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import java.util.Locale
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /** Language tag paired with its display-name string.
  *
@@ -110,6 +112,7 @@ fun AppLanguageDialog(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     // Ten quick taps on the title swap this dialog for the tester-code field.
     // Hidden because it only matters to testers on phones the auth service
@@ -212,6 +215,10 @@ fun AppLanguageDialog(
                             AppCompatDelegate.setApplicationLocales(
                                 LocaleListCompat.forLanguageTags(language.tag),
                             )
+                            // A channel's name is frozen at creation, so the
+                            // channels are deleted here and recreated in the
+                            // new language on their next post.
+                            NotificationChannels.recreateAfterLocaleChange(context)
                             onDismiss()
                         },
                     )
@@ -251,7 +258,7 @@ private fun LanguageRow(language: AppLanguage, selected: Boolean, onClick: () ->
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(AuvaIconSize.Medium),
             )
         }
     }

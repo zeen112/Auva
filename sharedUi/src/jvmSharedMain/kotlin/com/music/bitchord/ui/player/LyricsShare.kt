@@ -44,6 +44,7 @@ import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
 import org.jetbrains.compose.resources.stringResource
+import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
  * One picked passage, as the string that goes on the card.
@@ -406,7 +407,7 @@ private fun RowScope.PickAction(
             imageVector = icon,
             contentDescription = null,
             tint = foreground,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(AuvaIconSize.Medium),
         )
         Spacer(Modifier.width(10.dp))
         Text(
