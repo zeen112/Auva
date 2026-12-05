@@ -62,6 +62,10 @@ object OfflinePlaylists {
     /** Set by [init] to the app's own wording for the built-in playlist. */
     private var likedTitle = "Liked songs"
 
+    /** The application context, for re-reading the title in the language the
+     * listener picked — see [currentLikedTitle]. */
+    private lateinit var appContext: Context
+
     private val _playlists = MutableStateFlow(listOf(OfflinePlaylist(LIKED_ID, likedTitle, emptyList())))
     val playlists: StateFlow<List<OfflinePlaylist>> = _playlists.asStateFlow()
 
@@ -73,6 +77,7 @@ object OfflinePlaylists {
     fun init(context: Context, likedTitle: String) {
         if (this::prefs.isInitialized) return
         this.likedTitle = likedTitle
+        appContext = context.applicationContext
         prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         publish(load())
         // Everything after what was just read, however soon it comes: a like
@@ -172,10 +177,41 @@ object OfflinePlaylists {
         synchronized(lock) { publish(change(_playlists.value)) }
     }
 
+    /**
+     * The app's own wording for the built-in playlist, in the language the
+     * listener picked — not the language the process started in.
+     *
+     * Read through a context built for the stored app locale rather than the
+     * plain application context: below API 33 AppCompat only wraps each
+     * Activity's base context with the picked locale, so the application
+     * context would answer in the system language there.
+     */
+    private fun currentLikedTitle(): String {
+        if (!::appContext.isInitialized) return likedTitle
+        val picked = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().get(0)
+            ?: return appContext.getString(com.music.bitchord.R.string.auto_liked)
+        val config = android.content.res.Configuration(appContext.resources.configuration)
+        config.setLocale(picked)
+        return appContext.createConfigurationContext(config)
+            .getString(com.music.bitchord.R.string.auto_liked)
+    }
+
+    /**
+     * Re-reads the Liked title in the current app language and republishes
+     * when it changed. Called from the language picker, where no playlist
+     * mutation would otherwise rebuild the list.
+     */
+    fun refreshLikedTitle() {
+        if (!this::prefs.isInitialized) return
+        if (currentLikedTitle() == _playlists.value.firstOrNull { it.isLiked }?.title) return
+        publish(_playlists.value)
+    }
+
     /** Sets the list and the liked set together, Liked pinned first. */
     private fun publish(list: List<OfflinePlaylist>) {
-        val liked = list.firstOrNull { it.isLiked } ?: OfflinePlaylist(LIKED_ID, likedTitle, emptyList())
-        val ordered = listOf(liked.copy(title = likedTitle)) + list.filterNot { it.isLiked }
+        val title = currentLikedTitle()
+        val liked = list.firstOrNull { it.isLiked } ?: OfflinePlaylist(LIKED_ID, title, emptyList())
+        val ordered = listOf(liked.copy(title = title)) + list.filterNot { it.isLiked }
         _playlists.value = ordered
         _liked.value = liked.songs.mapNotNullTo(HashSet()) { it.localUri }
     }

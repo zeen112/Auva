@@ -318,6 +318,9 @@ fun SettingsScreen(
     val dynamicIslandCornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsStateWithLifecycle()
     val dynamicIslandOpacity by AppSettings.dynamicIslandOpacity.collectAsStateWithLifecycle()
     val dynamicIslandAccent by AppSettings.dynamicIslandAccent.collectAsStateWithLifecycle()
+    val djAnnouncerEnabled by AppSettings.djAnnouncerEnabled.collectAsStateWithLifecycle()
+    val djSpeechRate by AppSettings.djSpeechRate.collectAsStateWithLifecycle()
+    val djPitch by AppSettings.djPitch.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
@@ -1949,6 +1952,51 @@ fun SettingsScreen(
                     )
                 }
             }
+            // DJ AI: a radio presenter that introduces the next track out
+            // loud with the device's own text-to-speech — no account, no
+            // network, and the music pauses for the introduction rather
+            // than being talked over.
+            val djTitle = stringResource(R.string.dj_announcer)
+            row(djTitle, "dj", "announcer", "voice", "presenter", "penyiar") {
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = djTitle,
+                    subtitle = stringResource(R.string.dj_announcer_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = djAnnouncerEnabled,
+                            onCheckedChange = AppSettings::setDjAnnouncerEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setDjAnnouncerEnabled(!djAnnouncerEnabled) },
+                )
+            }
+            if (djAnnouncerEnabled) {
+                val djRateTitle = stringResource(R.string.dj_speech_rate)
+                row(djRateTitle, "dj", "voice", "speed", "rate") {
+                    SliderRow(
+                        icon = SfIcons.MusicNote,
+                        title = djRateTitle,
+                        value = String.format(Locale.US, "%.2f×", djSpeechRate),
+                        sliderValue = djSpeechRate,
+                        onSliderValue = { AppSettings.setDjSpeechRate(it) },
+                        valueRange = 0.5f..2.0f,
+                        steps = 14,
+                    )
+                }
+                val djPitchTitle = stringResource(R.string.dj_pitch)
+                row(djPitchTitle, "dj", "voice", "pitch", "nada") {
+                    SliderRow(
+                        icon = SfIcons.MusicNote,
+                        title = djPitchTitle,
+                        value = String.format(Locale.US, "%.2f×", djPitch),
+                        sliderValue = djPitch,
+                        onSliderValue = { AppSettings.setDjPitch(it) },
+                        valueRange = 0.5f..2.0f,
+                        steps = 14,
+                    )
+                }
+            }
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player") {
                 SettingsRow(
@@ -2168,9 +2216,7 @@ fun SettingsScreen(
                     append("GitHub")
                 }
                 // TODO(Auva): add Auva support / community links here once the owner decides them.
-                // GPLv3 attribution (the one permitted exception): this fork is based on
-                // the BitChord open-source project, credited in LICENSE.
-                append("\nOpen source (GPLv3) — based on the BitChord project")
+                // No upstream attribution line in the footer; the GPLv3 licence lives in LICENSE.
                 append("\n~YouTube Music & Listen Together Backend")
             },
             style = MaterialTheme.typography.labelSmall,

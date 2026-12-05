@@ -19,6 +19,12 @@
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!--
+      The island comes back after a reboot when it was on: see
+      DynamicIslandBootReceiver. A normal permission, granted at install.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
          this, so granting it doesn't override a user who turned buzzing off. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -649,6 +655,20 @@
             android:name=".island.DynamicIslandService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!--
+          Brings the island back after a reboot when it was on: the receiver
+          reads the persisted switch and starts the service, which re-checks
+          the overlay permission before drawing anything. Exported because
+          BOOT_COMPLETED is a system broadcast.
+        -->
+        <receiver
+            android:name=".island.DynamicIslandBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           Commands from the Auva watch app (wearos/). Exported because Play

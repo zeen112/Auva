@@ -293,4 +293,10 @@
     <string name="queue_download">Download</string>
     <string name="queue_selection_remove">Remove</string>
     <string name="queue_add_all_to_playlist">Add all to playlist</string>
+    <string name="home_suasana">Ambience Mode</string>
+    <string name="home_suasana_line">Music, ambient sound &amp; a focus timer</string>
+    <string name="home_suasana_active">Session running</string>
+    <string name="home_memory_cards">Memory Cards</string>
+    <string name="home_memory_cards_line">Photos &amp; notes pinned to songs</string>
+    <string name="home_memory_due">%1$d to remember today</string>
 </resources>

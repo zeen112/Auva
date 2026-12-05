@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import androidx.media3.common.Player
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.data.ambience.AmbienceSound
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
@@ -640,6 +641,28 @@ object AppSettings {
     /** The island's accent colour as ARGB; 0 follows the app theme's primary. */
     val dynamicIslandAccent = MutableStateFlow(0)
 
+    /**
+     * DJ AI penyiar: the device's text-to-speech introduces the next
+     * track out loud when a song changes. Off until the listener turns
+     * it on in Settings.
+     */
+    val djAnnouncerEnabled = MutableStateFlow(false)
+
+    /** The DJ AI voice's speed, 0.5–2.0. */
+    val djSpeechRate = MutableStateFlow(1.0f)
+
+    /** The DJ AI voice's pitch, 0.5–2.0. */
+    val djPitch = MutableStateFlow(1.0f)
+
+    /** The ambient sound last picked in Mode Suasana. */
+    val suasanaAmbience = MutableStateFlow(AmbienceSound.RAIN)
+
+    /** Mode Suasana's ambient volume, 0–1. */
+    val suasanaVolume = MutableStateFlow(0.5f)
+
+    /** Mode Suasana's last focus duration in minutes; null means no timer. */
+    val suasanaMinutes = MutableStateFlow<Int?>(25)
+
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
 
@@ -1232,6 +1255,17 @@ object AppSettings {
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
         dynamicIslandAccent.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
+        djAnnouncerEnabled.value = prefs.getBoolean(KEY_DJ_ANNOUNCER_ENABLED, false)
+        djSpeechRate.value = prefs.getFloat(KEY_DJ_SPEECH_RATE, 1.0f).coerceIn(0.5f, 2.0f)
+        djPitch.value = prefs.getFloat(KEY_DJ_PITCH, 1.0f).coerceIn(0.5f, 2.0f)
+        suasanaAmbience.value = runCatching {
+            AmbienceSound.valueOf(
+                prefs.getString(KEY_SUASANA_AMBIENCE, null) ?: AmbienceSound.RAIN.name,
+            )
+        }.getOrDefault(AmbienceSound.RAIN)
+        suasanaVolume.value = prefs.getFloat(KEY_SUASANA_VOLUME, 0.5f).coerceIn(0f, 1f)
+        // Stored as -1 for "no timer": a plain int is what prefs can hold.
+        suasanaMinutes.value = prefs.getInt(KEY_SUASANA_MINUTES, 25).takeIf { it > 0 }
         listeningStreak.value = StreakStatus(
             current = prefs.getInt(KEY_STREAK_CURRENT, 0),
             lastQualified = prefs.getString(KEY_STREAK_LAST_DATE, null)
@@ -1821,6 +1855,39 @@ object AppSettings {
     fun setDynamicIslandAccent(value: Int) {
         dynamicIslandAccent.value = value
         prefs.edit().putInt(KEY_DYNAMIC_ISLAND_ACCENT, value).apply()
+    }
+
+    fun setDjAnnouncerEnabled(value: Boolean) {
+        djAnnouncerEnabled.value = value
+        prefs.edit().putBoolean(KEY_DJ_ANNOUNCER_ENABLED, value).apply()
+    }
+
+    fun setDjSpeechRate(value: Float) {
+        val coerced = value.coerceIn(0.5f, 2.0f)
+        djSpeechRate.value = coerced
+        prefs.edit().putFloat(KEY_DJ_SPEECH_RATE, coerced).apply()
+    }
+
+    fun setDjPitch(value: Float) {
+        val coerced = value.coerceIn(0.5f, 2.0f)
+        djPitch.value = coerced
+        prefs.edit().putFloat(KEY_DJ_PITCH, coerced).apply()
+    }
+
+    fun setSuasanaAmbience(value: AmbienceSound) {
+        suasanaAmbience.value = value
+        prefs.edit().putString(KEY_SUASANA_AMBIENCE, value.name).apply()
+    }
+
+    fun setSuasanaVolume(value: Float) {
+        val coerced = value.coerceIn(0f, 1f)
+        suasanaVolume.value = coerced
+        prefs.edit().putFloat(KEY_SUASANA_VOLUME, coerced).apply()
+    }
+
+    fun setSuasanaMinutes(value: Int?) {
+        suasanaMinutes.value = value
+        prefs.edit().putInt(KEY_SUASANA_MINUTES, value ?: -1).apply()
     }
 
     /** Stores a freshly computed streak; a no-op when nothing changed. */
@@ -2646,6 +2713,12 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_CORNER_RADIUS = "dynamic_island_corner_radius"
     private const val KEY_DYNAMIC_ISLAND_OPACITY = "dynamic_island_opacity"
     private const val KEY_DYNAMIC_ISLAND_ACCENT = "dynamic_island_accent"
+    private const val KEY_DJ_ANNOUNCER_ENABLED = "dj_announcer_enabled"
+    private const val KEY_DJ_SPEECH_RATE = "dj_speech_rate"
+    private const val KEY_DJ_PITCH = "dj_pitch"
+    private const val KEY_SUASANA_AMBIENCE = "suasana_ambience"
+    private const val KEY_SUASANA_VOLUME = "suasana_volume"
+    private const val KEY_SUASANA_MINUTES = "suasana_minutes"
     private const val KEY_STREAK_CURRENT = "listening_streak_current"
     private const val KEY_STREAK_LONGEST = "listening_streak_longest"
     private const val KEY_STREAK_LAST_DATE = "listening_streak_last_date"

@@ -104,6 +104,7 @@ import com.music.bitchord.data.listentogether.partyUpcomingAfter
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.ambience.FocusSession
 import com.music.bitchord.data.canvas.CanvasRepository
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.YtMusicRepository
@@ -2329,7 +2330,7 @@ class PlaybackService : MediaLibraryService() {
                 if (shuffleEnabled) R.drawable.ic_notification_shuffle else R.drawable.ic_notification_shuffle_off,
             )
             .setSessionCommand(shuffleCommand)
-            .setDisplayName(if (shuffleEnabled) "Shuffle off" else "Shuffle on")
+            .setDisplayName(getString(if (shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off))
             .build()
         return listOfNotNull(favorite, shuffle)
     }
@@ -4577,6 +4578,16 @@ class PlaybackService : MediaLibraryService() {
         publishWidgetState()
         loadLyricsForCurrentTrack()
         if (exoPlayer.isPlaying) startLyricsTicker()
+        // DJ AI: introduce the next track out loud, in the gap before it
+        // starts. Runs last, so an announcement never delays the
+        // bookkeeping above — and it pauses the player itself.
+        DjAnnouncer.maybeAnnounce(
+            context = this@PlaybackService,
+            player = exoPlayer,
+            song = newSong,
+            reason = reason,
+            alreadyAudible = alreadyAudible,
+        )
     }
 
     /** The background hunt for a better copy of whatever is playing. */
@@ -7530,6 +7541,9 @@ class PlaybackService : MediaLibraryService() {
                     }
 
                     pauseActiveForSleep()
+                    // A Mode Suasana session ends with the music: the
+                    // ambience stops too, rather than playing on alone.
+                    FocusSession.onSleepTimerFired()
                     SleepTimer.cancel()
                 } finally {
                     faded?.volume = 1f
@@ -8657,6 +8671,8 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         crossfade?.cancelAutoMixVisual()
+        DjAnnouncer.shutdown()
+        FocusSession.stop()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
         queueUndoMutationSettled = null

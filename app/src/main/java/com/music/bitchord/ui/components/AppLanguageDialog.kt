@@ -42,9 +42,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.island.DynamicIsland
 import com.music.bitchord.notifications.NotificationChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.addon.AddonAuth
+import com.music.bitchord.widget.MediaWidget
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
@@ -219,6 +222,20 @@ fun AppLanguageDialog(
                             // channels are deleted here and recreated in the
                             // new language on their next post.
                             NotificationChannels.recreateAfterLocaleChange(context)
+                            // The island's channel is deleted too, but its
+                            // service only posts at startup — so re-post its
+                            // notification now, which recreates the channel
+                            // in the new language. A no-op when the island
+                            // is off.
+                            DynamicIsland.repostNotification(context)
+                            // The Liked playlist's title is the language the
+                            // process started in until something rebuilds it;
+                            // rebuild it now so the Library tab follows.
+                            OfflinePlaylists.refreshLikedTitle()
+                            // Widgets read their strings when they render;
+                            // render them now rather than on the next track
+                            // change, so the home-screen widget follows too.
+                            MediaWidget.refresh(context)
                             onDismiss()
                         },
                     )

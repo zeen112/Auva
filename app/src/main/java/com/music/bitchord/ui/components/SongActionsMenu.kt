@@ -179,6 +179,16 @@ fun SongActionsMenu(
      */
     onAutomixOverview: (() -> Unit)? = null,
     /**
+     * Opens Mode Suasana for the track playing now. Null hides the row —
+     * the player passes one only; a session is about the track playing.
+     */
+    onOpenSuasana: (() -> Unit)? = null,
+    /**
+     * Opens Kartu Kenangan to pin a photo and a note to this track.
+     * Null hides the row.
+     */
+    onCreateMemoryCard: (() -> Unit)? = null,
+    /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
      * belong on this menu at all. Only the player ever opens a menu before
@@ -387,7 +397,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -396,6 +406,26 @@ fun SongActionsMenu(
                     value = sleepTimerStatus(),
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
+            }
+            // Mode Suasana pairs the playing track with ambient sound and
+            // a focus timer; a memory card pins a photo and a note to it.
+            // Both live here because this menu is where the player acts
+            // on the track playing right now.
+            onOpenSuasana?.let {
+                ActionRow(
+                    icon = SfIcons.Waves,
+                    label = stringResource(R.string.suasana),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onCreateMemoryCard?.let {
+                ActionRow(
+                    icon = SfIcons.Album,
+                    label = stringResource(R.string.memory_card_create),
+                    accent = palette.accent,
+                    onClick = it,
+                )
             }
             // The same popup "Mixing" opens mid-blend, on the transition
             // still to come.

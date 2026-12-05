@@ -31,6 +31,10 @@ object NotificationChannels {
         "webdav_uploads",
         // DownloadRecoveryWorker.CHANNEL_ID.
         "download-recovery",
+        // DynamicIslandService.CHANNEL_ID — R.string.dynamic_island_channel_name.
+        // Its overlay service outlives the Activity, so without this its
+        // channel name would stay in the language it was created in.
+        "dynamic_island",
     )
 
     /** Deletes every channel so each is recreated in the current locale. */

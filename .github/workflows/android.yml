@@ -29,7 +29,7 @@ jobs:
         # Only write a keystore when one is actually configured. An empty
         # KEYSTORE_BASE64 used to decode into an empty .jks file, which made
         # the signing config exist but unreadable and failed the build at
-        # :wearos:packageProdRelease. Without a keystore the build now falls
+        # :app:packageProdRelease. Without a keystore the build now falls
         # back to an unsigned release APK instead of failing.
         if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > auva-release.jks
@@ -45,28 +45,13 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Signed Prod Release APK
-      run: ./gradlew assembleProdRelease
+      # Phone only (Auva is a phone app now): :app:assembleProdRelease builds
+      # just the phone module. The tv/ and wearos/ modules stay in the repo
+      # but are no longer built or uploaded by this workflow.
+      run: ./gradlew :app:assembleProdRelease
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
         name: auva-prod-release-signed
         path: app/build/outputs/apk/prod/release/*.apk
-
-    # Built by the same assembleProdRelease, with the same key. The watch app
-    # only pairs with a phone app signed by the same key, so a prod watch APK
-    # for these phone builds can only come from here, never a local build.
-    - name: Upload Wear OS APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: auva-wear-prod-release-signed
-        path: wearos/build/outputs/apk/prod/release/*.apk
-
-    # The same assembleProdRelease builds the TV app too, with the same key, so
-    # release TV APKs come from this run instead of a local machine.
-    - name: Upload Android TV APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: auva-tv-prod-release-signed
-        path: tv/build/outputs/apk/prod/release/*.apk
-        if-no-files-found: error

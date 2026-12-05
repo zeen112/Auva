@@ -55,6 +55,12 @@ sealed interface AppRoute {
 
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
+
+    /** Mode Suasana: the playing music, an ambient loop under it, and a focus timer. */
+    data object Suasana : AppRoute
+
+    /** Kartu Kenangan: photos and notes pinned to songs, resurfacing on their anniversary. */
+    data object MemoryCards : AppRoute
 }
 
 /**

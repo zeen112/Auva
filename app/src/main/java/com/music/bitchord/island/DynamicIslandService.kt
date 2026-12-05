@@ -53,13 +53,36 @@ object DynamicIsland {
     fun sync(context: Context) {
         val intent = Intent(context, DynamicIslandService::class.java)
         if (AppSettings.dynamicIslandEnabled.value && canDrawOverlays(context)) {
-            ContextCompat.startForegroundService(context, intent)
+            // startForegroundService throws on API 31+ when the app is in the
+            // background without an exemption — a sync can fire while the app
+            // is backgrounded, and a floating pill must never take the app
+            // down with it, so a refused start just leaves the island off
+            // until the next sync.
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         } else {
-            context.stopService(intent)
+            runCatching { context.stopService(intent) }
         }
     }
 
     fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    /**
+     * Re-posts the service's foreground notification — after a language
+     * change deleted its channel, so the channel comes back in the new
+     * language. A no-op when the island is off: starting a stopped service
+     * just to rebuild a notification would turn the island on behind the
+     * switch. When the switch is on the service is meant to be running
+     * anyway ([sync] starts it whenever the main screen comes up).
+     */
+    fun repostNotification(context: Context) {
+        if (!AppSettings.dynamicIslandEnabled.value || !canDrawOverlays(context)) return
+        ContextCompat.startForegroundService(
+            context,
+            Intent(context, DynamicIslandService::class.java).apply {
+                action = DynamicIslandService.ACTION_REPOST_NOTIFICATION
+            },
+        )
+    }
 
     /** The system screen that grants the overlay permission, for the Settings row. */
     fun overlayPermissionIntent(context: Context): Intent =
@@ -111,40 +134,32 @@ class DynamicIslandService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        // The three-argument startForeground is API 29+; below that the type
-        // rides on the manifest entry alone.
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager ?: run {
+            stopSelf()
+            return
+        }
+        // The foreground notification goes up before anything else that can
+        // throw: a service that never reaches startForeground is killed for
+        // it, and a pill that cannot draw must stop itself, never crash the
+        // app. The service runs in the app's process, so an uncaught throw
+        // here is a force-close of the whole app, not just of the island.
+        if (!postNotification()) {
+            stopSelf()
+            return
         }
         if (!DynamicIsland.canDrawOverlays(this)) {
             stopSelf()
             return
         }
-
-        lifecycleOwner = IslandLifecycleOwner()
-        val view = ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setViewTreeLifecycleOwner(lifecycleOwner)
-            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+        // The window itself: addView can still throw after the permission
+        // check — a permission revoked in between, an OEM window policy —
+        // so the attach is guarded and a failure stops the service.
+        try {
+            attachIslandWindow()
+        } catch (_: Exception) {
+            stopSelf()
+            return
         }
-        val recomposer = Recomposer(Dispatchers.Main)
-        this.recomposer = recomposer
-        recomposerJob = serviceScope.launch { recomposer.runRecomposeAndApplyChanges() }
-        view.setParentCompositionContext(recomposer)
-        view.setContent { DynamicIslandUi(service = this) }
-        composeView = view
-        windowManager.addView(view, islandParams(expanded = false))
-        lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
-        lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
-        lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME)
 
         // Off means off, wherever the switch was flipped.
         serviceScope.launch {
@@ -170,10 +185,41 @@ class DynamicIslandService : Service() {
         }
     }
 
+    /**
+     * Builds the overlay window and its composition. Throws on failure; the
+     * caller stops the service. The view is assigned to [composeView] before
+     * [WindowManager.addView] so [onDestroy] can still take it down if the
+     * add itself is the thing that throws.
+     */
+    private fun attachIslandWindow() {
+        lifecycleOwner = IslandLifecycleOwner()
+        val view = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(lifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+        }
+        val recomposer = Recomposer(Dispatchers.Main)
+        this.recomposer = recomposer
+        recomposerJob = serviceScope.launch { recomposer.runRecomposeAndApplyChanges() }
+        view.setParentCompositionContext(recomposer)
+        view.setContent { DynamicIslandUi(service = this) }
+        composeView = view
+        windowManager.addView(view, islandParams(expanded = false))
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!DynamicIsland.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_REPOST_NOTIFICATION) {
+            // The language picker deleted the notification channel; the
+            // overlay itself is untouched, only the foreground notification
+            // is rebuilt — which recreates the channel in the new language.
+            postNotification()
         }
         return START_STICKY
     }
@@ -181,15 +227,21 @@ class DynamicIslandService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        visualizer.stop()
+        // Every step is guarded: onDestroy also runs after a failed onCreate
+        // — a view that was never added, a recomposer that never started —
+        // and teardown must never be the thing that crashes.
+        runCatching { visualizer.stop() }
         runCatching { composeView?.let(windowManager::removeViewImmediate) }
-        composeView?.disposeComposition()
+        runCatching { composeView?.disposeComposition() }
         composeView = null
         recomposerJob?.cancel()
-        recomposer?.close()
+        // Closing a still-running Recomposer throws, and the cancel above is
+        // asynchronous, so a refused close is swallowed: the cancelled job
+        // lets the loop exit on its own.
+        runCatching { recomposer?.close() }
         recomposer = null
         if (::lifecycleOwner.isInitialized) {
-            lifecycleOwner.handleEvent(Lifecycle.Event.ON_DESTROY)
+            runCatching { lifecycleOwner.handleEvent(Lifecycle.Event.ON_DESTROY) }
         }
         serviceScope.cancel()
         super.onDestroy()
@@ -269,10 +321,42 @@ class DynamicIslandService : Service() {
             x = dragX
             y = topMarginPx() + dragY
             // The island sits in the cutout's own strip rather than under
-            // it: the short edges are where a centred camera lives.
-            layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            // it: the short edges are where a centred camera lives. The
+            // field only exists from API 28 — the app runs from 26 — and
+            // touching it below that throws NoSuchFieldError.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             title = "Auva Dynamic Island"
+        }
+    }
+
+    /**
+     * (Re)posts the foreground notification, recreating its channel in the
+     * current language when the language picker deleted it. Returns false
+     * when the notification could not be posted at all (build or
+     * startForeground refused) — the caller stops the service instead of
+     * crashing the app. The three-argument startForeground is API 29+;
+     * below that the type rides on the manifest entry alone.
+     */
+    private fun postNotification(): Boolean {
+        val notification = runCatching { buildNotification() }.getOrNull() ?: return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: Exception) {
+            // The type is declared in the manifest, but an OEM or a future
+            // platform rule can still refuse the start: report, don't crash.
+            false
         }
     }
 
@@ -312,6 +396,9 @@ class DynamicIslandService : Service() {
         private const val NOTIFICATION_ID = 4401
         private const val CHANNEL_ID = "dynamic_island"
         const val EQ_BARS = 5
+
+        /** Sent by [DynamicIsland.repostNotification]; handled in [onStartCommand]. */
+        const val ACTION_REPOST_NOTIFICATION = "com.music.bitchord.island.REPOST_NOTIFICATION"
     }
 }
 
@@ -352,8 +439,9 @@ private class IslandVisualizer(
     fun start(sessionId: Int) {
         stop()
         if (sessionId == 0) return
+        var viz: Visualizer? = null
         try {
-            val viz = Visualizer(sessionId)
+            viz = Visualizer(sessionId)
             viz.captureSize = Visualizer.getCaptureSizeRange()[1]
             viz.setDataCaptureListener(
                 object : Visualizer.OnDataCaptureListener {
@@ -369,28 +457,34 @@ private class IslandVisualizer(
                         samplingRate: Int,
                     ) {
                         if (fft == null || fft.size < 4) return
-                        onLevels(FloatArray(DynamicIslandService.EQ_BARS) { band ->
-                            // Five log-spaced bands across the FFT's bins. The
-                            // bins live at fft[2 + bin * 2] — the first pair is
-                            // the DC header — so the last addressable bin is
-                            // (size - 2) / 2 - 1, and the bands are clamped to
-                            // it: reading past the array would throw on the
-                            // capture thread.
-                            val bins = (fft.size - 2) / 2
-                            val low = (Math.pow(2.0, band.toDouble() * 2.0) - 1).toInt()
-                                .coerceIn(0, bins - 1)
-                            val high = (Math.pow(2.0, (band + 1).toDouble() * 2.0) - 1).toInt()
-                                .coerceIn(low + 1, bins)
-                            var sum = 0f
-                            var count = 0
-                            for (bin in low until high) {
-                                val re = fft[2 + bin * 2].toInt()
-                                val im = fft[2 + bin * 2 + 1].toInt()
-                                sum += kotlin.math.sqrt((re * re + im * im).toFloat())
-                                count++
-                            }
-                            ((sum / count.coerceAtLeast(1)) / 96f).coerceIn(0f, 1f)
-                        })
+                        // The capture thread is not the main thread: an
+                        // exception here is uncaught on it and takes the
+                        // process down, so a malformed buffer only drops a
+                        // frame of bars.
+                        runCatching {
+                            onLevels(FloatArray(DynamicIslandService.EQ_BARS) { band ->
+                                // Five log-spaced bands across the FFT's bins. The
+                                // bins live at fft[2 + bin * 2] — the first pair is
+                                // the DC header — so the last addressable bin is
+                                // (size - 2) / 2 - 1, and the bands are clamped to
+                                // it: reading past the array would throw on the
+                                // capture thread.
+                                val bins = (fft.size - 2) / 2
+                                val low = (Math.pow(2.0, band.toDouble() * 2.0) - 1).toInt()
+                                    .coerceIn(0, bins - 1)
+                                val high = (Math.pow(2.0, (band + 1).toDouble() * 2.0) - 1).toInt()
+                                    .coerceIn(low + 1, bins)
+                                var sum = 0f
+                                var count = 0
+                                for (bin in low until high) {
+                                    val re = fft[2 + bin * 2].toInt()
+                                    val im = fft[2 + bin * 2 + 1].toInt()
+                                    sum += kotlin.math.sqrt((re * re + im * im).toFloat())
+                                    count++
+                                }
+                                ((sum / count.coerceAtLeast(1)) / 96f).coerceIn(0f, 1f)
+                            })
+                        }
                     }
                 },
                 Visualizer.getMaxCaptureRate() / 2,
@@ -400,7 +494,12 @@ private class IslandVisualizer(
             viz.enabled = true
             visualizer = viz
             onLive(true)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+            // The Visualizer is a best-effort extra — an unsupported session,
+            // a refused capture, a native failure on the device — so anything
+            // it throws, including Errors from its native side, only costs
+            // the live bars and the UI falls back to animated ones.
+            runCatching { viz?.release() }
             visualizer = null
             onLive(false)
         }
