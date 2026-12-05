@@ -1,10 +1,26 @@
 package com.music.bitchord.ui
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.settings.LibrarySort
 import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The surface a Home card paints on: its shape and the flat colour it would
+ * have had, in, the glass (or haze, or solid fill) out.
+ *
+ * The phone answers with [auvaSurface][com.music.bitchord.ui.components.auvaSurface] —
+ * which is how the Liquid Glass toggle reaches the feed at all, since the
+ * shared pages cannot see the phone's glass locals — and every other host
+ * keeps the flat fill. The guards live inside [auvaSurface] itself
+ * (API 31+, reduce-dynamic-blur, glass performance), so no call site
+ * repeats them. See [HomeScreen.cardSurface].
+ */
+typealias CardSurface = @Composable (shape: CornerBasedShape, fallbackColor: Color) -> Modifier
 
 /**
  * What the shared pages — Home, Explore, Library, Search and the rows they are

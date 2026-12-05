@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.ui.components.trackArtSize
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.CardSurface
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
@@ -35,6 +36,8 @@ import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +65,8 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material.icons.rounded.Storage
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
@@ -161,6 +166,25 @@ fun HomeScreen(
     listeningStreak: ListeningStreak? = null,
     /** Opens the Replay page from the streak chip. */
     onOpenStreak: (() -> Unit)? = null,
+    /**
+     * The surface Home's cards paint on, supplied by the Android host so the
+     * Liquid Glass toggle reaches the feed: [auvaSurface][com.music.bitchord.ui.components.auvaSurface]
+     * on the phone, the plain fill everywhere else (the default). The cards
+     * are artwork-led, so the glass reads where a card has a flat fill to
+     * show it — Top Picks' frame, the shelf cards' placeholder, the streak
+     * chip — and through the rim and tint on the rest. The toggle used to
+     * reach only the bars around Home; this is what makes the page itself
+     * answer it.
+     */
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
+    /** Opens Mode Suasana. Null hides the Auva feature row's Suasana card. */
+    onOpenSuasana: (() -> Unit)? = null,
+    /** Opens Kartu Kenangan. Null hides the Auva feature row's memory card. */
+    onOpenMemoryCards: (() -> Unit)? = null,
+    /** How many memory cards have their anniversary today; shown as a badge on the memory card. */
+    memoryDueCount: Int = 0,
+    /** Whether a Suasana session is running; the Suasana card says so. */
+    suasanaActive: Boolean = false,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
@@ -193,7 +217,20 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear, listeningStreak, onOpenStreak) }
+                item { HomeTitle(title, replayYear, listeningStreak, onOpenStreak, cardSurface = cardSurface) }
+            }
+            // Auva's own features, under the heading: Suasana pairs the
+            // music with ambient sound and a focus timer, and Kartu
+            // Kenangan resurfaces a photo and a note a year later.
+            if (onOpenSuasana != null || onOpenMemoryCards != null) {
+                item(key = "auva-features") {
+                    AuvaFeatureRow(
+                        onOpenSuasana = onOpenSuasana,
+                        onOpenMemoryCards = onOpenMemoryCards,
+                        memoryDueCount = memoryDueCount,
+                        suasanaActive = suasanaActive,
+                    )
+                }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -214,6 +251,7 @@ fun HomeScreen(
                             listenerName = listenerName,
                             onClick = onTopPickClick,
                             onLongPress = onTopPickLongPress,
+                            cardSurface = cardSurface,
                         )
                     }
                     topPicks == null && topPicksLoading -> topPicksSkeleton()
@@ -241,6 +279,7 @@ fun HomeScreen(
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
+                        cardSurface = cardSurface,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
@@ -280,6 +319,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     isPlaying: Boolean,
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
     onMoodsShowAll: () -> Unit = {},
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     shelves.forEachIndexed { index, shelf ->
         // Find Your Mood follows the lead shelf, as on Apple Music's Home.
@@ -307,6 +347,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
+                    cardSurface = cardSurface,
                 )
             }
         }
@@ -471,6 +512,7 @@ private fun HomeTitle(
     listeningStreak: ListeningStreak? = null,
     onOpenStreak: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
@@ -496,7 +538,7 @@ private fun HomeTitle(
             }
             if (listeningStreak != null && listeningStreak.current > 0 && onOpenStreak != null) {
                 Spacer(Modifier.width(10.dp))
-                StreakChip(streak = listeningStreak, onClick = onOpenStreak)
+                StreakChip(streak = listeningStreak, onClick = onOpenStreak, cardSurface = cardSurface)
             }
         }
         // "Listen now" is hidden for now; the wordmark above stays.
@@ -508,9 +550,104 @@ private fun HomeTitle(
     }
 }
 
+/**
+ * Auva's own features, as two cards under the heading: Mode Suasana
+ * and Kartu Kenangan. Either card is hidden when its callback is null,
+ * so callers that cannot act on one simply don't pass it.
+ */
+@Composable
+private fun AuvaFeatureRow(
+    onOpenSuasana: (() -> Unit)?,
+    onOpenMemoryCards: (() -> Unit)?,
+    memoryDueCount: Int,
+    suasanaActive: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (onOpenSuasana != null) {
+            Card(
+                onClick = onOpenSuasana,
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.NightsStay,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(Res.string.home_suasana),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (suasanaActive) {
+                            stringResource(Res.string.home_suasana_active)
+                        } else {
+                            stringResource(Res.string.home_suasana_line)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (onOpenMemoryCards != null) {
+            Card(
+                onClick = onOpenMemoryCards,
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoAlbum,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(Res.string.home_memory_cards),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (memoryDueCount > 0) {
+                            stringResource(Res.string.home_memory_due, memoryDueCount)
+                        } else {
+                            stringResource(Res.string.home_memory_cards_line)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** The wordmark's height against the heading's font size. */
 private const val LOGO_TO_FONT = 0.9f
-
 /** ic_logo's viewport, 730 x 484. */
 private const val LOGO_ASPECT = 730f / 484f
 
@@ -747,6 +884,7 @@ internal fun Shelf(
     leadingCard: (@Composable () -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle)
@@ -764,6 +902,7 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        cardSurface = cardSurface,
                     )
                 } else {
                     ShelfCard(
@@ -772,6 +911,7 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        cardSurface = cardSurface,
                     )
                 }
             }
@@ -796,6 +936,7 @@ fun VideoShelfCard(
     titleColor: Color = MaterialTheme.colorScheme.onBackground,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     Column(
         modifier = modifier
@@ -808,7 +949,7 @@ fun VideoShelfCard(
                 .aspectRatio(VIDEO_ASPECT)
                 .clip(RoundedCornerShape(12.dp))
                 .thumbnailBorder(RoundedCornerShape(12.dp))
-                .background(placeholderColor),
+                .then(cardSurface(RoundedCornerShape(12.dp), placeholderColor)),
         ) {
             AsyncImage(
                 // Video stills are not resizable googleusercontent art; the
@@ -947,6 +1088,7 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     Column(
         modifier = modifier
@@ -1004,7 +1146,7 @@ internal fun ShelfCard(
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .thumbnailBorder(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .then(cardSurface(RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surfaceVariant)),
                 ) {
                     AsyncImage(
                         model = item.thumbnailUrl.artworkAt(CARD_ART_PX),

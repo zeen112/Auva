@@ -6,15 +6,16 @@
     </style>
 
     <!--
-      The launch screen: the Auva icon on #121212, shown by the system while
-      the app starts, then held until the splash video's first frame.
-      See [SplashActivity].
+      The launch screen's system prelude: a plain #121212 frame while the
+      app starts, with no icon of its own. The splash video in
+      [SplashActivity] is the app's only splash, and it opens with the same
+      logo — so an icon here would play the splash twice. The icon is a
+      1x1 transparent pixel rather than the launcher icon for exactly that
+      reason; the background is the video's own, so the handover is
+      invisible.
     -->
     <style name="Theme.Auva.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#121212</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
-        <item name="windowSplashScreenIconBackgroundColor">#121212</item>
-        <item name="windowSplashScreenAnimationDuration">1000</item>
-        <item name="postSplashScreenTheme">@style/Theme.BitChord</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_transparent</item>
     </style>
 </resources>

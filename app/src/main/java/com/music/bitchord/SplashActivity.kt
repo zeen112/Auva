@@ -7,19 +7,25 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlin.math.maxOf
 
 /**
- * The launch screen: the system's static Auva icon on #121212 (see
- * `Theme.Auva.Splash`), then the splash video full screen.
+ * The launch screen, and the app's only splash: the splash video full screen.
+ *
+ * There used to be two splashes back to back — the SplashScreen API's static
+ * Auva icon, held until the video's first frame, and then the video itself,
+ * which opens with the same logo animation. The static icon is gone (the
+ * system's cold-start frame is now a plain #121212 flash with no icon — see
+ * `Theme.Auva.Splash`), so the video is the one splash the user sees.
  *
  * The video is ten seconds long, which is too long to sit through without a
  * way out — so any tap skips it, and a Skip button sits in the corner saying
@@ -28,25 +34,31 @@ import androidx.media3.exoplayer.ExoPlayer
  *
  * The launcher aliases point here, not at [MainActivity]: the splash is the
  * front door, and deep links and widgets still open [MainActivity] directly
- * and skip it.
+ * and skip it. A launcher tap while the app is already alive is not a cold
+ * start — see the [isTaskRoot] guard — and goes straight to the live app
+ * instead of replaying the video over it.
  */
 class SplashActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
     private var wentNext = false
-    private var videoReady = false
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var fallbackView: ImageView
 
     private val safetyTimeout = Runnable { goNext() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Before super.onCreate, so the static icon is up from the first frame.
-        val splashScreen = installSplashScreen()
+        // The activity's own theme, not the splash one: the splash theme is
+        // only the system's cold-start frame, and this activity is the video.
+        setTheme(R.style.Theme_BitChord)
         super.onCreate(savedInstanceState)
-        // The static icon stays until the video's first frame, so there is no
-        // black gap between the system's splash and the video.
-        splashScreen.setKeepOnScreenCondition { !videoReady }
+        // Not a cold start: the app is already alive under this activity, so
+        // finish at once and let it show instead of replaying the video over
+        // an app that never went away.
+        if (!isTaskRoot) {
+            finish()
+            return
+        }
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(0xFF121212.toInt())
@@ -60,9 +72,33 @@ class SplashActivity : AppCompatActivity() {
             )
         }
         root.addView(surface)
+        // The video is 9:16 (720x1280); the screen is usually taller than
+        // that. A MATCH_PARENT surface lets the compositor stretch the
+        // frame to fill the window — the pulled look. Size the surface to
+        // the video's aspect and let it cover the window instead:
+        // centreCrop by geometry, so the frame is never distorted whatever
+        // the screen. This runs during the first layout, before the first
+        // frame is drawn.
+        root.viewTreeObserver.addOnGlobalLayoutListener(object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                root.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                val width = root.width
+                val height = root.height
+                if (width <= 0 || height <= 0) return
+                val scale = maxOf(
+                    width / VIDEO_WIDTH.toFloat(),
+                    height / VIDEO_HEIGHT.toFloat(),
+                )
+                surface.layoutParams = FrameLayout.LayoutParams(
+                    (VIDEO_WIDTH * scale).toInt(),
+                    (VIDEO_HEIGHT * scale).toInt(),
+                    Gravity.CENTER,
+                )
+            }
+        })
 
-        // Shown only if the video fails: the app icon, centred, as the static
-        // splash the system showed a moment earlier.
+        // Shown only if the video fails: the app icon, centred on the same
+        // #121212, rather than a black screen.
         fallbackView = ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
             visibility = View.GONE
@@ -97,12 +133,12 @@ class SplashActivity : AppCompatActivity() {
 
         val exoPlayer = ExoPlayer.Builder(this).build()
         player = exoPlayer
+        // CentreCrop at the player level as well as by the surface's
+        // geometry above: the frame is cropped to fill, never stretched to
+        // fit — no fitXY-style distortion whatever the screen.
+        exoPlayer.videoScalingMode = Player.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
         exoPlayer.setVideoSurfaceView(surface)
         exoPlayer.addListener(object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                videoReady = true
-            }
-
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) goNext()
             }
@@ -110,7 +146,6 @@ class SplashActivity : AppCompatActivity() {
             override fun onPlayerError(error: PlaybackException) {
                 // The video can't play: fall back to the static icon rather
                 // than a black screen, then carry on.
-                videoReady = true
                 exoPlayer.stop()
                 fallbackView.visibility = View.VISIBLE
                 handler.postDelayed({ goNext() }, FALLBACK_HOLD_MS)
@@ -149,5 +184,8 @@ class SplashActivity : AppCompatActivity() {
         const val ASSET_URI = "asset:///splash.mp4"
         const val SAFETY_TIMEOUT_MS = 12_000L
         const val FALLBACK_HOLD_MS = 1_200L
+        /** The video's own size: 9:16 — see the surface sizing in [onCreate]. */
+        const val VIDEO_WIDTH = 720
+        const val VIDEO_HEIGHT = 1280
     }
 }

@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -66,7 +65,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -139,9 +137,11 @@ import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.ambience.FocusSession
 import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
+import com.music.bitchord.data.memory.MemoryCardStore
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
@@ -199,11 +199,13 @@ import com.music.bitchord.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.bitchord.ui.screens.libraryLinks
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.ui.screens.ListenTogetherScreen
+import com.music.bitchord.ui.screens.MemoryCardsScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SourcesScreen
+import com.music.bitchord.ui.screens.SuasanaScreen
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
@@ -846,6 +848,19 @@ private fun BitChordApp(
     // [AppNavigator]. Whatever was opened last is what is on screen, and back
     // (the gesture or the bar's button alike) undoes exactly that.
     val navigator = viewModel.navigator
+    // Kartu Kenangan: the song a card is being made for, set from a
+    // song's menu — null means "the song playing now" — and how many
+    // cards have their anniversary today, for the badge on Home.
+    var memoryCardDraftSong by remember { mutableStateOf<Song?>(null) }
+    var memoryDueCount by remember { mutableStateOf(0) }
+    var memoryCardsVersion by remember { mutableStateOf(0) }
+    // Re-read whenever Home is shown, the back stack moves, or a card
+    // is saved or deleted — those are the moments the count can move.
+    LaunchedEffect(selectedTab, navigator.entries.size, memoryCardsVersion) {
+        memoryDueCount = withContext(Dispatchers.IO) {
+            MemoryCardStore.dueToday(context).size
+        }
+    }
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
     val topEntry = navigator.visibleEntry(detailStack.size)
     // An artist's open shelf is drawn by the artist page itself, so it is not a
@@ -2720,23 +2735,55 @@ private fun BitChordApp(
             depthAfter > 0 -> AppDestination.Release(detailStack[depthAfter - 1].browseId)
             entriesAfter.isEmpty() && selectedMoodGenre != null -> AppDestination.Tab(TAB_EXPLORE)
             entriesAfter.isEmpty() && selectedTab != TAB_HOME -> AppDestination.Tab(TAB_HOME)
+            // Popping the last route lands on the tab itself — Home included.
+            // Without this, a route pushed over Home (Settings above all)
+            // had no preview while canGoBack still held, and the handler
+            // below swallowed the gesture without taking the step.
+            entriesAfter.isEmpty() -> AppDestination.Tab(selectedTab)
             else -> null
         }
     }
 
     // The back gesture's own state: the destination it previews, the detail
-    // that destination is when it is a release page, the edge the finger came
-    // from, and the gesture's progress as an Animatable so a cancelled or
-    // committed gesture settles back to rest instead of snapping.
+    // that destination is when it is a release page, and the gesture's
+    // progress as an Animatable so a cancelled or committed gesture settles
+    // instead of snapping.
+    //
+    // The model is a crossfade with a slight scale-down: the page on top
+    // dissolves (alpha 1→0) and shrinks a touch (scale 1→0.94) while the
+    // page underneath fades in below it (alpha 0→1), all driven by the
+    // gesture's progress. The earlier model only slid the top page aside —
+    // the page underneath never really showed — so it read as the page
+    // being pushed away rather than as going back to where it came from.
+    // The generation counts gestures, so a settle or finish that outlives
+    // its own gesture can only clear the preview that gesture opened.
     var backPreview by remember { mutableStateOf<AppDestination?>(null) }
     var backPreviewPage by remember { mutableStateOf<DetailPage?>(null) }
-    var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     var backGestureActive by remember { mutableStateOf(false) }
+    var backPreviewGeneration by remember { mutableIntStateOf(0) }
     val backProgress = remember { Animatable(0f) }
-    fun settleBackPreview() {
+    fun settleBackPreview(generation: Int) {
         scope.launch {
             backProgress.animateTo(0f, tween(220))
-            if (!backGestureActive) {
+            if (!backGestureActive && backPreviewGeneration == generation) {
+                backPreview = null
+                backPreviewPage = null
+            }
+        }
+    }
+    // The committed gesture's finish: dissolve the page on top the rest of
+    // the way out, take the step once it is invisible, then let the
+    // AnimatedContent's own fade land over the identical copy the preview
+    // already shows before the preview layer comes away — taking it away
+    // sooner would dip through the window background for a frame, since
+    // neither page paints one of its own.
+    fun finishBackCrossfade(generation: Int) {
+        scope.launch {
+            backProgress.animateTo(1f, tween(140))
+            goBack()
+            delay(200)
+            if (!backGestureActive && backPreviewGeneration == generation) {
+                backProgress.snapTo(0f)
                 backPreview = null
                 backPreviewPage = null
             }
@@ -3082,37 +3129,46 @@ private fun BitChordApp(
         // so outranks all of these while it is up.
         //
         // The page stack's handler is predictive: while the gesture runs, the
-        // page underneath is drawn in place and the page on top shrinks and
-        // slides with the finger — see the preview layer around the
-        // AnimatedContent below. Committing the gesture takes the same step
-        // [goBack] takes; cancelling it settles the page back to rest. The
-        // player keeps its own overlay-priority callback — see
-        // [PlayerBackHandler] — which takes the gesture before this one ever
-        // sees it, so back with the player up still closes the player.
+        // page on top crossfades out and shrinks a touch while the page
+        // underneath fades in below it — see the preview layer around the
+        // AnimatedContent below. The flow completing is the gesture
+        // committing, which finishes the fade and takes the same step
+        // [goBack] takes; the flow being cancelled is the gesture being
+        // abandoned, which settles the page back to rest. The player keeps
+        // its own overlay-priority callback — see [PlayerBackHandler] —
+        // which takes the gesture before this one ever sees it, so back
+        // with the player up still closes the player.
         PredictiveBackHandler(enabled = canGoBack) { progress ->
             val preview = previewDestination()
             if (preview == null) {
-                // Cannot happen while canGoBack holds, but if it ever did,
-                // swallow nothing: just ride the gesture out.
+                // Unreachable while canGoBack holds — previewDestination
+                // mirrors goBack, so a back step always has somewhere to
+                // land on. If it ever did happen, take the step anyway
+                // rather than swallowing the gesture: a back press that
+                // does nothing is exactly the bug this guards against.
                 progress.collect {}
+                goBack()
                 return@PredictiveBackHandler
             }
             backGestureActive = true
             backPreview = preview
+            backPreviewGeneration++
             backPreviewPage = (preview as? AppDestination.Release)?.let { release ->
                 detailStack.firstOrNull { it.browseId == release.browseId }
             }
+            var committed = false
             try {
                 progress.collect { event ->
-                    backSwipeEdge = event.swipeEdge
                     backProgress.snapTo(event.progress)
                 }
-                // The gesture committed: take the step, then settle the page
-                // back to rest under the preview it has become.
-                goBack()
+                committed = true
             } finally {
                 backGestureActive = false
-                settleBackPreview()
+                if (committed) {
+                    finishBackCrossfade(backPreviewGeneration)
+                } else {
+                    settleBackPreview(backPreviewGeneration)
+                }
             }
         }
         // Replay's stories and its share sheet are drawn over everything, and
@@ -3186,6 +3242,8 @@ private fun BitChordApp(
     val pageDetailListState = remember(key) {
         detailListStates.getOrPut(key) { LazyListState() }
     }
+    // Whether a Suasana session is running, for the card on Home.
+    val suasanaActive by FocusSession.active.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
         if (pageRoute == AppRoute.History) {
             HistoryScreen(
@@ -3202,6 +3260,29 @@ private fun BitChordApp(
                 },
                 onSongSwipe = onSongSwipe,
                 onRetry = viewModel::loadHistory,
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.Suasana) {
+            SuasanaScreen(
+                currentSong = player.song,
+                isPlaying = player.isPlaying,
+                onPlayPause = { togglePlayPause() },
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.MemoryCards) {
+            MemoryCardsScreen(
+                currentSong = player.song,
+                draftSong = memoryCardDraftSong,
+                onPlaySong = { song ->
+                    playRadio(
+                        song,
+                        QueueSource(
+                            context.getString(R.string.memory_cards),
+                            PlaybackSourceType.QUEUE,
+                        ),
+                    )
+                },
+                onCardsChanged = { memoryCardsVersion++ },
                 contentPadding = listPadding,
             )
         } else if (pageRoute is AppRoute.LibraryShowAll) {
@@ -3675,6 +3756,15 @@ private fun BitChordApp(
                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                 pullState = homePull,
                 contentPadding = listPadding,
+                // The feed's own glass: the Liquid Glass toggle used to reach
+                // only the bars around Home, never the page itself. The cards
+                // answer through this factory (see [CardSurface]) because the
+                // shared pages cannot see the phone's glass locals; the
+                // guards — API 31+, reduce-dynamic-blur, glass performance —
+                // live inside [auvaSurface] itself.
+                cardSurface = { shape, color ->
+                    Modifier.auvaSurface(shape = shape, hazeState = hazeState, fallbackColor = color)
+                },
                 onLoadMore = viewModel::loadMoreHome,
                 loadingMore = homeLoadingMore,
                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
@@ -3695,6 +3785,13 @@ private fun BitChordApp(
                     replayLandingPage = ReplayStoryPage.INTRO
                     navigator.push(AppRoute.Replay)
                 },
+                onOpenSuasana = { navigator.push(AppRoute.Suasana) },
+                onOpenMemoryCards = {
+                    memoryCardDraftSong = null
+                    navigator.push(AppRoute.MemoryCards)
+                },
+                memoryDueCount = memoryDueCount,
+                suasanaActive = suasanaActive,
                 onTopPickLongPress = { pick ->
                     pick.browseId?.let { browseId ->
                         onShelfLongPress(
@@ -3884,17 +3981,24 @@ private fun BitChordApp(
                 // suggestions and filters, and a gap reads as a break.
                 topPadding = topBarHeight() + 4.dp,
                 showField = false,
-                // The settings page's own two-state selector, so the
-                // app has one look for "pick one of these".
+                // YouTube and Library only: the Addons source stays in the
+                // app — its settings, history and playback of addon tracks
+                // are untouched — but its button here is gone, it worked too
+                // poorly to offer in Search. The two options are indexed
+                // here, not by [SearchSource.ordinal], so the removed third
+                // entry can never desync the selection.
                 sourceSwitcher = {
                     SegmentedControl(
                         options = listOf(
                             stringResource(R.string.search_source_youtube),
                             stringResource(R.string.library),
-                            stringResource(R.string.search_source_addons),
                         ),
-                        selectedIndex = searchSource.ordinal,
-                        onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
+                        selectedIndex = if (searchSource == SearchSource.LIBRARY) 1 else 0,
+                        onSelect = { index ->
+                            onSearchSourceChange(
+                                if (index == 1) SearchSource.LIBRARY else SearchSource.YOUTUBE,
+                            )
+                        },
                     )
                 },
                 searchingLibrary = searchSource == SearchSource.LIBRARY,
@@ -4000,12 +4104,19 @@ private fun BitChordApp(
 
                 // Predictive back's preview: the page one back step would land
                 // on, drawn under the page that is leaving for as long as the
-                // gesture — and its settle — runs. It is the same content the
-                // AnimatedContent below fades to once the gesture commits, so
-                // the two agree and the handover is invisible.
+                // gesture — and its settle — runs. It fades in with the
+                // gesture's progress while the page on top fades out above
+                // it, so the gesture reads as the page underneath being
+                // revealed. It is the same content the AnimatedContent below
+                // fades to once the gesture commits, so the two agree and
+                // the handover is invisible.
                 val preview = backPreview
                 if (preview != null) {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = backProgress.value },
+                    ) {
                         PageContent(
                             destination = preview,
                             pageOverride = backPreviewPage,
@@ -4013,35 +4124,22 @@ private fun BitChordApp(
                                 preview.index == TAB_EXPLORE,
                             barsMotion = artworkMotion,
                         )
-                        // The page underneath starts dimmed, and comes up to
-                        // full as the gesture commits to it.
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Color.Black)
-                                .graphicsLayer {
-                                    alpha = 0.25f * (1f - backProgress.value)
-                                },
-                        )
                     }
                 }
-                // The page that is leaving: it shrinks towards 92%, slides
-                // with the finger, rounds its corners and fades a little, all
-                // driven by the gesture's progress. At rest the transform is
-                // the identity, and the clip is off entirely.
+                // The page that is leaving: it dissolves and shrinks a
+                // touch, all driven by the gesture's progress. No slide and
+                // no rounded corners — the old slide only ever read as the
+                // page being pushed aside, never as the page underneath
+                // being revealed. At rest the transform is the identity.
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             val p = backProgress.value
-                            val direction =
-                                if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                            scaleX = 1f - 0.08f * p
-                            scaleY = 1f - 0.08f * p
-                            translationX = direction * p * 72.dp.toPx()
-                            alpha = 1f - 0.12f * p
-                            shape = RoundedCornerShape(28.dp * p)
-                            clip = p > 0f
+                            alpha = 1f - p
+                            val scale = 1f - 0.06f * p
+                            scaleX = scale
+                            scaleY = scale
                         },
                 ) {
                 AnimatedContent(
@@ -4220,6 +4318,8 @@ private fun BitChordApp(
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.Replay -> stringResource(R.string.replay)
+                        AppRoute.Suasana -> stringResource(R.string.suasana)
+                        AppRoute.MemoryCards -> stringResource(R.string.memory_cards)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
                             detail != null -> detail.title
@@ -4995,6 +5095,19 @@ private fun BitChordApp(
                 // looked up as the menu opens — see `needsLinks` above.
                 resolvingLinks = if (fromPlayer && !fromQueue) linksLoading else needsLinks && menuLinksLoading,
                 showSleepTimer = fromPlayer && !fromQueue,
+                onOpenSuasana = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        navigator.push(AppRoute.Suasana)
+                    }
+                } else {
+                    null
+                },
+                onCreateMemoryCard = {
+                    songActions = null
+                    memoryCardDraftSong = song
+                    navigator.push(AppRoute.MemoryCards)
+                },
                 // Offered for every playing track with a YouTube upload
                 // behind it, not only for one an upgrade visibly swapped:
                 // a source ranked above YouTube can be playing its own

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.CardSurface
 import com.music.bitchord.ui.player.PlayerSettings
 import org.jetbrains.compose.resources.stringResource
 
@@ -196,6 +197,7 @@ fun StreakChip(
     streak: ListeningStreak,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    cardSurface: CardSurface = { _, color -> Modifier.background(color) },
 ) {
     if (streak.current <= 0) return
     val flameSize = when {
@@ -207,7 +209,7 @@ fun StreakChip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(cardSurface(RoundedCornerShape(percent = 50), MaterialTheme.colorScheme.surfaceContainerHigh))
             .clickable(onClick = onClick, role = Role.Button)
             .semantics { contentDescription = label }
             .padding(horizontal = 10.dp, vertical = 6.dp),
