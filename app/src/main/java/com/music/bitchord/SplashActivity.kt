@@ -12,11 +12,11 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import kotlin.math.maxOf
 
 /**
  * The launch screen, and the app's only splash: the splash video full screen.
@@ -136,7 +136,7 @@ class SplashActivity : AppCompatActivity() {
         // CentreCrop at the player level as well as by the surface's
         // geometry above: the frame is cropped to fill, never stretched to
         // fit — no fitXY-style distortion whatever the screen.
-        exoPlayer.videoScalingMode = Player.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        exoPlayer.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
         exoPlayer.setVideoSurfaceView(surface)
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
