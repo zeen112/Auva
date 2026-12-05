@@ -540,7 +540,6 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
 
 // ── Tail ────────────────────────────────────────────────────────────────────
 
-@Composable
 /**
  * The listening streak on the Replay page: the live flame, the live count,
  * and the record. Nothing while there is no streak — the page is about what
@@ -578,6 +577,7 @@ private fun StreakRow(streak: StreakStatus, dark: Boolean) {
     }
 }
 
+@Composable
 private fun Habits(summary: ReplaySummary, dark: Boolean) {
     val context = LocalContext.current
     Column(Modifier.padding(horizontal = PAGE_GUTTER + 4.dp)) {
