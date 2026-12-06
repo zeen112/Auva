@@ -220,6 +220,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        // Compress the native libraries instead of storing them page-aligned.
+        // The loader extracts them at install time; the APK shrinks by about
+        // 12 MB per ABI, which matters more here than the on-disk install size.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             // SMBJ's BouncyCastle and jspecify both ship this descriptor.
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
