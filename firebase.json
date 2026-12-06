@@ -1,0 +1,19 @@
+{
+  "hosting": {
+    "public": "firebase-public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/healthz",
+        "run": {
+          "serviceId": "auva-listen-together",
+          "region": "asia-southeast2"
+        }
+      }
+    ]
+  }
+}

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,13 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.auth.SpotifyAuth
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyPlaylist
 import com.music.bitchord.data.spotify.SpotifyTrack
@@ -55,17 +57,18 @@ import com.music.bitchord.data.spotify.SpotifyTrack
 fun SpotifyLibraryScreen(
     onOpenPlaylist: (SpotifyPlaylist) -> Unit,
     onOpenLogin: () -> Unit,
-    onOpenTokenSetup: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val cookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val signedIn by SpotifyAuth.signedIn.collectAsStateWithLifecycle()
+    val clientId by SpotifyAuth.clientId.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(cookie) {
-        if (cookie.isBlank()) {
+    LaunchedEffect(signedIn) {
+        if (!signedIn) {
             playlists = emptyList()
             error = null
             return@LaunchedEffect
@@ -101,7 +104,7 @@ fun SpotifyLibraryScreen(
                 )
             }
         }
-        if (cookie.isBlank()) {
+        if (!signedIn) {
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(
@@ -110,16 +113,38 @@ fun SpotifyLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = onOpenLogin) {
-                        Text(stringResource(R.string.spotify_sign_in))
-                    }
+                    OutlinedTextField(
+                        value = clientId,
+                        onValueChange = { SpotifyAuth.setClientId(context, it) },
+                        label = { Text("Spotify Client ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onOpenTokenSetup) {
-                        Text(stringResource(R.string.spotify_use_spdc_token))
+                    Button(onClick = onOpenLogin, enabled = clientId.isNotBlank()) {
+                        Text(stringResource(R.string.spotify_sign_in))
                     }
                 }
             }
         } else {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Spotify tersambung",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { SpotifyAuth.signOut(context) }) {
+                        Text("Keluar")
+                    }
+                }
+            }
             if (loading) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {

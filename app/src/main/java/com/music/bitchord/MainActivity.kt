@@ -207,7 +207,6 @@ import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SourcesScreen
 import com.music.bitchord.ui.screens.SuasanaScreen
 import com.music.bitchord.data.sources.TrackMatcher
-import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.playback.AudioCache
@@ -680,7 +679,6 @@ private fun BitChordApp(
     // the share sheet is up for. Apart from the ordinary Replay's, because the
     // year story is drawn from a calendar year rather than the page's period.
     var yearStoryOpen by rememberSaveable { mutableStateOf(false) }
-    var showSpotifyCanvasAuth by remember { mutableStateOf(false) }
 
     // Hosted here rather than inside SourcesScreen so its frosted card has
     // something to blur: that screen is drawn inside the `hazeSource` subtree,
@@ -3349,7 +3347,6 @@ private fun BitChordApp(
                     )
                 },
                 onOpenLogin = { showSpotifyLogin = true },
-                onOpenTokenSetup = { showSpotifyCanvasAuth = true },
                 contentPadding = listPadding,
             )
         } else if (pageRoute == AppRoute.Discord) {
@@ -3471,7 +3468,6 @@ private fun BitChordApp(
                 onSources = { navigator.push(AppRoute.Sources) },
                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                 onWearOs = { navigator.push(AppRoute.WearOs) },
-                onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                 onAppLanguage = { showAppLanguage = true },
                 onEditSignatureApi = { editingSignatureApi = true },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
@@ -6452,20 +6448,10 @@ private fun BitChordApp(
                     }
                     SpotifyLoginScreen(
                         modifier = Modifier.navigationBarsPadding(),
-                        onConnected = { token ->
-                            AppSettings.setSpotifySpdcToken(token)
-                            showSpotifyLogin = false
-                        },
+                        onConnected = { showSpotifyLogin = false },
                     )
                 }
             }
-        }
-
-        if (showSpotifyCanvasAuth) {
-            BackHandler { showSpotifyCanvasAuth = false }
-            SpotifyCanvasAuthScreen(
-                onNavigateUp = { showSpotifyCanvasAuth = false }
-            )
         }
 
         discordDialog?.let { which ->

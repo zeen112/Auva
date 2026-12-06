@@ -57,6 +57,7 @@ object SpotifyLibrary {
     var auth: Auth? = null
 
     private const val GQL = "https://api-partner.spotify.com/pathfinder/v2/query"
+    private const val API = "https://api.spotify.com/v1"
     private const val LIBRARY = "973e511ca44261fda7eebac8b653155e7caee3675abb4fb110cc1b8c78b091c3"
     private const val PLAYLIST = "346811f856fb0b7e4f6c59f8ebea78dd081c6e2fb01b77c954b26259d5fc6763"
     /** The pseudo-playlist id for the Liked Songs collection, which has no playlist uri. */
@@ -73,6 +74,7 @@ object SpotifyLibrary {
 
     /** Every playlist in the library, however many pages it takes. */
     suspend fun playlists(): List<SpotifyPlaylist> = withContext(Dispatchers.IO) {
+        if (isOAuth()) return@withContext webPlaylists()
         val headers = authHeaders()
         val collected = mutableListOf<SpotifyPlaylist>()
         var offset = 0
@@ -171,6 +173,95 @@ object SpotifyLibrary {
             put("limit", 100)
         }
         return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
+    }
+
+    private suspend fun isOAuth(): Boolean = auth?.tokens()?.clientToken == null
+
+    private suspend fun webHeaders(): Map<String, String> {
+        val tokens = auth?.tokens()
+            ?: throw IllegalStateException("Spotify sign-in expired")
+        return mapOf(
+            "Authorization" to "Bearer ${tokens.bearer}",
+            "Accept" to "application/json",
+        )
+    }
+
+    private suspend fun webPlaylists(): List<SpotifyPlaylist> {
+        val headers = webHeaders()
+        val collected = mutableListOf<SpotifyPlaylist>()
+        var offset = 0
+        while (true) {
+            val root = webGet("$API/me/playlists?limit=50&offset=$offset", headers)
+            val items = root.arr("items").orEmpty()
+            items.forEach { element ->
+                val item = element.jsonObject
+                val id = item.str("id") ?: return@forEach
+                collected += SpotifyPlaylist(
+                    id = id,
+                    name = item.str("name").orEmpty(),
+                    owner = item.obj("owner")?.str("display_name"),
+                    imageUrl = item.arr("images")?.firstUrl(),
+                )
+            }
+            offset += items.size
+            val total = root.int("total") ?: 0
+            if (items.isEmpty() || offset >= total) break
+        }
+        return listOf(
+            SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER),
+        ) + collected
+    }
+
+    private suspend fun webTracks(
+        playlistId: String,
+        onPage: (List<SpotifyTrack>) -> Unit,
+    ): List<SpotifyTrack> {
+        val headers = webHeaders()
+        val collected = mutableListOf<SpotifyTrack>()
+        var offset = 0
+        while (true) {
+            val path = if (playlistId == LIKED_ID) {
+                "$API/me/tracks?limit=50&offset=$offset"
+            } else {
+                "$API/playlists/$playlistId/tracks?limit=100&offset=$offset"
+            }
+            val root = webGet(path, headers)
+            val items = root.arr("items").orEmpty()
+            items.forEach { element ->
+                val item = element.jsonObject.obj("track") ?: return@forEach
+                if (item.str("id") == null) return@forEach
+                collected += SpotifyTrack(
+                    id = item.str("id").orEmpty(),
+                    title = item.str("name").orEmpty(),
+                    artist = item.arr("artists").orEmpty()
+                        .mapNotNull { it.jsonObject.str("name") }
+                        .joinToString(", "),
+                    album = item.obj("album")?.str("name"),
+                    durationMs = item.int("duration_ms") ?: 0,
+                    imageUrl = item.obj("album")?.arr("images")?.firstUrl(),
+                )
+            }
+            onPage(collected.toList())
+            offset += items.size
+            val total = root.int("total") ?: 0
+            if (items.isEmpty() || offset >= total) break
+        }
+        return collected
+    }
+
+    private fun webGet(path: String, headers: Map<String, String>): JsonObject {
+        val request = Request.Builder()
+            .url(path)
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .build()
+        val text = Http.client.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Spotify request failed (${response.code})")
+            }
+            payload
+        }
+        return json.parseToJsonElement(text).jsonObject
     }
 
     private suspend fun authHeaders(): Map<String, String> {
@@ -311,6 +402,9 @@ private fun coverUrl(images: JsonObject?): String? = largestSource(images)
 
 private fun JsonArray.lastUrl(): String? =
     mapNotNull { it.jsonObject.str("url") }.lastOrNull()
+
+private fun JsonArray.firstUrl(): String? =
+    firstOrNull()?.jsonObject?.str("url")
 
 private fun JsonObject.obj(key: String): JsonObject? =
     this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonObject }.getOrNull() }

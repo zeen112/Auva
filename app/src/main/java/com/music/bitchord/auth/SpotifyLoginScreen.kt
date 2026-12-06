@@ -2,7 +2,6 @@ package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
 import android.net.Uri
-import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -10,19 +9,25 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.web.QuietWebChromeClient
-
-private const val LOGIN_URL =
-    "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+import kotlinx.coroutines.launch
 
 private val SPOTIFY_COOKIE_URLS = listOf(
     "https://open.spotify.com",
@@ -44,10 +49,8 @@ private fun hostMatches(uri: Uri?, suffixes: List<String>): Boolean {
 private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES)
 
 /**
- * Signs the login WebView out of Spotify. Disconnecting only forgot the
- * stored cookie, and the WebView's own jar would have signed the next
- * "Sign in" straight back in. Only Spotify's cookies go — the same jar holds
- * the YouTube Music sign-in.
+ * Signs the login WebView out of Spotify. Only Spotify's cookies go — the
+ * same jar holds the YouTube Music sign-in.
  */
 fun clearSpotifyWebSession() {
     val cookies = CookieManager.getInstance()
@@ -63,8 +66,6 @@ fun clearSpotifyWebSession() {
         }
     }
     cookies.flush()
-    // Spotify's player also keeps session data in WebStorage. Expiring the
-    // cookies alone leaves that behind for the next account on a shared device.
     runCatching {
         val storage = WebStorage.getInstance()
         SPOTIFY_COOKIE_URLS.forEach { storage.deleteOrigin(it) }
@@ -72,79 +73,111 @@ fun clearSpotifyWebSession() {
 }
 
 /**
- * In-app Spotify sign-in. Lets the real accounts.spotify.com page handle the
- * login, then hands the `sp_dc` cookie to [onConnected] once the page lands on
- * open.spotify.com.
+ * In-app Spotify sign-in, on Spotify's own OAuth page (PKCE). The app never
+ * reads the session cookie: Spotify redirects to [SpotifyAuth.REDIRECT_URI],
+ * which this WebView intercepts, and the code is exchanged for the OAuth
+ * tokens Spotify issued.
  *
  * Must be hosted as a root overlay, like [DiscordLoginScreen], never inside the
  * page content: that subtree is the `hazeSource` and the glass backdrop, both of
- * which record it into a layer and draw it a second time. A WebView drawn twice
- * flickers, drops parts of the page, and on some devices takes the app down in
- * Chromium's draw functor.
+ * which record it into a layer and draw it a second time.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SpotifyLoginScreen(
-    onConnected: (String) -> Unit,
+    onConnected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val clientId by SpotifyAuth.clientId.collectAsStateWithLifecycle()
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var exchanging by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pkce = remember { SpotifyAuth.newPkce() }
+
+    if (clientId.isBlank()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "Spotify Client ID belum diatur. Buka halaman Spotify dan masukkan Client ID aplikasi OAuth kamu.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        return
+    }
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
             WebView(context).apply {
-                // MATCH_PARENT, not the WRAP_CONTENT Compose hands a bare view:
-                // see DiscordLoginScreen — a zero layout viewport collapses
-                // any page sized off `height: 100%`, and Spotify's is.
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                // The device's own mobile Chrome, minus the WebView markers. A
-                // desktop user agent served the desktop layout scaled into a
-                // phone, where part of the page fell off screen.
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
                 setBackgroundColor(0xFF121212.toInt())
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
                 webChromeClient = QuietWebChromeClient()
-                var sent = false
                 webViewClient = object : WebViewClient() {
-                    // Spotify's own pages and the identity providers its sign-in
-                    // hands off to; anything else is not part of logging in.
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
-                    ): Boolean = !isLoginHost(request.url)
+                    ): Boolean {
+                        val url = request.url.toString()
+                        if (url.startsWith(SpotifyAuth.REDIRECT_URI)) {
+                            val uri = request.url
+                            val code = uri.getQueryParameter("code")
+                            val denied = uri.getQueryParameter("error")
+                            if (denied != null) {
+                                error = denied
+                                return true
+                            }
+                            if (code != null && !exchanging) {
+                                exchanging = true
+                                view.visibility = android.view.View.GONE
+                                scope.launch {
+                                    if (SpotifyAuth.exchangeCode(code, pkce.verifier)) {
+                                        onConnected()
+                                    } else {
+                                        exchanging = false
+                                        error = "Pertukaran token Spotify gagal."
+                                        view.visibility = android.view.View.VISIBLE
+                                    }
+                                }
+                            }
+                            return true
+                        }
+                        return !isLoginHost(request.url)
+                    }
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()
-                        if (sent || url?.startsWith("https://open.spotify.com") != true) return
-                        val raw = CookieManager.getInstance().getCookie("https://open.spotify.com") ?: return
-                        val token = raw.split(";")
-                            .map { it.trim() }
-                            .firstOrNull { it.startsWith("sp_dc=") }
-                            ?.substringAfter("=")
-                            ?.takeIf { it.isNotBlank() }
-                            ?: return
-                        sent = true
-                        // Hide before handing over, so the web player this
-                        // landed on doesn't flash up as the overlay tears down.
-                        view.visibility = View.GONE
-                        onConnected(token)
                     }
                 }
                 webView = this
-                loadUrl(LOGIN_URL)
+                loadUrl(SpotifyAuth.authorizeUrl(clientId, pkce.challenge))
             }
         },
         onRelease = { it.destroy() },
     )
+
+    error?.let {
+        Text(
+            text = it,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(16.dp),
+        )
+    }
 
     BackHandler(enabled = canGoBack) {
         webView?.goBack()
