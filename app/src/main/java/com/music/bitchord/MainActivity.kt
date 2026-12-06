@@ -203,6 +203,7 @@ import com.music.bitchord.ui.screens.MemoryCardsScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SettingsScreen
+import com.music.bitchord.ui.screens.StreakScreen
 import com.music.bitchord.ui.screens.SourceEditorAlert
 import com.music.bitchord.ui.screens.SourcesScreen
 import com.music.bitchord.ui.screens.SuasanaScreen
@@ -3307,6 +3308,11 @@ private fun BitChordApp(
                 onClick = playMood,
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.Streak) {
+            StreakScreen(
+                streak = listeningStreak,
+                contentPadding = listPadding,
+            )
         } else if (pageRoute == AppRoute.Replay) {
             ReplayScreen(
                 state = replay,
@@ -3788,10 +3794,7 @@ private fun BitChordApp(
                 listeningStreak = listeningStreak.let {
                     com.music.bitchord.ui.components.ListeningStreak(it.current, it.longest)
                 }.takeIf { it.current > 0 },
-                onOpenStreak = {
-                    replayLandingPage = ReplayStoryPage.INTRO
-                    navigator.push(AppRoute.Replay)
-                },
+                onOpenStreak = { navigator.push(AppRoute.Streak) },
                 onOpenSuasana = { navigator.push(AppRoute.Suasana) },
                 onOpenMemoryCards = {
                     memoryCardDraftSong = null
@@ -4325,6 +4328,7 @@ private fun BitChordApp(
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.Replay -> stringResource(R.string.replay)
+                        AppRoute.Streak -> "Statistik"
                         AppRoute.Suasana -> stringResource(R.string.suasana)
                         AppRoute.MemoryCards -> stringResource(R.string.memory_cards)
                         null -> when {
@@ -4642,13 +4646,7 @@ private fun BitChordApp(
                             // profile off its album pages too.
                             if (!isReleaseDetail) TopBarAccountButton(
                                 account = account,
-                                onClick = {
-                                    if (signedIn) {
-                                        viewModel.loadChannels()
-                                        showAccountSelector = true
-                                    } else navigator.push(AppRoute.Settings)
-                                },
-                                onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
+                                onClick = { navigator.push(AppRoute.Settings) },
                             )
                         }
                     },

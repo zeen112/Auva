@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -407,16 +408,18 @@ private fun GlassNowPlaying(
                 targetValue = if (showsPicture && !VideoThumbnails.square) ACCESSORY_ART_SIZE * (16f / 9f) else ACCESSORY_ART_SIZE,
                 label = "glassMiniArtWidth",
             )
+            val vinyl by AppSettings.miniPlayerVinyl.collectAsStateWithLifecycle()
+            val vinylArt = vinyl && !showsPicture
             Box(
                 modifier = Modifier
                     .size(width = artWidth, height = ACCESSORY_ART_SIZE)
                     // Whichever of the two densities is on screen is the one
                     // the player flies to: only one is composed at rest.
                     .playerDockArt(dock, ACCESSORY_ART_CORNER)
-                    .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
+                    .clip(if (vinylArt) CircleShape else RoundedCornerShape(ACCESSORY_ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
-                MiniPlayerArtwork(song, autoMixArtwork)
+                MiniPlayerArtwork(song, autoMixArtwork, isPlaying = isPlaying, vinyl = vinylArt)
                 if (showsPicture) {
                     AndroidMusicVideo(
                         videoId = song.videoId,

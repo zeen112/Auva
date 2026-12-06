@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "713097783612",
+    "firebase_url": "https://auva-c68ee-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "auva-c68ee",
+    "storage_bucket": "auva-c68ee.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:713097783612:android:e8a24990a8db02547b5639",
+        "android_client_info": {
+          "package_name": "com.music.auva"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyByOqBy3B2S1osiKIj6S-Qhdn877xkdYMU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

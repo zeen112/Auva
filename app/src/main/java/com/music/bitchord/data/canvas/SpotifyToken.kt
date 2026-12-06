@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -63,6 +64,22 @@ object SpotifyToken {
 
     @Volatile private var appContext: Context? = null
 
+    /** True while the login WebView's cookie jar holds a Spotify session. */
+    val signedIn = MutableStateFlow(false)
+
+    fun refreshSession() {
+        signedIn.value = sessionCookie() != null
+    }
+
+    private fun sessionCookie(): String? {
+        val raw = CookieManager.getInstance().getCookie("https://open.spotify.com") ?: return null
+        return raw.split(";")
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("sp_dc=") }
+            ?.substringAfter("=")
+            ?.takeIf { it.isNotBlank() }
+    }
+
     @Volatile private var cachedAccessToken: String? = null
     @Volatile private var accessTokenExpiresAtMs = 0L
     @Volatile private var cachedClientId: String? = null
@@ -76,6 +93,7 @@ object SpotifyToken {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        refreshSession()
     }
 
     fun invalidate() {
@@ -98,8 +116,7 @@ object SpotifyToken {
      * enough.
      */
     suspend fun accessToken(): String? {
-        val cookie = AppSettings.spotifySpdcToken.value
-        if (cookie.isBlank()) return null
+        val cookie = sessionCookie() ?: return null
 
         val now = System.currentTimeMillis()
         cachedAccessToken?.let { if (now < accessTokenExpiresAtMs - 30_000) return it }

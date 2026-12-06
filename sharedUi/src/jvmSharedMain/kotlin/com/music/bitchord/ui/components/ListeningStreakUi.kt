@@ -90,10 +90,10 @@ fun StreakFlame(
         label = "sway",
     )
     val tier = streakTier(streakDays)
-    val emberCount = when (tier) {
-        StreakTier.WARM -> 1
-        StreakTier.HOT -> 3
-        StreakTier.LEGENDARY -> 5
+    val emberCount = when {
+        tier.minDays >= 30 -> 5
+        tier.minDays >= 7 -> 3
+        else -> 1
     }
     // Always five animations, however many embers are drawn: the count of
     // @Composable calls must not change when the streak crosses a tier, or
@@ -125,7 +125,7 @@ fun StreakFlame(
         // parameter above — hence the explicit receiver.
         val w = this.size.width
         val h = this.size.height
-        if (tier == StreakTier.LEGENDARY) {
+        if (tier.glow) {
             // The gold glow behind the flame, soft and wide.
             drawCircle(
                 color = tier.outer.copy(alpha = 0.22f),
@@ -167,22 +167,26 @@ private fun DrawScope.drawFlame(width: Float, height: Float, scale: Float, color
     drawPath(path, color)
 }
 
-private enum class StreakTier(val outer: Color, val inner: Color) {
-    /** 1–6 days: a small orange flame, just lit. */
-    WARM(Color(0xFFFF7A1A), Color(0xFFFFC93C)),
-
-    /** 7–29 days: larger and hotter, embering. */
-    HOT(Color(0xFFFF5E00), Color(0xFFFFB020)),
-
-    /** 30+ days: gold, glowing, the record flame. */
-    LEGENDARY(Color(0xFFFFB700), Color(0xFFFFE08A)),
+enum class StreakTier(
+    val minDays: Int,
+    val label: String,
+    val outer: Color,
+    val inner: Color,
+    val glow: Boolean = false,
+) {
+    PERCIKAN(1, "Percikan", Color(0xFFFFB02E), Color(0xFFFFE0A0)),
+    MENYALA(3, "Menyala", Color(0xFFFF8A1E), Color(0xFFFFD060)),
+    MEMBARA(7, "Membara", Color(0xFFFF5E00), Color(0xFFFFB020)),
+    BERKOBAR(14, "Berkobar", Color(0xFFFF3D1E), Color(0xFFFFA040)),
+    INFERNO(30, "Inferno", Color(0xFFFF3D7A), Color(0xFFFFB0C0)),
+    API_BIRU(50, "Api Biru", Color(0xFF2E9DFF), Color(0xFFB8E4FF)),
+    PLASMA(100, "Plasma", Color(0xFF8A5CFF), Color(0xFFD8C8FF)),
+    LEGENDA(365, "Legenda", Color(0xFFFFC020), Color(0xFFFFF0A0), glow = true),
+    ABADI(1000, "Abadi", Color(0xFFB05CFF), Color(0xFFFFD8FF), glow = true),
 }
 
-private fun streakTier(days: Int): StreakTier = when {
-    days >= 30 -> StreakTier.LEGENDARY
-    days >= 7 -> StreakTier.HOT
-    else -> StreakTier.WARM
-}
+fun streakTier(days: Int): StreakTier =
+    StreakTier.entries.lastOrNull { days >= it.minDays } ?: StreakTier.PERCIKAN
 
 /** How many ember animations exist; fewer are drawn on the lower tiers. */
 private const val MAX_EMBERS = 5

@@ -531,9 +531,7 @@ internal fun MiniPlayerArtwork(
 ) {
     val model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
     val modifier = Modifier.fillMaxSize()
-    if (autoMixArtwork != null) {
-        autoMixArtwork(model, modifier)
-    } else if (vinyl) {
+    if (vinyl) {
         val rotation = remember { Animatable(0f) }
         LaunchedEffect(isPlaying) {
             if (isPlaying) {
@@ -562,6 +560,8 @@ internal fun MiniPlayerArtwork(
                     .background(Color(0xFF121212), CircleShape),
             )
         }
+    } else if (autoMixArtwork != null) {
+        autoMixArtwork(model, modifier)
     } else {
         AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     }

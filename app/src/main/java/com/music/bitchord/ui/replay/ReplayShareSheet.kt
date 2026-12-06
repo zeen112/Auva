@@ -322,7 +322,7 @@ internal fun sendIntent(uri: Uri) = Intent(Intent.ACTION_SEND)
 internal suspend fun cacheForSharing(
     context: Context,
     bitmap: Bitmap,
-    fileName: String = "replay.png",
+    fileName: String = "auva-replay.png",
 ): Uri? = withContext(Dispatchers.IO) {
     runCatching {
         val folder = File(context.cacheDir, SHARE_FOLDER).apply { mkdirs() }
@@ -347,7 +347,7 @@ internal suspend fun saveToGallery(
     context: Context,
     bitmap: Bitmap,
     label: String,
-    prefix: String = "bitchord-replay",
+    prefix: String = "auva-replay",
 ): Boolean = withContext(Dispatchers.IO) {
     val name = "$prefix-${label.replace(' ', '-').lowercase(Locale.ROOT)}.png"
     runCatching {

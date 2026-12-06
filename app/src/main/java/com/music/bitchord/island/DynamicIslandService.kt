@@ -216,6 +216,18 @@ class DynamicIslandService : Service(), DynamicIslandHost {
                 applyParams()
             }
         }
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                AppSettings.dynamicIslandOffsetX,
+                AppSettings.dynamicIslandOffsetY,
+            ) { _, _ -> }.collect { applyParams() }
+        }
+        serviceScope.launch {
+            kotlinx.coroutines.flow.combine(
+                AppSettings.dynamicIslandOffsetX,
+                AppSettings.dynamicIslandOffsetY,
+            ) { _, _ -> Unit }.collect { applyParams() }
+        }
     }
 
     /**
@@ -386,8 +398,10 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             PixelFormat.TRANSLUCENT,
         ).apply {
             this.gravity = gravity
-            x = dragX
-            y = topMarginPx() + dragY
+            val density = resources.displayMetrics.density
+            x = dragX + (AppSettings.dynamicIslandOffsetX.value * density).roundToInt()
+            y = topMarginPx() + dragY +
+                (AppSettings.dynamicIslandOffsetY.value * density).roundToInt()
             // The island sits in the cutout's own strip rather than under
             // it: the short edges are where a centred camera lives. The
             // field only exists from API 28 — the app runs from 26 — and

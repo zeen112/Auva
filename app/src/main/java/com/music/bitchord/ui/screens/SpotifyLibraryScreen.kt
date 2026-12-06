@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
-import com.music.bitchord.auth.SpotifyAuth
+import com.music.bitchord.auth.clearSpotifyWebSession
+import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyPlaylist
 import com.music.bitchord.data.spotify.SpotifyTrack
@@ -61,8 +62,7 @@ fun SpotifyLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val signedIn by SpotifyAuth.signedIn.collectAsStateWithLifecycle()
-    val clientId by SpotifyAuth.clientId.collectAsStateWithLifecycle()
+    val signedIn by SpotifyToken.signedIn.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -113,21 +113,7 @@ fun SpotifyLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(16.dp))
-                    OutlinedTextField(
-                        value = clientId,
-                        onValueChange = { SpotifyAuth.setClientId(context, it) },
-                        label = { Text("Spotify Client ID") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "Redirect URI: ${SpotifyAuth.REDIRECT_URI}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = onOpenLogin, enabled = clientId.isNotBlank()) {
+                    Button(onClick = onOpenLogin) {
                         Text(stringResource(R.string.spotify_sign_in))
                     }
                 }
@@ -146,7 +132,10 @@ fun SpotifyLibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { SpotifyAuth.signOut(context) }) {
+                    TextButton(onClick = {
+                        clearSpotifyWebSession()
+                        SpotifyToken.invalidate()
+                    }) {
                         Text("Keluar")
                     }
                 }

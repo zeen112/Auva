@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,7 +104,7 @@ internal fun AndroidLyricsShareSheet(
     // sheet opens; the card cut to its lines is one tap away.
     var story by remember(request) { mutableStateOf(true) }
     // Remembered across shares: someone who takes the mark off wants it off.
-    val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()
+    val showLogo = true
 
     // The song's animated covers, each offered as a background when it exists.
     // The player's own gradient is the default, and all there is until these
@@ -261,7 +262,18 @@ internal fun AndroidLyricsShareSheet(
                     if (exporting) ExportSpinner()
                 }
             } else {
-                Box(modifier = preview, contentAlignment = Alignment.Center) {
+                // Each choice gets its own ground, so Gradient / Apple / Spotify
+                // differ even when the song has no animated cover to show.
+                val ground = when (background) {
+                    ShareBackground.APPLE -> listOf(Color(0xFF3A1C1C), Color(0xFF120A0A))
+                    ShareBackground.SPOTIFY -> listOf(Color(0xFF0B2A1A), Color(0xFF050505))
+                    ShareBackground.OTHER -> listOf(Color(0xFF1C2436), Color(0xFF080A10))
+                    ShareBackground.GRADIENT -> listOf(Color(0xFF2A2118), Color(0xFF0B0907))
+                }
+                Box(
+                    modifier = preview.background(Brush.verticalGradient(ground)),
+                    contentAlignment = Alignment.Center,
+                ) {
                     CardPreview(painter, bitmap, timeline.takeIf { isVideo }, Modifier.matchParentSize())
                     if (exporting) ExportSpinner()
                 }
@@ -280,32 +292,6 @@ internal fun AndroidLyricsShareSheet(
                     story = !story
                 },
             )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(PlainFill)
-                    .toggleable(
-                        value = showLogo,
-                        role = Role.Switch,
-                        onValueChange = {
-                            haptics.play(Haptic.Tap)
-                            AppSettings.setLyricsCardLogo(it)
-                        },
-                    )
-                    .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.lyrics_share_show_logo),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
-                // The row is the toggle; the switch only shows its state.
-                IosSwitch(checked = showLogo, onCheckedChange = null)
-            }
 
             if (failed) {
                 Text(
@@ -397,7 +383,7 @@ internal fun AndroidLyricsShareSheet(
  * other while the receiving app is still reading the first, and the gallery
  * prefix so a saved card in the pictures folder says which feature produced it.
  */
-private const val LYRICS_FILE_NAME = "lyrics.png"
+private const val LYRICS_FILE_NAME = "auva-lyrics.png"
 
 /**
  * What the card sits on: the player's gradient, or one of the song's animated

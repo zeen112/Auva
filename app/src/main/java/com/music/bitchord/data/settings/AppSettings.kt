@@ -644,6 +644,10 @@ object AppSettings {
     /** The island's accent colour as ARGB; 0 follows the app theme's primary. */
     val dynamicIslandAccent = MutableStateFlow(0)
 
+    /** Manual island placement on top of the camera/status-bar anchor, in dp. */
+    val dynamicIslandOffsetX = MutableStateFlow(0)
+    val dynamicIslandOffsetY = MutableStateFlow(0)
+
     /**
      * DJ AI penyiar: the device's text-to-speech introduces the next
      * track out loud when a song changes. Off until the listener turns
@@ -1259,6 +1263,8 @@ object AppSettings {
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
         dynamicIslandAccent.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
+        dynamicIslandOffsetX.value = prefs.getInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
+        dynamicIslandOffsetY.value = prefs.getInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
         djAnnouncerEnabled.value = prefs.getBoolean(KEY_DJ_ANNOUNCER_ENABLED, false)
         djSpeechRate.value = prefs.getFloat(KEY_DJ_SPEECH_RATE, 1.0f).coerceIn(0.5f, 2.0f)
         djPitch.value = prefs.getFloat(KEY_DJ_PITCH, 1.0f).coerceIn(0.5f, 2.0f)
@@ -1864,6 +1870,18 @@ object AppSettings {
     fun setDynamicIslandAccent(value: Int) {
         dynamicIslandAccent.value = value
         prefs.edit().putInt(KEY_DYNAMIC_ISLAND_ACCENT, value).apply()
+    }
+
+    fun setDynamicIslandOffsetX(value: Int) {
+        val coerced = value.coerceIn(-160, 160)
+        dynamicIslandOffsetX.value = coerced
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_OFFSET_X, coerced).apply()
+    }
+
+    fun setDynamicIslandOffsetY(value: Int) {
+        val coerced = value.coerceIn(-80, 120)
+        dynamicIslandOffsetY.value = coerced
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, coerced).apply()
     }
 
     fun setDjAnnouncerEnabled(value: Boolean) {
@@ -2719,6 +2737,8 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
     private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
+    private const val KEY_DYNAMIC_ISLAND_OFFSET_X = "dynamic_island_offset_x"
+    private const val KEY_DYNAMIC_ISLAND_OFFSET_Y = "dynamic_island_offset_y"
     private const val KEY_DYNAMIC_ISLAND_SIZE = "dynamic_island_size"
     private const val KEY_DYNAMIC_ISLAND_CORNER_RADIUS = "dynamic_island_corner_radius"
     private const val KEY_DYNAMIC_ISLAND_OPACITY = "dynamic_island_opacity"

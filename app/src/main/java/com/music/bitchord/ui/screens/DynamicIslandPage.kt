@@ -188,6 +188,10 @@ private fun IslandSettingsWidget() {
     val radius by AppSettings.dynamicIslandCornerRadius.collectAsState()
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accent by AppSettings.dynamicIslandAccent.collectAsState()
+    val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
+    val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
+    val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
+    val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
 
     WidgetCard(title = "Tampilan island") {
         Text("Preset", style = MaterialTheme.typography.labelMedium)
@@ -214,6 +218,13 @@ private fun IslandSettingsWidget() {
                 )
             }
         }
+        Text("Posisi manual (joystick)", style = MaterialTheme.typography.labelMedium)
+        SliderRow("Geser X", "$offsetX dp", offsetX.toFloat(), -120f..120f) {
+            AppSettings.setDynamicIslandOffsetX(it.roundToInt())
+        }
+        SliderRow("Geser Y", "$offsetY dp", offsetY.toFloat(), -80f..160f) {
+            AppSettings.setDynamicIslandOffsetY(it.roundToInt())
+        }
         SliderRow("Ukuran", "${(size * 100).roundToInt()}%", size, 0.8f..1.3f) {
             AppSettings.setDynamicIslandSize(it)
         }
@@ -222,6 +233,12 @@ private fun IslandSettingsWidget() {
         }
         SliderRow("Opasitas", "${(opacity * 100).roundToInt()}%", opacity, 0.5f..1f) {
             AppSettings.setDynamicIslandOpacity(it)
+        }
+        SliderRow("Geser kiri/kanan", "$offsetX dp", offsetX.toFloat(), -160f..160f) {
+            AppSettings.setDynamicIslandOffsetX(it.roundToInt())
+        }
+        SliderRow("Geser atas/bawah", "$offsetY dp", offsetY.toFloat(), -80f..120f) {
+            AppSettings.setDynamicIslandOffsetY(it.roundToInt())
         }
         Text("Warna aksen", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

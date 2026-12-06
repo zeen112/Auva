@@ -183,7 +183,11 @@ object SourceRegistry {
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
         return seeded
-            .filterNot { it.kind == SourceKind.MODULE }
+            .filterNot {
+                it.kind == SourceKind.MODULE ||
+                    it.kind == SourceKind.ADDON ||
+                    it.kind == SourceKind.CUSTOM_MODULE
+            }
             .map { config ->
                 when {
                     config.kind == SourceKind.YOUTUBE && !config.enabled -> config.copy(enabled = true)

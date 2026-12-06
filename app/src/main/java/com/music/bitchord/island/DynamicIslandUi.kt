@@ -356,7 +356,7 @@ private fun MiniIsland(
                     .basicMarquee(),
             )
         } else {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.weight(1f))
         }
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
@@ -679,38 +679,41 @@ private fun EqBars(
 ) {
     val live by visualizerLive.collectAsState()
     val magnitudes by levels.collectAsState()
+    val transition = rememberInfiniteTransition(label = "islandEq")
+    val phases = List(5) { index ->
+        transition.animateFloat(
+            initialValue = 0.2f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(380 + index * 110, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "islandEq$index",
+        )
+    }
+    val presence by animateFloatAsState(
+        targetValue = if (isPlaying || live) 1f else 0.72f,
+        animationSpec = spring(stiffness = 420f, dampingRatio = 0.85f),
+        label = "islandEqPresence",
+    )
     Row(
         modifier = Modifier.height((22 * size).dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (live) {
-            magnitudes.forEach { level ->
-                val height by animateFloatAsState(
-                    targetValue = 3f + level * 18f,
-                    animationSpec = tween(120),
-                    label = "islandEq",
-                )
-                EqBar(height * size, accent)
+        repeat(5) { index ->
+            val level = magnitudes.getOrElse(index) { 0f }
+            val target = when {
+                live -> 3f + level * 18f
+                isPlaying -> 3f + phases[index].value * 18f
+                else -> 3f
             }
-        } else if (isPlaying) {
-            val transition = rememberInfiniteTransition(label = "islandEq")
-            magnitudes.forEachIndexed { index, _ ->
-                val phase by transition.animateFloat(
-                    initialValue = 0.2f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(380 + index * 110, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "islandEq$index",
-                )
-                EqBar((3f + phase * 18f) * size, accent)
-            }
-        } else {
-            repeat(magnitudes.size) {
-                EqBar(3f * size, accent.copy(alpha = 0.5f))
-            }
+            val height by animateFloatAsState(
+                targetValue = target,
+                animationSpec = spring(stiffness = 520f, dampingRatio = 0.8f),
+                label = "islandEqHeight$index",
+            )
+            EqBar(height * size * presence, accent.copy(alpha = if (isPlaying || live) 1f else 0.55f))
         }
     }
 }

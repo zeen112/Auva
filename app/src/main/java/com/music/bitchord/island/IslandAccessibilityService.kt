@@ -65,6 +65,18 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
                 applyParams()
             }
         }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                AppSettings.dynamicIslandOffsetX,
+                AppSettings.dynamicIslandOffsetY,
+            ) { _, _ -> }.collect { applyParams() }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(
+                AppSettings.dynamicIslandOffsetX,
+                AppSettings.dynamicIslandOffsetY,
+            ) { _, _ -> Unit }.collect { applyParams() }
+        }
     }
 
     private fun attachOverlay() {
@@ -97,8 +109,10 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
                 DynamicIslandPosition.TOP_CENTER -> Gravity.CENTER_HORIZONTAL
                 DynamicIslandPosition.TOP_RIGHT -> Gravity.END
             }
-            x = dragX
-            y = topMargin()
+            val density = resources.displayMetrics.density
+            x = dragX + (AppSettings.dynamicIslandOffsetX.value * density).roundToInt()
+            y = topMargin() + dragY +
+                (AppSettings.dynamicIslandOffsetY.value * density).roundToInt()
             title = "Auva Dynamic Island"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
@@ -136,8 +150,10 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
 
     private fun applyParams() {
         val view = overlayView ?: return
-        params.x = dragX
-        params.y = topMargin() + dragY
+        val density = resources.displayMetrics.density
+        params.x = dragX + (AppSettings.dynamicIslandOffsetX.value * density).roundToInt()
+        params.y = topMargin() + dragY +
+            (AppSettings.dynamicIslandOffsetY.value * density).roundToInt()
         runCatching { windowManager?.updateViewLayout(view, params) }
     }
 
