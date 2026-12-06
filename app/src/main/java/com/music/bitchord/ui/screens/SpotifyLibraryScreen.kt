@@ -120,6 +120,12 @@ fun SpotifyLibraryScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Text(
+                        text = "Redirect URI: ${SpotifyAuth.REDIRECT_URI}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = onOpenLogin, enabled = clientId.isNotBlank()) {
                         Text(stringResource(R.string.spotify_sign_in))

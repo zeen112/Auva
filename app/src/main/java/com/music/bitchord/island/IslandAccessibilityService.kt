@@ -142,7 +142,8 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
     }
 
     override fun onVisibilityChanged(visible: Boolean) {
-        overlayView?.visibility = if (visible) View.VISIBLE else View.GONE
+        overlayView?.visibility =
+            if (visible && IslandAppState.appOpen.value) View.VISIBLE else View.GONE
     }
 
     override fun onExpandedChanged(expanded: Boolean) = Unit
