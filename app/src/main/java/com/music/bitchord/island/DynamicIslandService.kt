@@ -279,6 +279,14 @@ class DynamicIslandService : Service() {
         composeView?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
+    fun openApp() {
+        runCatching {
+            startActivity(Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            })
+        }
+    }
+
     /** Called by the UI when the island expands or collapses. */
     fun onExpandedChanged(expanded: Boolean) {
         if (this.expanded == expanded) return

@@ -102,19 +102,24 @@ fun DynamicIslandUi(service: DynamicIslandService) {
     val position by AppSettings.dynamicIslandPosition.collectAsState()
     var expanded by remember { mutableStateOf(false) }
 
-    // No track, no island: the window goes away until a track is playing
-    // again, so it never sits empty over other apps.
-    SideEffect { service.onVisibilityChanged(song != null) }
-    LaunchedEffect(expanded) { service.onExpandedChanged(expanded) }
-
-    if (song == null) return
+    SideEffect { service.onVisibilityChanged(true) }
+    LaunchedEffect(expanded && song != null) { service.onExpandedChanged(expanded && song != null) }
+    LaunchedEffect(song == null) { if (song == null) expanded = false }
 
     BitChordTheme(darkTheme = true) {
         val accent =
             if (accentArgb == 0) MaterialTheme.colorScheme.primary else Color(accentArgb)
         val shape = RoundedCornerShape((cornerRadius * size).dp)
         val background = Color(0xFF1C1C1E).copy(alpha = opacity)
-        if (expanded) {
+        if (song == null) {
+            IdleIsland(
+                accent = accent,
+                shape = shape,
+                background = background,
+                size = size,
+                onDrag = service::onDrag,
+            )
+        } else if (expanded) {
             // fillMaxWidth, never fillMaxSize: the window is wrap-content
             // tall, and a full-height root would stretch it over the whole
             // screen and swallow every tap meant for the app underneath.
@@ -158,6 +163,44 @@ fun DynamicIslandUi(service: DynamicIslandService) {
                 onDrag = service::onDrag,
             )
         }
+    }
+}
+
+@Composable
+private fun IdleIsland(
+    accent: Color,
+    shape: Shape,
+    background: Color,
+    size: Float,
+    onDrag: (Float, Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = (220 * size).dp)
+            .height((44 * size).dp)
+            .background(background, shape)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clip(shape)
+            .pointerInput(Unit) { detectTapGestures(onTap = { }) }
+            .pointerInput(Unit) {
+                detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size((8 * size).dp)
+                .background(accent, RoundedCornerShape(4.dp))
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "Auva",
+            maxLines = 1,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFF5F4F0),
+        )
     }
 }
 

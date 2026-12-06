@@ -1835,13 +1835,30 @@ fun SettingsScreen(
                             checked = dynamicIslandEnabled,
                             onCheckedChange = { on ->
                                 AppSettings.setDynamicIslandEnabled(on)
-                                DynamicIsland.sync(context)
+                                if (on && !DynamicIsland.canDrawOverlays(context)) {
+                                    val intent = DynamicIsland.overlayPermissionIntent(context)
+                                    val launched = runCatching { overlayPermissionLauncher.launch(intent) }.isSuccess
+                                    if (!launched) {
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                } else {
+                                    DynamicIsland.sync(context)
+                                }
                             },
                         )
                     },
                     onClick = {
-                        AppSettings.setDynamicIslandEnabled(!dynamicIslandEnabled)
-                        DynamicIsland.sync(context)
+                        val on = !dynamicIslandEnabled
+                        AppSettings.setDynamicIslandEnabled(on)
+                        if (on && !DynamicIsland.canDrawOverlays(context)) {
+                            val intent = DynamicIsland.overlayPermissionIntent(context)
+                            val launched = runCatching { overlayPermissionLauncher.launch(intent) }.isSuccess
+                            if (!launched) {
+                                runCatching { context.startActivity(intent) }
+                            }
+                        } else {
+                            DynamicIsland.sync(context)
+                        }
                     },
                 )
             }
