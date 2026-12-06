@@ -641,8 +641,8 @@ object AppSettings {
      */
     val dynamicIslandEnabled = MutableStateFlow(false)
 
-    /** Which of the six island presets was applied last; the four values below are what it wrote. */
-    val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.CLASSIC)
+    /** Which of the three island looks was applied last; the four values below are what it wrote. */
+    val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.COMPACT)
 
     /** Where the island sits: the top edge's left, centre or right. */
     val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)

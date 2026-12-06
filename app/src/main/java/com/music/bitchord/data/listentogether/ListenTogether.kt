@@ -447,7 +447,7 @@ object ListenTogether {
     }
 
     const val CUSTOM_SERVER_TIMEOUT_MS = 6_000L
-    const val DEFAULT_SERVER_TIMEOUT_MS = 30_000L
+    const val DEFAULT_SERVER_TIMEOUT_MS = 60_000L
 
     private var isScreenActive: Boolean = false
     private var healthMonitorJob: Job? = null

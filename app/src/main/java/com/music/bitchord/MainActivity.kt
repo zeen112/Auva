@@ -166,8 +166,6 @@ import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.RankedSong
@@ -910,7 +908,7 @@ private fun BitChordApp(
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
     // What this month's listening says about the home page: the most played
     // songs, under a heading that is an invitation rather than a report.
-    val forYouSongs by produceState(initialValue = emptyList<RankedSong>(), homeState, player.song?.videoId) {
+    val forYouSongs by produceState(initialValue = emptyList<RankedSong>(), homeState) {
         value = runCatching {
             ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 12)
         }.getOrDefault(emptyList())
@@ -920,7 +918,6 @@ private fun BitChordApp(
     val mixPool by produceState(
         initialValue = emptyList<RankedSong>(),
         mixVariation,
-        player.song?.videoId,
         homeState,
     ) {
         val month = runCatching { ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 30) }

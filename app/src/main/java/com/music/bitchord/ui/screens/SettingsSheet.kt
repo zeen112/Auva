@@ -915,10 +915,10 @@ fun SettingsScreen(
                     }
                 }
             }
-            // The weights Automix analyses with live outside the APK (see
-            // AutomixModels): switching Automix on fetches them by itself,
-            // and this row lets them be fetched ahead of time, retried after
-            // a failure, or removed to free the space.
+            // The weights Automix analyses with ride in the APK and are
+            // unpacked on first use (see AutomixModels). This row shows that
+            // unpacking, retries it after a failure, or removes the copy to
+            // free the space.
             val automixModelTitle = stringResource(R.string.automix_model)
             row(automixModelTitle, "automix", "model", "download", "storage", "free space") {
                 val modelMb = (AutomixModels.totalBytes / 1_000_000).toInt()
