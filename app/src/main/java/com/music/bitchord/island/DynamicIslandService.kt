@@ -362,7 +362,7 @@ class DynamicIslandService : Service() {
             DynamicIslandPosition.TOP_RIGHT -> Gravity.END
         }
         return WindowManager.LayoutParams(
-            if (expanded) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // Not focusable, and touches outside the window fall through to
