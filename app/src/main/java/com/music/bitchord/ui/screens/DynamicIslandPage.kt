@@ -190,8 +190,6 @@ private fun IslandSettingsWidget() {
     val accent by AppSettings.dynamicIslandAccent.collectAsState()
     val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
     val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
-    val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
-    val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
 
     WidgetCard(title = "Tampilan island") {
         Text("Preset", style = MaterialTheme.typography.labelMedium)
