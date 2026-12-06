@@ -1859,10 +1859,9 @@ fun SettingsScreen(
                         onClick = {
                             if (overlayAllowed) return@SettingsRow
                             val intent = DynamicIsland.overlayPermissionIntent(context)
-                            runCatching {
-                                if (intent.resolveActivity(context.packageManager) != null) {
-                                    overlayPermissionLauncher.launch(intent)
-                                }
+                            val launched = runCatching { overlayPermissionLauncher.launch(intent) }.isSuccess
+                            if (!launched) {
+                                runCatching { context.startActivity(intent) }
                             }
                         },
                     )

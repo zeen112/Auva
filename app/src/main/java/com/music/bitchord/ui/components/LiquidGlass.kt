@@ -222,12 +222,13 @@ fun Modifier.auvaSurface(
     hazeState: HazeState? = null,
     fallbackColor: Color = MaterialTheme.colorScheme.surface,
     hazeStyle: HazeStyle? = null,
+    allowLiquidGlass: Boolean = true,
 ): Modifier {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     return clip(shape).then(
         when {
             reduceDynamicBlur -> Modifier.background(fallbackColor, shape)
-            LocalLiquidGlassEnabled.current && isGlassSupported() -> liquidGlass(shape)
+            allowLiquidGlass && LocalLiquidGlassEnabled.current && isGlassSupported() -> liquidGlass(shape)
             hazeState != null -> optimizedHazeEffect(
                 state = hazeState,
                 style = hazeStyle ?: HazeMaterials.thin(fallbackColor),

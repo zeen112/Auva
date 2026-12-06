@@ -24,7 +24,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
@@ -216,19 +219,20 @@ class DynamicIslandService : Service() {
      */
     private fun attachIslandWindow() {
         lifecycleOwner = IslandLifecycleOwner()
+        lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
         val view = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+            setViewTreeViewModelStoreOwner(lifecycleOwner)
         }
-        val recomposer = Recomposer(Dispatchers.Main)
+        val recomposer = Recomposer(Dispatchers.Main.immediate)
         this.recomposer = recomposer
         recomposerJob = serviceScope.launch { recomposer.runRecomposeAndApplyChanges() }
         view.setParentCompositionContext(recomposer)
         view.setContent { DynamicIslandUi(service = this) }
         composeView = view
         windowManager.addView(view, islandParams(expanded = false))
-        lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME)
     }
@@ -431,9 +435,10 @@ class DynamicIslandService : Service() {
  * its lifecycle outright: created and resumed with the service, destroyed
  * with it.
  */
-private class IslandLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
+private class IslandLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    override val viewModelStore: ViewModelStore = ViewModelStore()
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
@@ -444,6 +449,9 @@ private class IslandLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner {
             savedStateRegistryController.performRestore(null)
         }
         lifecycleRegistry.handleLifecycleEvent(event)
+        if (event == Lifecycle.Event.ON_DESTROY) {
+            viewModelStore.clear()
+        }
     }
 }
 
