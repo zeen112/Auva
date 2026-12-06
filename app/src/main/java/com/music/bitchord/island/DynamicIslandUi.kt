@@ -137,8 +137,14 @@ fun DynamicIslandUi(service: DynamicIslandService) {
             label = "islandHeight",
         )
         Box(
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            contentAlignment = Alignment.TopCenter,
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            contentAlignment = when (position) {
+                DynamicIslandPosition.TOP_LEFT -> Alignment.TopStart
+                DynamicIslandPosition.TOP_CENTER -> Alignment.TopCenter
+                DynamicIslandPosition.TOP_RIGHT -> Alignment.TopEnd
+            },
         ) {
             AnimatedContent(
                 targetState = expanded && song != null,
