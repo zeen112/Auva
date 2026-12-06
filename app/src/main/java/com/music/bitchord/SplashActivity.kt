@@ -8,7 +8,6 @@ import android.view.Gravity
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewTreeObserver
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
@@ -20,7 +19,7 @@ import androidx.media3.exoplayer.ExoPlayer
 
 /**
  * The launch screen, and the app's only splash: the splash video centred
- * with a small margin, at 92% of full-bleed cover size.
+ * with a small margin, at 82% of full-bleed cover size.
  *
  * There used to be two splashes back to back — the SplashScreen API's static
  * Auva icon, held until the video's first frame, and then the video itself,
@@ -29,9 +28,9 @@ import androidx.media3.exoplayer.ExoPlayer
  * `Theme.Auva.Splash`), so the video is the one splash the user sees.
  *
  * The video is ten seconds long, which is too long to sit through without a
- * way out — so any tap skips it, and a Skip button sits in the corner saying
- * so. If the video fails to load, the static icon is shown instead and the
- * app carries on after a beat rather than stalling on a black screen.
+ * way out — so any tap anywhere skips it. If the video fails to load, the
+ * static icon is shown instead and the app carries on after a beat rather
+ * than stalling on a black screen.
  *
  * The launcher aliases point here, not at [MainActivity]: the splash is the
  * front door, and deep links and widgets still open [MainActivity] directly
@@ -43,11 +42,12 @@ class SplashActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
     private var wentNext = false
+    private var paused = false
     private var goNextAttempts = 0
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var fallbackView: ImageView
+    private var fallbackView: ImageView? = null
 
-    private val safetyTimeout = Runnable { goNext() }
+    private val nextAttempt = Runnable { goNext() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The activity's own theme, not the splash one: the splash theme is
@@ -105,7 +105,7 @@ class SplashActivity : AppCompatActivity() {
 
         // Shown only if the video fails: the app icon, centred on the same
         // #121212, rather than a black screen.
-        fallbackView = ImageView(this).apply {
+        val fallback = ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
@@ -114,52 +114,43 @@ class SplashActivity : AppCompatActivity() {
                 Gravity.CENTER,
             )
         }
-        root.addView(fallbackView)
+        fallbackView = fallback
+        root.addView(fallback)
 
-        val skip = Button(this).apply {
-            text = getString(R.string.splash_skip)
-            setBackgroundColor(0x00000000)
-            setTextColor(0xFFFFFFFF.toInt())
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.END,
-            ).apply {
-                bottomMargin = dp(32)
-                marginEnd = dp(24)
-            }
-            setOnClickListener { goNext() }
-        }
-        root.addView(skip)
         setContentView(root)
 
         // Ten seconds plus a margin: the video's own end fires first, this is
         // only for a player that neither plays nor errors.
-        handler.postDelayed(safetyTimeout, SAFETY_TIMEOUT_MS)
+        handler.postDelayed(nextAttempt, SAFETY_TIMEOUT_MS)
 
-        val exoPlayer = ExoPlayer.Builder(this).build()
-        player = exoPlayer
-        // CentreCrop at the player level as well as by the surface's
-        // geometry above: the frame is cropped to fill, never stretched to
-        // fit — no fitXY-style distortion whatever the screen.
-        exoPlayer.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        exoPlayer.setVideoSurfaceView(surface)
-        exoPlayer.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) goNext()
-            }
+        runCatching {
+            val exoPlayer = ExoPlayer.Builder(this).build()
+            player = exoPlayer
+            // CentreCrop at the player level as well as by the surface's
+            // geometry above: the frame is cropped to fill, never stretched to
+            // fit — no fitXY-style distortion whatever the screen.
+            exoPlayer.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+            exoPlayer.setVideoSurfaceView(surface)
+            exoPlayer.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) goNext()
+                }
 
-            override fun onPlayerError(error: PlaybackException) {
-                // The video can't play: fall back to the static icon rather
-                // than a black screen, then carry on.
-                exoPlayer.stop()
-                fallbackView.visibility = View.VISIBLE
-                handler.postDelayed({ goNext() }, FALLBACK_HOLD_MS)
-            }
-        })
-        exoPlayer.setMediaItem(MediaItem.fromUri(ASSET_URI))
-        exoPlayer.prepare()
-        exoPlayer.play()
+                override fun onPlayerError(error: PlaybackException) {
+                    // The video can't play: fall back to the static icon rather
+                    // than a black screen, then carry on.
+                    exoPlayer.stop()
+                    showFallback()
+                    scheduleNext(FALLBACK_HOLD_MS)
+                }
+            })
+            exoPlayer.setMediaItem(MediaItem.fromUri(ASSET_URI))
+            exoPlayer.prepare()
+            exoPlayer.play()
+        }.onFailure {
+            showFallback()
+            scheduleNext(FALLBACK_HOLD_MS)
+        }
     }
 
     override fun onPause() {
@@ -168,34 +159,43 @@ class SplashActivity : AppCompatActivity() {
         // when the main screen starts, and finishing on any pause meant a
         // hiccup in that handoff — or an incoming call, the screen going
         // off, any transient pause — could leave the app with no activity
-        // at all. Pause the video instead, and stop the safety timeout so
-        // it cannot carry the user into the main screen from the
-        // background; onResume puts both back.
+        // at all. Pause the video instead, and stop the safety timeout and
+        // any pending retry so neither can start the main screen while the
+        // app is in the background; onResume puts both back.
+        paused = true
         player?.pause()
-        handler.removeCallbacks(safetyTimeout)
+        handler.removeCallbacks(nextAttempt)
     }
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing) return
+        paused = false
         if (!wentNext) {
             player?.play()
-            handler.removeCallbacks(safetyTimeout)
-            handler.postDelayed(safetyTimeout, SAFETY_TIMEOUT_MS)
+            scheduleNext(if (goNextAttempts > 0) RETRY_DELAY_MS else SAFETY_TIMEOUT_MS)
         }
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(safetyTimeout)
-        handler.removeCallbacks(retryNext)
+        paused = true
+        handler.removeCallbacks(nextAttempt)
         player?.release()
         player = null
         super.onDestroy()
     }
 
     private fun goNext() {
-        if (wentNext) return
+        if (wentNext || isFinishing) return
+        handler.removeCallbacks(nextAttempt)
+        // Android 10+ refuses an activity start from the background without
+        // throwing, which made the old code believe it had succeeded and
+        // finish the splash into an empty task. Wait for the foreground.
+        if (paused) {
+            scheduleNext(RETRY_DELAY_MS)
+            return
+        }
         goNextAttempts++
-        handler.removeCallbacks(safetyTimeout)
         val intent = Intent(this, MainActivity::class.java)
         // Starting the main screen must never silently fail: if the start
         // throws, the splash used to finish anyway and the app simply
@@ -209,15 +209,22 @@ class SplashActivity : AppCompatActivity() {
         if (started) {
             wentNext = true
             finish()
-        } else if (goNextAttempts < MAX_GO_NEXT_ATTEMPTS) {
-            fallbackView.visibility = View.VISIBLE
-            handler.postDelayed(retryNext, RETRY_DELAY_MS)
         } else {
-            fallbackView.visibility = View.VISIBLE
+            showFallback()
+            scheduleNext(RETRY_DELAY_MS)
         }
     }
 
-    private val retryNext = Runnable { goNext() }
+    private fun showFallback() {
+        fallbackView?.visibility = View.VISIBLE
+    }
+
+    private fun scheduleNext(delayMs: Long) {
+        if (wentNext || isFinishing || paused) return
+        if (delayMs == RETRY_DELAY_MS && goNextAttempts >= MAX_GO_NEXT_ATTEMPTS) return
+        handler.removeCallbacks(nextAttempt)
+        handler.postDelayed(nextAttempt, delayMs)
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -227,8 +234,8 @@ class SplashActivity : AppCompatActivity() {
         const val FALLBACK_HOLD_MS = 1_200L
         const val RETRY_DELAY_MS = 1_500L
         const val MAX_GO_NEXT_ATTEMPTS = 5
-        /** How much of the full-bleed cover size the video is shown at. */
-        const val VIDEO_SCALE = 0.92f
+        /** How much of the full-bleed cover size the video is shown at (82%). */
+        const val VIDEO_SCALE = 0.82f
         /** The video's own size: 9:16 — see the surface sizing in [onCreate]. */
         const val VIDEO_WIDTH = 720
         const val VIDEO_HEIGHT = 1280
