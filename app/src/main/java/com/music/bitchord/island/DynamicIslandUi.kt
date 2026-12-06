@@ -364,7 +364,7 @@ private fun ExpandedIsland(
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clip(shape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onInteraction() }) }
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onInteraction() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(
