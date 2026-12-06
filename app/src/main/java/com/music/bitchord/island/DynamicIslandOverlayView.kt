@@ -2,6 +2,7 @@ package com.music.bitchord.island
 
 import android.content.Context
 import android.util.AttributeSet
+import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -19,7 +20,7 @@ class DynamicIslandOverlayView @JvmOverloads constructor(
     context: Context,
     private val host: DynamicIslandHost,
     attrs: AttributeSet? = null,
-) : ComposeView(context, attrs), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+) : FrameLayout(context, attrs), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val viewModelStore = ViewModelStore()
@@ -32,7 +33,11 @@ class DynamicIslandOverlayView @JvmOverloads constructor(
         setViewTreeSavedStateRegistryOwner(this)
         setViewTreeViewModelStoreOwner(this)
         handleEvent(Lifecycle.Event.ON_CREATE)
-        setContent { DynamicIslandUi(host = host) }
+        addView(
+            ComposeView(context).apply {
+                setContent { DynamicIslandUi(host = host) }
+            },
+        )
         handleEvent(Lifecycle.Event.ON_START)
         handleEvent(Lifecycle.Event.ON_RESUME)
     }

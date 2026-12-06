@@ -232,7 +232,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
-            setContent { DynamicIslandUi(service = this@DynamicIslandService) }
+            setContent { DynamicIslandUi(host = this@DynamicIslandService) }
         }
         composeView = view
         windowManager.addView(view, islandParams(expanded = false))
