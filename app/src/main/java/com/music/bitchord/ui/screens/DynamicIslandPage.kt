@@ -22,12 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,9 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,9 +47,6 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DynamicIslandPosition
 import com.music.bitchord.data.settings.DynamicIslandPreset
 import com.music.bitchord.island.IslandAccessibilityService
-import com.music.bitchord.island.IslandWidget
-import com.music.bitchord.island.IslandWidgets
-import com.music.bitchord.island.MomentMarkers
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import kotlin.math.roundToInt
@@ -98,10 +87,8 @@ fun DynamicIslandPage(onClose: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    LiveIslandWidget()
+                    IslandPreview()
                     IslandSettingsWidget()
-                    IdleWidgetsWidget()
-                    MomentMarkersWidget()
                     PermissionWidget()
                     Spacer(Modifier.height(24.dp))
                 }
@@ -111,7 +98,7 @@ fun DynamicIslandPage(onClose: () -> Unit) {
 }
 
 @Composable
-private fun LiveIslandWidget() {
+private fun IslandPreview() {
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val song = player.song
@@ -119,35 +106,57 @@ private fun LiveIslandWidget() {
     val position = player.position.positionMs
     val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
-    WidgetCard(title = "Live") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    WidgetCard(title = "Pratinjau") {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF1C1C1E))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             AsyncImage(
                 model = song?.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = song?.title ?: "Belum ada lagu",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = song?.artist ?: "Putar lagu untuk melihat island",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(
+                text = song?.title ?: "Auva",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFF5F4F0),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                listOf(8f, 14f, 10f, 16f).forEach { bar ->
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .height(bar.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (song != null) {
+                "${song.artist} · ${formatTime(position)} / ${formatTime(duration)}"
+            } else {
+                "Belum ada lagu diputar."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Box(
             Modifier
                 .fillMaxWidth()
@@ -164,32 +173,9 @@ private fun LiveIslandWidget() {
             )
         }
         Text(
-            text = "${formatTime(position)} / ${formatTime(duration)}",
+            text = "Hanya pratinjau. Kontrol pemutaran ada di pemutar utama.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { controller?.seekToPreviousMediaItem() }, enabled = player.hasPrevious) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Sebelumnya")
-            }
-            IconButton(onClick = { if (player.isPlaying) controller?.pause() else controller?.play() }) {
-                Icon(
-                    if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (player.isPlaying) "Jeda" else "Putar",
-                )
-            }
-            IconButton(onClick = { controller?.seekToNextMediaItem() }, enabled = player.hasNext) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Berikutnya")
-            }
-        }
-        Slider(
-            value = progress,
-            onValueChange = { controller?.seekTo((it * duration).toLong()) },
         )
     }
 }
@@ -262,106 +248,6 @@ private fun IslandSettingsWidget() {
                                 Modifier
                             },
                         ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun IdleWidgetsWidget() {
-    val active by IslandWidgets.active.collectAsState()
-    val timerRunning by IslandWidgets.timerRunning.collectAsState()
-    val stopwatchRunning by IslandWidgets.stopwatchRunning.collectAsState()
-    WidgetCard(title = "Widget saat tidak ada lagu") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IslandWidget.entries.forEach { widget ->
-                ChoiceChip(
-                    label = widget.name.lowercase().replaceFirstChar { it.uppercase() },
-                    selected = widget == active,
-                    onClick = { IslandWidgets.select(widget) },
-                )
-            }
-        }
-        Text(
-            text = when (active) {
-                IslandWidget.MUSIC -> "Menampilkan nama aplikasi."
-                IslandWidget.TIMER -> "Timer: ${formatTime(IslandWidgets.timerRemainingMs())}"
-                IslandWidget.STOPWATCH -> "Stopwatch: ${formatTime(IslandWidgets.stopwatchMs())}"
-                IslandWidget.BATTERY -> "Menampilkan baterai perangkat."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        when (active) {
-            IslandWidget.TIMER -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(if (timerRunning) "Jeda" else "Mulai", timerRunning) {
-                    if (timerRunning) IslandWidgets.pauseTimer() else IslandWidgets.resumeTimer()
-                }
-                ChoiceChip("+1 menit", false) { IslandWidgets.addTimerMinute() }
-                ChoiceChip("Reset", false) { IslandWidgets.resetTimer() }
-            }
-            IslandWidget.STOPWATCH -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip(if (stopwatchRunning) "Jeda" else "Mulai", stopwatchRunning) {
-                    if (stopwatchRunning) IslandWidgets.pauseStopwatch() else IslandWidgets.startStopwatch()
-                }
-                ChoiceChip("Reset", false) { IslandWidgets.resetStopwatch() }
-            }
-            else -> Unit
-        }
-    }
-}
-
-@Composable
-private fun MomentMarkersWidget() {
-    val controller = rememberMediaController()
-    val player = rememberPlayerState(controller)
-    val song = player.song
-    val context = LocalContext.current
-    val songId = song?.let { it.videoId.ifBlank { it.title } }
-    var markers by remember(songId) {
-        mutableStateOf(songId?.let { MomentMarkers.list(context, it) } ?: emptyList())
-    }
-
-    WidgetCard(title = "Penanda momen") {
-        Text(
-            text = song?.let { "Lagu: ${it.title}" } ?: "Putar lagu dulu untuk menyimpan penanda.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (songId != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChoiceChip("Tandai posisi ini", false) {
-                    MomentMarkers.add(context, songId, player.position.positionMs)
-                    markers = MomentMarkers.list(context, songId)
-                }
-            }
-        }
-        markers.forEach { marker ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        controller?.seekTo(marker)
-                    }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(formatTime(marker), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "Hapus",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickable {
-                            if (songId != null) {
-                                MomentMarkers.remove(context, songId, marker)
-                                markers = MomentMarkers.list(context, songId)
-                            }
-                        }
-                        .padding(4.dp),
                 )
             }
         }

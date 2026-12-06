@@ -1201,6 +1201,22 @@ fun SettingsScreen(
                     onClick = { AppSettings.setReduceAnimation(!reduceAnimation) },
                 )
             }
+            val miniVinyl by AppSettings.miniPlayerVinyl.collectAsStateWithLifecycle()
+            val miniVinylTitle = stringResource(R.string.mini_player_vinyl)
+            row(miniVinylTitle, "mini player", "vinyl", "artwork", "spin") {
+                SettingsRow(
+                    icon = SfIcons.PlayCircle,
+                    title = miniVinylTitle,
+                    subtitle = stringResource(R.string.mini_player_vinyl_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = miniVinyl,
+                            onCheckedChange = AppSettings::setMiniPlayerVinyl,
+                        )
+                    },
+                    onClick = { AppSettings.setMiniPlayerVinyl(!miniVinyl) },
+                )
+            }
             val reduceDynamicBlurTitle = stringResource(R.string.reduce_dynamic_blur)
             row(reduceDynamicBlurTitle, "blur", "performance") {
                 SettingsRow(
@@ -1894,90 +1910,6 @@ fun SettingsScreen(
                                 runCatching { context.startActivity(intent) }
                             }
                         },
-                    )
-                }
-                val islandPresetTitle = stringResource(R.string.dynamic_island_preset)
-                row(islandPresetTitle, "island", "preset", "style") {
-                    SettingsRow(
-                        icon = SfIcons.AutoAwesome,
-                        title = islandPresetTitle,
-                    )
-                    DynamicIslandPresetChips(
-                        selected = dynamicIslandPreset,
-                        onSelect = { AppSettings.setDynamicIslandPreset(it) },
-                    )
-                }
-                val islandPositionTitle = stringResource(R.string.dynamic_island_position)
-                row(islandPositionTitle, "island", "position", "left", "center", "right") {
-                    SettingsRow(
-                        icon = SfIcons.Tune,
-                        title = islandPositionTitle,
-                    )
-                    SegmentedControl(
-                        options = DynamicIslandPosition.entries.map {
-                            stringResource(
-                                when (it) {
-                                    DynamicIslandPosition.TOP_LEFT ->
-                                        R.string.dynamic_island_position_left
-                                    DynamicIslandPosition.TOP_CENTER ->
-                                        R.string.dynamic_island_position_center
-                                    DynamicIslandPosition.TOP_RIGHT ->
-                                        R.string.dynamic_island_position_right
-                                },
-                            )
-                        },
-                        selectedIndex = DynamicIslandPosition.entries.indexOf(dynamicIslandPosition),
-                        onSelect = {
-                            AppSettings.setDynamicIslandPosition(DynamicIslandPosition.entries[it])
-                        },
-                        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
-                    )
-                }
-                val islandSizeTitle = stringResource(R.string.dynamic_island_size)
-                row(islandSizeTitle, "island", "size") {
-                    SliderRow(
-                        icon = SfIcons.Fullscreen,
-                        title = islandSizeTitle,
-                        value = "${(dynamicIslandSize * 100).roundToInt()}%",
-                        sliderValue = dynamicIslandSize,
-                        onSliderValue = { AppSettings.setDynamicIslandSize(it) },
-                        valueRange = 0.8f..1.3f,
-                        steps = 9,
-                    )
-                }
-                val islandRadiusTitle = stringResource(R.string.dynamic_island_corner_radius)
-                row(islandRadiusTitle, "island", "corner", "radius", "round") {
-                    SliderRow(
-                        icon = SfIcons.Gradient,
-                        title = islandRadiusTitle,
-                        value = "${dynamicIslandCornerRadius} dp",
-                        sliderValue = dynamicIslandCornerRadius.toFloat(),
-                        onSliderValue = { AppSettings.setDynamicIslandCornerRadius(it.roundToInt()) },
-                        valueRange = 0f..32f,
-                        steps = 31,
-                    )
-                }
-                val islandOpacityTitle = stringResource(R.string.dynamic_island_opacity)
-                row(islandOpacityTitle, "island", "opacity", "transparent") {
-                    SliderRow(
-                        icon = SfIcons.BlurOn,
-                        title = islandOpacityTitle,
-                        value = "${(dynamicIslandOpacity * 100).roundToInt()}%",
-                        sliderValue = dynamicIslandOpacity,
-                        onSliderValue = { AppSettings.setDynamicIslandOpacity(it) },
-                        valueRange = 0.5f..1f,
-                        steps = 9,
-                    )
-                }
-                val islandAccentTitle = stringResource(R.string.dynamic_island_accent)
-                row(islandAccentTitle, "island", "accent", "colour", "color") {
-                    SettingsRow(
-                        icon = SfIcons.Appearance,
-                        title = islandAccentTitle,
-                    )
-                    DynamicIslandAccentRow(
-                        selected = dynamicIslandAccent,
-                        onSelect = { AppSettings.setDynamicIslandAccent(it) },
                     )
                 }
             }

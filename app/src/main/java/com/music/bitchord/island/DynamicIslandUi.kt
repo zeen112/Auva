@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -111,10 +112,12 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
+    val enabled by AppSettings.dynamicIslandEnabled.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
 
-    SideEffect { host.onVisibilityChanged(true) }
+    SideEffect { host.onVisibilityChanged(enabled) }
+    if (!enabled) return
     LaunchedEffect(expanded && song != null) { host.onExpandedChanged(expanded && song != null) }
     LaunchedEffect(song == null) { if (song == null) expanded = false }
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
@@ -153,9 +156,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 targetScale = 0.98f,
                                 animationSpec = tween(180, easing = FastOutSlowInEasing),
                             )) using
-                        SizeTransform(clip = false) { _, _ ->
-                            spring(stiffness = 420f, dampingRatio = 0.86f)
-                        }
+                        SizeTransform(clip = false) { _, _ -> snap() }
                 },
                 label = "islandMorph",
             ) { showExpanded ->
@@ -235,7 +236,7 @@ private fun IdleIsland(
     }
     Row(
         modifier = Modifier
-            .widthIn(min = (110 * size).dp, max = (170 * size).dp)
+            .widthIn(min = (120 * size).dp, max = (175 * size).dp)
             .height(height)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -252,23 +253,50 @@ private fun IdleIsland(
             .pointerInput(Unit) {
                 detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier
-                .size((7 * size).dp)
-                .background(accent, RoundedCornerShape(4.dp)),
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size((18 * size).dp),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             text = label,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = Color(0xFFF5F4F0),
+            modifier = Modifier.weight(1f),
         )
+        StaticEqBars(accent = accent, size = size)
+    }
+}
+
+/** The idle island's bars: no audio to measure, so they only breathe. */
+@Composable
+private fun StaticEqBars(accent: Color, size: Float) {
+    val transition = rememberInfiniteTransition(label = "idleEq")
+    Row(
+        modifier = Modifier.height((18 * size).dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        repeat(4) { index ->
+            val phase by transition.animateFloat(
+                initialValue = 0.2f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(520 + index * 90, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "idleEq$index",
+            )
+            EqBar((4f + phase * 10f) * size, accent)
+        }
     }
 }
 
@@ -290,7 +318,7 @@ private fun MiniIsland(
     val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
     Row(
         modifier = Modifier
-            .widthIn(min = (200 * size).dp, max = (280 * size).dp)
+            .widthIn(min = (150 * size).dp, max = (225 * size).dp)
             .height(height)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -307,31 +335,21 @@ private fun MiniIsland(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size((30 * size).dp)
-                .clip(RoundedCornerShape((9 * size).dp)),
+                .size((28 * size).dp)
+                .clip(RoundedCornerShape((8 * size).dp)),
         )
-        Column(
-            Modifier
+        Text(
+            text = song.title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFF5F4F0),
+            modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp),
-        ) {
-            Text(
-                text = song.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF5F4F0),
-                modifier = Modifier.basicMarquee(),
-            )
-            Text(
-                text = song.artist,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF5F4F0).copy(alpha = 0.68f),
-            )
-        }
+                .padding(horizontal = 8.dp)
+                .basicMarquee(),
+        )
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
                 isPlaying = player.isPlaying,
@@ -340,17 +358,8 @@ private fun MiniIsland(
                 accent = accent,
                 size = size * 0.9f,
             )
-        }
-        IconButton(
-            onClick = { if (player.isPlaying) controller?.pause() else controller?.play() },
-            modifier = Modifier.size((34 * size).dp),
-        ) {
-            Icon(
-                imageVector = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = Color(0xFFF5F4F0),
-                modifier = Modifier.size((20 * size).dp),
-            )
+        } else {
+            StaticEqBars(accent = accent, size = size * 0.9f)
         }
     }
 }

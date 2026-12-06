@@ -251,7 +251,12 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             // is rebuilt — which recreates the channel in the new language.
             postNotification()
         }
-        return START_STICKY
+        return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

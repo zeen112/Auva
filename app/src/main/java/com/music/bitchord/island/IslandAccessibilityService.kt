@@ -51,8 +51,11 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
         runCatching { stopService(Intent(this, DynamicIslandService::class.java)) }
         attachOverlay()
         scope.launch {
-            AppSettings.dynamicIslandEnabled.collect { enabled ->
-                overlayView?.visibility = if (enabled) View.VISIBLE else View.GONE
+            kotlinx.coroutines.flow.combine(
+                AppSettings.dynamicIslandEnabled,
+                IslandAppState.appOpen,
+            ) { enabled, open -> enabled && open }.collect { visible ->
+                overlayView?.visibility = if (visible) View.VISIBLE else View.GONE
             }
         }
         scope.launch {

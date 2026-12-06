@@ -605,6 +605,9 @@ object AppSettings {
      */
     val glassPerformance = MutableStateFlow(false)
 
+    /** Rounded, spinning artwork in the mini player instead of the square cover. */
+    val miniPlayerVinyl = MutableStateFlow(false)
+
     /**
      * Blurs what scrolls under the status bar and the top controls, easing out
      * just below them, instead of fading it to the page colour. A Liquid Glass
@@ -1239,6 +1242,7 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
+        miniPlayerVinyl.value = prefs.getBoolean(KEY_MINI_PLAYER_VINYL, false)
         dynamicIslandEnabled.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, false)
         dynamicIslandPreset.value = runCatching {
             DynamicIslandPreset.valueOf(
@@ -1803,6 +1807,11 @@ object AppSettings {
     fun setGlassPerformance(value: Boolean) {
         glassPerformance.value = value
         prefs.edit().putBoolean(KEY_GLASS_PERFORMANCE, value).apply()
+    }
+
+    fun setMiniPlayerVinyl(value: Boolean) {
+        miniPlayerVinyl.value = value
+        prefs.edit().putBoolean(KEY_MINI_PLAYER_VINYL, value).apply()
     }
 
     fun setDynamicIslandEnabled(value: Boolean) {
@@ -2706,6 +2715,7 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
+    private const val KEY_MINI_PLAYER_VINYL = "mini_player_vinyl"
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
     private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"

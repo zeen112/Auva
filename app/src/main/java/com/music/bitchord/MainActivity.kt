@@ -438,6 +438,7 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.music.bitchord.island.IslandAppState.appOpen.value = true
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -552,6 +553,13 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) {
+            com.music.bitchord.island.IslandAppState.appOpen.value = false
+        }
+        super.onDestroy()
     }
 }
 
@@ -3468,7 +3476,12 @@ private fun BitChordApp(
                 onEditSignatureApi = { editingSignatureApi = true },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
                 onConfirmFixedVolume = { confirmFixedVolume = true },
-                contentPadding = listPadding,
+                // The settings list ends well above the dock; the shared
+                // 210dp player padding left a tall empty band under it.
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    top = listPadding.calculateTopPadding(),
+                    bottom = if (player.song != null) 140.dp else 80.dp,
+                ),
             )
         } else if (page != null) {
             // Local Music, Downloads and the other device folders are
@@ -6172,14 +6185,6 @@ private fun BitChordApp(
                 activeProfileId = activeProfileId,
                 hazeState = hazeState,
                 onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
-                onAddAccount = {
-                    showAccountSelector = false
-                    webSession = WebSessionMode.SIGN_IN
-                },
-                onRemoveAccount = { selected ->
-                    viewModel.removeAccount(selected.accountId)
-                    showAccountSelector = false
-                },
                 onOpenSettings = {
                     showAccountSelector = false
                     navigator.push(AppRoute.Settings)

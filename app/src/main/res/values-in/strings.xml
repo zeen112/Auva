@@ -211,6 +211,8 @@
     <string name="show_nerd_stats">Tampilkan statistik teknis</string>
     <string name="show_nerd_stats_subtitle">Codec, bitrate, dan sample rate pada pemutar</string>
     <string name="theme">Tema</string>
+    <string name="mini_player_vinyl">Sampul mini player berputar</string>
+    <string name="mini_player_vinyl_subtitle">Sampul bulat berputar seperti piringan hitam saat lagu diputar; matikan untuk tetap kotak.</string>
     <string name="reduce_animation">Kurangi animasi</string>
     <string name="reduce_animation_subtitle">Membekukan gradien pemutar utama alih-alih bergerak</string>
     <string name="reduce_dynamic_blur">Kurangi blur dinamis</string>

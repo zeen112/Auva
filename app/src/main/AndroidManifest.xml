@@ -19,12 +19,6 @@
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!--
-      The island comes back after a reboot when it was on: see
-      DynamicIslandBootReceiver. A normal permission, granted at install.
-    -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
          this, so granting it doesn't override a user who turned buzzing off. -->
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -657,20 +651,6 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!--
-          Brings the island back after a reboot when it was on: the receiver
-          reads the persisted switch and starts the service, which re-checks
-          the overlay permission before drawing anything. Exported because
-          BOOT_COMPLETED is a system broadcast.
-        -->
-        <receiver
-            android:name=".island.DynamicIslandBootReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-
-        <!--
           Commands from the Auva watch app (wearos/). Exported because Play
           services binds it; only messages from the same package and signing key
           on a paired watch are ever delivered, and only under this path.
@@ -753,6 +733,7 @@
         <receiver
             android:name=".widget.MediaWidgetSquare"
             android:exported="false"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/widget_square_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -765,6 +746,7 @@
         <receiver
             android:name=".widget.MediaWidgetWide"
             android:exported="false"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/widget_wide_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -778,6 +760,7 @@
         <receiver
             android:name=".widget.MediaWidgetPill"
             android:exported="false"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/widget_pill_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -791,7 +774,7 @@
         <service
             android:name=".widget.PlaybackTile"
             android:exported="true"
-            android:icon="@drawable/ic_notification_logo"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -838,7 +821,7 @@
             android:name=".island.IslandAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
-            android:label="@string/dynamic_island"
+            android:label="@string/app_name"
             android:description="@string/dynamic_island"
             android:enabled="true">
             <intent-filter>
