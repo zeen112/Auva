@@ -225,12 +225,8 @@ class DynamicIslandService : Service() {
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
+            setContent { DynamicIslandUi(service = this@DynamicIslandService) }
         }
-        val recomposer = Recomposer(Dispatchers.Main.immediate)
-        this.recomposer = recomposer
-        recomposerJob = serviceScope.launch { recomposer.runRecomposeAndApplyChanges() }
-        view.setParentCompositionContext(recomposer)
-        view.setContent { DynamicIslandUi(service = this) }
         composeView = view
         windowManager.addView(view, islandParams(expanded = false))
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
