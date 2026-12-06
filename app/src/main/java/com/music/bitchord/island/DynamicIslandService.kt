@@ -128,8 +128,8 @@ class DynamicIslandService : Service() {
      */
     private val serviceScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
-            CoroutineExceptionHandler { _, _ ->
-                runCatching { AppSettings.setDynamicIslandEnabled(false) }
+            CoroutineExceptionHandler { _, e ->
+                android.util.Log.e("DynamicIsland", "island crashed", e)
                 runCatching { stopSelf() }
             },
     )
@@ -182,7 +182,8 @@ class DynamicIslandService : Service() {
         // so the attach is guarded and a failure stops the service.
         try {
             attachIslandWindow()
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            android.util.Log.e("DynamicIsland", "attach failed", e)
             stopSelf()
             return
         }
