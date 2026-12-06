@@ -2155,7 +2155,7 @@ fun SettingsScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 24.dp, bottom = 8.dp),
+                .padding(top = 14.dp, bottom = 4.dp),
         )
         }
     }

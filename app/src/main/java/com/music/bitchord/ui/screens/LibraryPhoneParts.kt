@@ -88,7 +88,7 @@ fun libraryLinks(): List<LibraryLink> {
             stringResource(R.string.spotify),
             stringResource(R.string.spotify_library_subtitle),
             SPOTIFY_BROWSE_ID,
-        ).takeIf { spotifyConnected.isNotBlank() }?.copy(logo = Res.drawable.spotify_logo),
+        ).takeIf { spotifyConnected }?.copy(logo = Res.drawable.spotify_logo),
     )
 }
 

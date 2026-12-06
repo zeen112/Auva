@@ -50,6 +50,7 @@ fun AccountAndScrobblingScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val lastfmEnabled by AppSettings.lastfmEnabled.collectAsStateWithLifecycle()
     val lastfmUsername by AppSettings.lastfmUsername.collectAsStateWithLifecycle()
     val lastfmSessionKey by AppSettings.lastfmSessionKey.collectAsStateWithLifecycle()
@@ -125,17 +126,17 @@ fun AccountAndScrobblingScreen(
                 iconPainter = painterResource(Res.drawable.spotify_logo),
                 title = stringResource(R.string.spotify),
                 subtitle = stringResource(
-                    if (spotifyConnected.isNotBlank()) R.string.connected else R.string.tap_to_connect,
+                    if (spotifyConnected) R.string.connected else R.string.tap_to_connect,
                 ),
                 onClick = onOpenSpotify,
             )
-            if (spotifyConnected.isNotBlank()) {
+            if (spotifyConnected) {
                 FullWidthDivider()
                 DestructiveRow(
                     label = stringResource(R.string.spotify_disconnect),
                     onClick = {
                         clearSpotifyWebSession()
-                        AppSettings.setSpotifySpdcToken("")
+                        com.music.bitchord.auth.SpotifyAuth.signOut(context)
                     },
                 )
             }

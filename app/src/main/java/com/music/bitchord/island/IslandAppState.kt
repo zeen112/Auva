@@ -7,5 +7,5 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * app, back when the app is reopened.
  */
 object IslandAppState {
-    val appOpen = MutableStateFlow(true)
+    val appOpen = MutableStateFlow(false)
 }

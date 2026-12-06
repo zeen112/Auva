@@ -3476,7 +3476,7 @@ private fun BitChordApp(
                 // 210dp player padding left a tall empty band under it.
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     top = listPadding.calculateTopPadding(),
-                    bottom = if (player.song != null) 140.dp else 80.dp,
+                    bottom = if (player.song != null) 110.dp else 60.dp,
                 ),
             )
         } else if (page != null) {

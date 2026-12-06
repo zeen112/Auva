@@ -316,9 +316,13 @@ private fun MiniIsland(
 ) {
     val song = player.song ?: return
     val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
+    val active = player.isPlaying
     Row(
         modifier = Modifier
-            .widthIn(min = (150 * size).dp, max = (225 * size).dp)
+            .widthIn(
+                min = ((if (active) 150 else 112) * size).dp,
+                max = ((if (active) 225 else 160) * size).dp,
+            )
             .height(height)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -338,18 +342,22 @@ private fun MiniIsland(
                 .size((28 * size).dp)
                 .clip(RoundedCornerShape((8 * size).dp)),
         )
-        Text(
-            text = song.title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFF5F4F0),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp)
-                .basicMarquee(),
-        )
+        if (active) {
+            Text(
+                text = song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFF5F4F0),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+                    .basicMarquee(),
+            )
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
                 isPlaying = player.isPlaying,
