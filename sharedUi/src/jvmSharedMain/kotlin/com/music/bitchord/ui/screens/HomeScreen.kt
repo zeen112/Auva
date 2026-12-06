@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -181,6 +182,8 @@ fun HomeScreen(
     onOpenSuasana: (() -> Unit)? = null,
     /** Opens Kartu Kenangan. Null hides the Auva feature row's memory card. */
     onOpenMemoryCards: (() -> Unit)? = null,
+    /** Opens Auva Mix. Null hides the Auva feature row's mix card. */
+    onOpenMix: (() -> Unit)? = null,
     /** How many memory cards have their anniversary today; shown as a badge on the memory card. */
     memoryDueCount: Int = 0,
     /** Whether a Suasana session is running; the Suasana card says so. */
@@ -222,11 +225,12 @@ fun HomeScreen(
             // Auva's own features, under the heading: Suasana pairs the
             // music with ambient sound and a focus timer, and Kartu
             // Kenangan resurfaces a photo and a note a year later.
-            if (onOpenSuasana != null || onOpenMemoryCards != null) {
+            if (onOpenSuasana != null || onOpenMemoryCards != null || onOpenMix != null) {
                 item(key = "auva-features") {
                     AuvaFeatureRow(
                         onOpenSuasana = onOpenSuasana,
                         onOpenMemoryCards = onOpenMemoryCards,
+                        onOpenMix = onOpenMix,
                         memoryDueCount = memoryDueCount,
                         suasanaActive = suasanaActive,
                     )
@@ -566,6 +570,7 @@ private fun HomeTitle(
 private fun AuvaFeatureRow(
     onOpenSuasana: (() -> Unit)?,
     onOpenMemoryCards: (() -> Unit)?,
+    onOpenMix: (() -> Unit)?,
     memoryDueCount: Int,
     suasanaActive: Boolean,
     modifier: Modifier = Modifier,
@@ -605,6 +610,39 @@ private fun AuvaFeatureRow(
                         } else {
                             stringResource(Res.string.home_suasana_line)
                         },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (onOpenMix != null) {
+            Card(
+                onClick = onOpenMix,
+                modifier = Modifier.weight(1f),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Mix kamu",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Dibuat dari kebiasaan mendengarmu",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,

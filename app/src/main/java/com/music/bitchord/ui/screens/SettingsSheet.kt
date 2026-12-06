@@ -3250,7 +3250,7 @@ internal fun SegmentedControl(
 }
 
 /**
- * The island's six presets as a wrapping row of pills, the one in force
+ * The island's three looks as a wrapping row of pills, the one in force
  * filled. Picking one writes its values into the size, corner, opacity and
  * accent settings below.
  */
@@ -3281,12 +3281,9 @@ private fun DynamicIslandPresetChips(
                 Text(
                     text = stringResource(
                         when (preset) {
-                            DynamicIslandPreset.COMPACT -> R.string.dynamic_island_preset_compact
-                            DynamicIslandPreset.CLASSIC -> R.string.dynamic_island_preset_classic
-                            DynamicIslandPreset.GLASS -> R.string.dynamic_island_preset_glass
-                            DynamicIslandPreset.MINIMAL -> R.string.dynamic_island_preset_minimal
-                            DynamicIslandPreset.BOLD -> R.string.dynamic_island_preset_bold
-                            DynamicIslandPreset.NEON -> R.string.dynamic_island_preset_neon
+                            DynamicIslandPreset.COMPACT -> R.string.dynamic_island_preset_standard
+                            DynamicIslandPreset.LIQUID_GLASS -> R.string.dynamic_island_preset_liquid
+                            DynamicIslandPreset.FROSTED_GLASS -> R.string.dynamic_island_preset_frosted
                         },
                     ),
                     style = MaterialTheme.typography.bodyMedium,

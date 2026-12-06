@@ -97,7 +97,7 @@ enum class DiscordActivityKind(val value: String, val verb: String, val label: S
  * rendered by the activity, above the tab bar and mini player, rather than
  * inside the scrolling screen where a full-screen scrim would be trapped.
  */
-enum class DiscordDialog { TOKEN, STATUS, ACTIVITY_TYPE, ACTIVITY_NAME, BUTTON_1, BUTTON_2 }
+enum class DiscordDialog { STATUS, ACTIVITY_TYPE, ACTIVITY_NAME, BUTTON_1, BUTTON_2 }
 
 private fun statusOf(value: String) =
     DiscordPresenceStatus.entries.firstOrNull { it.value == value } ?: DiscordPresenceStatus.ONLINE
@@ -223,25 +223,6 @@ fun DiscordScreen(
             onConnect = onOpenLogin,
         )
 
-        if (!connected) {
-            SettingsGroup(
-                footer = stringResource(R.string.discord_sign_in_footer),
-            ) {
-                SettingsRow(
-                    icon = SfIcons.Key,
-                    title = stringResource(R.string.enter_token_instead),
-                    subtitle = stringResource(R.string.enter_token_instead_subtitle),
-                    onClick = { onOpenDialog(DiscordDialog.TOKEN) },
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = !infoDismissed) {
-            NoticeCard(
-                text = stringResource(R.string.discord_token_warning),
-                onDismiss = { AppSettings.setDiscordInfoDismissed(true) },
-            )
-        }
 
         SettingsGroup(
             header = stringResource(R.string.rich_presence),
@@ -739,48 +720,7 @@ fun DiscordDialogHost(
     hazeState: HazeState,
     onDismiss: () -> Unit,
 ) {
-    val rejectedToken = stringResource(R.string.discord_token_rejected)
     when (which) {
-        DiscordDialog.TOKEN -> {
-            val scope = rememberCoroutineScope()
-            var input by remember { mutableStateOf("") }
-            var error by remember { mutableStateOf<String?>(null) }
-            var checking by remember { mutableStateOf(false) }
-            DiscordTokenAlert(
-                hazeState = hazeState,
-                tokenInput = input,
-                onTokenInputChange = { input = it },
-                error = error,
-                loading = checking,
-                // Verified before it is saved, because a token that doesn't work
-                // fails silently later: the presence simply never appears, with
-                // nothing on this screen to say why.
-                onSave = {
-                    checking = true
-                    error = null
-                    scope.launch {
-                        val trimmed = input.trim()
-                        val info = withContext(Dispatchers.IO) {
-                            KizzyRPC.getUserInfo(
-                                trimmed,
-                                SuperProperties.userAgent,
-                                SuperProperties.superPropertiesBase64,
-                            )
-                        }
-                        info.onSuccess {
-                            AppSettings.setDiscordAccount(it.username, it.name, it.avatar)
-                            AppSettings.setDiscordToken(trimmed)
-                            onDismiss()
-                        }.onFailure {
-                            error = rejectedToken
-                            checking = false
-                        }
-                    }
-                },
-                onDismiss = onDismiss,
-            )
-        }
-
         DiscordDialog.STATUS -> {
             val current by AppSettings.discordStatus.collectAsStateWithLifecycle()
             val copy = localizedStatusCopy()

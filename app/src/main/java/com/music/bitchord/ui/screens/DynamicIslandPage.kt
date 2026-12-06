@@ -196,7 +196,11 @@ private fun IslandSettingsWidget() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DynamicIslandPreset.entries.forEach { option ->
                 ChoiceChip(
-                    label = option.name.lowercase().replaceFirstChar { it.uppercase() },
+                    label = when (option) {
+                        DynamicIslandPreset.COMPACT -> "Standar"
+                        DynamicIslandPreset.LIQUID_GLASS -> "Liquid"
+                        DynamicIslandPreset.FROSTED_GLASS -> "Frosted"
+                    },
                     selected = option == preset,
                     onClick = { AppSettings.setDynamicIslandPreset(option) },
                 )

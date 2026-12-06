@@ -109,6 +109,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val song = player.song
 
     val size by AppSettings.dynamicIslandSize.collectAsState()
+    val preset by AppSettings.dynamicIslandPreset.collectAsState()
     val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
@@ -131,10 +132,28 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         val accent =
             if (accentArgb == 0) MaterialTheme.colorScheme.primary else Color(accentArgb)
         val shape = RoundedCornerShape((cornerRadius * size).dp)
-        val background = Color(0xFF1C1C1E).copy(alpha = opacity)
+        // Three looks, not six knobs: a solid pill, a liquid-glass one and a
+        // frosted one. The sliders still tune size, radius and opacity under
+        // whichever is picked.
+        val background = when (preset) {
+            DynamicIslandPreset.COMPACT -> Color(0xFF141416).copy(alpha = opacity)
+            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF20252C).copy(alpha = opacity)
+            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF34373C).copy(alpha = opacity * 0.9f)
+        }
+        val rim = when (preset) {
+            DynamicIslandPreset.COMPACT -> Color.White.copy(alpha = 0.08f)
+            DynamicIslandPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.28f)
+            DynamicIslandPreset.FROSTED_GLASS -> Color.White.copy(alpha = 0.16f)
+        }
+        // Nothing playing (or paused) is a glanceable pill, not a player: it
+        // shrinks instead of keeping the row's full height.
         val compactHeight by animateDpAsState(
-            targetValue = ((if (song == null) 36f else 40f) * size).dp,
-            animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
+            targetValue = ((when {
+                song == null -> 28f
+                !player.isPlaying -> 30f
+                else -> 40f
+            }) * size).dp,
+            animationSpec = spring(stiffness = 420f, dampingRatio = 0.9f),
             label = "islandHeight",
         )
         Box(
@@ -146,17 +165,19 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             AnimatedContent(
                 targetState = expanded && song != null,
                 transitionSpec = {
-                    (fadeIn(tween(220)) +
+                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
                         scaleIn(
-                            initialScale = 0.94f,
-                            animationSpec = spring(stiffness = 420f, dampingRatio = 0.86f),
+                            initialScale = 0.96f,
+                            animationSpec = spring(stiffness = 320f, dampingRatio = 0.92f),
                         )) togetherWith
-                        (fadeOut(tween(180)) +
+                        (fadeOut(tween(200, easing = FastOutSlowInEasing)) +
                             scaleOut(
-                                targetScale = 0.98f,
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                targetScale = 0.99f,
+                                animationSpec = tween(200, easing = FastOutSlowInEasing),
                             )) using
-                        SizeTransform(clip = false) { _, _ -> snap() }
+                        SizeTransform(clip = false) { _, _ ->
+                            spring(stiffness = 300f, dampingRatio = 0.92f)
+                        }
                 },
                 label = "islandMorph",
             ) { showExpanded ->
@@ -167,6 +188,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                         accent = accent,
                         shape = RoundedCornerShape((28f * size).dp),
                         background = background,
+                        rim = rim,
                         size = size,
                         onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
                         onCollapse = { expanded = false },
@@ -177,6 +199,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                         accent = accent,
                         shape = shape,
                         background = background,
+                        rim = rim,
                         size = size,
                         height = compactHeight,
                         onDrag = host::onDrag,
@@ -189,6 +212,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                         accent = accent,
                         shape = shape,
                         background = background,
+                        rim = rim,
                         size = size,
                         height = compactHeight,
                         eqLevels = (host as? DynamicIslandService)?.eqLevels,
@@ -210,6 +234,7 @@ private fun IdleIsland(
     accent: Color,
     shape: Shape,
     background: Color,
+    rim: Color,
     size: Float,
     height: Dp,
     onDrag: (Float, Float) -> Unit,
@@ -236,10 +261,10 @@ private fun IdleIsland(
     }
     Row(
         modifier = Modifier
-            .widthIn(min = (120 * size).dp, max = (175 * size).dp)
+            .widthIn(min = (92 * size).dp, max = (136 * size).dp)
             .height(height)
             .background(background, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .border(1.dp, rim, shape)
             .clip(shape)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -307,6 +332,7 @@ private fun MiniIsland(
     accent: Color,
     shape: Shape,
     background: Color,
+    rim: Color,
     size: Float,
     height: Dp,
     eqLevels: StateFlow<FloatArray>?,
@@ -320,18 +346,18 @@ private fun MiniIsland(
     Row(
         modifier = Modifier
             .widthIn(
-                min = ((if (active) 150 else 112) * size).dp,
-                max = ((if (active) 225 else 160) * size).dp,
+                min = ((if (active) 150 else 92) * size).dp,
+                max = ((if (active) 225 else 126) * size).dp,
             )
             .height(height)
             .background(background, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .border(1.dp, rim, shape)
             .clip(shape)
             .pointerInput(Unit) { detectTapGestures(onTap = { onExpand() }) }
             .pointerInput(Unit) {
                 detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
             }
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = if (active) 8.dp else 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
@@ -339,8 +365,8 @@ private fun MiniIsland(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size((28 * size).dp)
-                .clip(RoundedCornerShape((8 * size).dp)),
+                .size(((if (active) 28 else 20) * size).dp)
+                .clip(RoundedCornerShape(((if (active) 8 else 6) * size).dp)),
         )
         if (active) {
             Text(
@@ -379,6 +405,7 @@ private fun ExpandedIsland(
     accent: Color,
     shape: Shape,
     background: Color,
+    rim: Color,
     size: Float,
     onInteraction: () -> Unit,
     onCollapse: () -> Unit,
@@ -414,7 +441,7 @@ private fun ExpandedIsland(
         modifier = Modifier
             .widthIn(max = (320 * size).dp)
             .background(background, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .border(1.dp, rim, shape)
             .clip(shape)
             .clickable(
                 indication = null,

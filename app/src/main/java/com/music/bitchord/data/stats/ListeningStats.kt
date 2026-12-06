@@ -370,6 +370,13 @@ object ListeningStats {
     }
 
     /**
+     * The most played songs of [period], for the Home shelf. A thin read over
+     * [summary] so the ranking and the caching stay in one place.
+     */
+    suspend fun topSongs(period: ReplayPeriod, limit: Int): List<RankedSong> =
+        summary(period).songs.take(limit)
+
+    /**
      * One calendar [year] in full, for the Replay year story.
      *
      * Apart from [summary] because it needs a year the periods can't name: from

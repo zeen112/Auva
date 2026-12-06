@@ -209,12 +209,14 @@ enum class DynamicIslandPreset(
     val opacity: Float,
     val accentArgb: Int,
 ) {
-    COMPACT(0.85f, 28, 0.95f, 0),
-    CLASSIC(1.0f, 28, 1.0f, 0),
-    GLASS(1.0f, 28, 0.75f, 0),
-    MINIMAL(0.9f, 16, 0.9f, 0),
-    BOLD(1.15f, 20, 1.0f, 0xFFFFB020.toInt()),
-    NEON(1.05f, 32, 0.95f, 0xFF00E5A0.toInt()),
+    /** Standar / compact: a solid pill that stays out of the way. */
+    COMPACT(0.85f, 28, 0.96f, 0),
+
+    /** iPhone / liquid glass: translucent, with a bright rim and a soft sheen. */
+    LIQUID_GLASS(1.0f, 28, 0.78f, 0),
+
+    /** Frosted glass: a lighter, milky blur that lets the wallpaper through. */
+    FROSTED_GLASS(0.95f, 24, 0.68f, 0),
 }
 
 /** Where the Dynamic Island sits along the top edge. */
@@ -222,6 +224,13 @@ enum class DynamicIslandPosition {
     TOP_LEFT,
     TOP_CENTER,
     TOP_RIGHT,
+}
+
+/** How adventurous an Auva Mix is. */
+enum class MixVariation(val label: String) {
+    FAMILIAR("Akrab"),
+    BALANCED("Seimbang"),
+    EXPLORE("Jelajah"),
 }
 
 /**
@@ -249,6 +258,12 @@ object AppSettings {
 
     /** Allowed duration difference when replacing a playing stream with one from a source. */
     val upgradeLengthSlackSeconds = MutableStateFlow(DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS)
+
+    /** How many songs an Auva Mix holds. */
+    val mixSize = MutableStateFlow(20)
+
+    /** How far an Auva Mix strays from the songs already on repeat. */
+    val mixVariation = MutableStateFlow(MixVariation.BALANCED)
 
     /**
      * What a saved file should be, answered on its own terms.
@@ -1157,6 +1172,10 @@ object AppSettings {
             KEY_UPGRADE_LENGTH_SLACK_SECONDS,
             DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS,
         ).coerceIn(MIN_UPGRADE_LENGTH_SLACK_SECONDS, MAX_UPGRADE_LENGTH_SLACK_SECONDS)
+        mixSize.value = prefs.getInt(KEY_MIX_SIZE, 20).coerceIn(10, 30)
+        mixVariation.value = runCatching {
+            MixVariation.valueOf(prefs.getString(KEY_MIX_VARIATION, null) ?: MixVariation.BALANCED.name)
+        }.getOrDefault(MixVariation.BALANCED)
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
@@ -1249,10 +1268,15 @@ object AppSettings {
         miniPlayerVinyl.value = prefs.getBoolean(KEY_MINI_PLAYER_VINYL, false)
         dynamicIslandEnabled.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, false)
         dynamicIslandPreset.value = runCatching {
-            DynamicIslandPreset.valueOf(
-                prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null) ?: DynamicIslandPreset.CLASSIC.name,
-            )
-        }.getOrDefault(DynamicIslandPreset.CLASSIC)
+            when (val stored = prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null)) {
+                null -> DynamicIslandPreset.COMPACT
+                // Presets retired in favour of the three that are left.
+                "CLASSIC", "MINIMAL" -> DynamicIslandPreset.COMPACT
+                "GLASS", "BOLD" -> DynamicIslandPreset.LIQUID_GLASS
+                "NEON" -> DynamicIslandPreset.FROSTED_GLASS
+                else -> DynamicIslandPreset.valueOf(stored)
+            }
+        }.getOrDefault(DynamicIslandPreset.COMPACT)
         dynamicIslandPosition.value = runCatching {
             DynamicIslandPosition.valueOf(
                 prefs.getString(KEY_DYNAMIC_ISLAND_POSITION, null) ?: DynamicIslandPosition.TOP_CENTER.name,
@@ -1513,6 +1537,17 @@ object AppSettings {
         )
         upgradeLengthSlackSeconds.value = normalized
         prefs.edit().putInt(KEY_UPGRADE_LENGTH_SLACK_SECONDS, normalized).apply()
+    }
+
+    fun setMixSize(value: Int) {
+        val normalized = value.coerceIn(10, 30)
+        mixSize.value = normalized
+        prefs.edit().putInt(KEY_MIX_SIZE, normalized).apply()
+    }
+
+    fun setMixVariation(value: MixVariation) {
+        mixVariation.value = value
+        prefs.edit().putString(KEY_MIX_VARIATION, value.name).apply()
     }
 
     fun setDownloadQuality(value: DownloadQuality) {
@@ -2669,6 +2704,8 @@ object AppSettings {
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
+    private const val KEY_MIX_SIZE = "mix_size"
+    private const val KEY_MIX_VARIATION = "mix_variation"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"

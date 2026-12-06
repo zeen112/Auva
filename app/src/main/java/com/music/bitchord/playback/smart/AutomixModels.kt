@@ -3,7 +3,6 @@ package com.music.bitchord.playback.smart
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.music.bitchord.data.Http
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,22 +12,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import okhttp3.Request
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Automix's two ONNX models, fetched once from a GitHub release instead of
- * riding in every APK.
+ * Automix's two ONNX models, unpacked from the APK on first use.
  *
- * They are 31 MB between them, and most installs never turn Automix on, so
- * shipping them made every download and every update a third larger for a
- * feature few use. They are fetched the first time Automix is switched on (or
- * at launch, if it already is) into the same `filesDir` paths the APK used to
- * unpack them to — so anyone who had Automix running before keeps their copies
- * and downloads nothing.
+ * They ride in `assets/` and are copied into `filesDir` once, because the ONNX
+ * runtime wants a real file path, not an asset. Nothing is downloaded: switching
+ * Automix on works offline and on the first try, with no release asset to keep
+ * in sync and no "model failed to download" state.
  *
  * Until both are on disk the trackers simply find no model, and Automix falls
  * back to plain crossfades, exactly as it does for any other analysis failure.
@@ -36,18 +31,6 @@ import java.security.MessageDigest
 object AutomixModels {
 
     class Model(val fileName: String, val bytes: Long, val sha256: String)
-
-    /**
-     * The weights come from the latest app release, attached as
-     * `model_<file>` so they list below the APKs. Every release must attach
-     * both files under those names, or Automix cannot download them until one
-     * does (the update checker only picks up `.apk` assets, so they never
-     * confuse it). A copy is only kept if it matches the size and SHA-256
-     * below, so new weights need a new app version, not just new assets. On
-     * disk they keep the plain names.
-     */
-    private const val RELEASE_URL =
-        "https://github.com/zeen112/Auva/releases/latest/download/model_"
 
     val BEAT = Model(
         BeatTracker.MODEL_ASSET,
@@ -83,6 +66,7 @@ object AutomixModels {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     @Volatile private var filesDir: File? = null
+    @Volatile private var assets: android.content.res.AssetManager? = null
     private var job: Job? = null
     private var failedAt = 0L
 
@@ -94,12 +78,11 @@ object AutomixModels {
         synchronized(lock) {
             if (filesDir != null) return
             filesDir = context.applicationContext.filesDir
+            assets = context.applicationContext.assets
         }
         if (ALL.all(::isPresent)) _state.value = State.Ready
         scope.launch {
             AppSettings.smartFadeEnabled.collect { on ->
-                // Switching Automix on is the user asking for it now, so a
-                // recent failure does not hold this attempt back.
                 if (on) request(force = true)
             }
         }
@@ -119,7 +102,7 @@ object AutomixModels {
         throw FileNotFoundException("${model.fileName} has not been downloaded yet")
     }
 
-    /** Settings' Download / Retry: fetch whatever is missing now, whether or not Automix is on. */
+    /** Settings' Download / Retry: unpack whatever is missing now, whether or not Automix is on. */
     fun download() = request(force = true)
 
     /**
@@ -191,37 +174,26 @@ object AutomixModels {
     private fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
-        val url = RELEASE_URL + model.fileName
-        val request = Request.Builder().url(url).build()
-        Log.i(TAG, "Fetching $url")
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for ${model.fileName}")
-            val body = response.body ?: throw IOException("Empty body for ${model.fileName}")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var read = 0L
-            body.byteStream().use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var lastReport = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        read += n
-                        if (read > model.bytes) throw IOException("${model.fileName} is larger than expected")
-                        if (read - lastReport >= 256 * 1024) {
-                            lastReport = read
-                            progress(read)
-                        }
-                    }
+        val source = assets ?: throw IOException("AutomixModels.install was never called")
+        val digest = MessageDigest.getInstance("SHA-256")
+        var read = 0L
+        source.open(model.fileName).use { input ->
+            part.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                    digest.update(buffer, 0, n)
+                    read += n
+                    progress(read)
                 }
             }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (read != model.bytes || hash != model.sha256) {
-                part.delete()
-                throw IOException("${model.fileName} failed verification ($read bytes, sha256 $hash)")
-            }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it) }
+        if (read != model.bytes || hash != model.sha256) {
+            part.delete()
+            throw IOException("${model.fileName} failed verification ($read bytes, sha256 $hash)")
         }
         if (!part.renameTo(target)) {
             part.delete()

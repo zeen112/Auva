@@ -166,6 +166,12 @@ import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.ShelfLayout
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.RankedSong
+import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.island.DynamicIsland
 import com.music.bitchord.ui.AddonBlockedAlert
@@ -202,6 +208,7 @@ import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MemoryCardsScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
+import com.music.bitchord.ui.screens.MixScreen
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.StreakScreen
 import com.music.bitchord.ui.screens.SourceEditorAlert
@@ -884,6 +891,7 @@ private fun BitChordApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val mixVariation by AppSettings.mixVariation.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
@@ -900,6 +908,62 @@ private fun BitChordApp(
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
+    // What this month's listening says about the home page: the most played
+    // songs, under a heading that is an invitation rather than a report.
+    val forYouSongs by produceState(initialValue = emptyList<RankedSong>(), homeState, player.song?.videoId) {
+        value = runCatching {
+            ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 12)
+        }.getOrDefault(emptyList())
+    }
+    // A wider pool than the Home shelf: Auva Mix lets the listener choose how
+    // many of these to keep, and "Jelajah" reaches past this month on purpose.
+    val mixPool by produceState(
+        initialValue = emptyList<RankedSong>(),
+        mixVariation,
+        player.song?.videoId,
+        homeState,
+    ) {
+        val month = runCatching { ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 30) }
+            .getOrDefault(emptyList())
+        value = when (mixVariation) {
+            com.music.bitchord.data.settings.MixVariation.FAMILIAR -> month
+            com.music.bitchord.data.settings.MixVariation.BALANCED -> {
+                // Alternate the songs already on repeat with the ones just
+                // behind them, so the mix does not front-load one mood.
+                val half = month.size / 2
+                month.take(half).zip(month.drop(half)).flatMap { listOf(it.first, it.second) } +
+                    month.drop(half * 2)
+            }
+            com.music.bitchord.data.settings.MixVariation.EXPLORE -> {
+                val allTime = runCatching { ListeningStats.topSongs(ReplayPeriod.ALL_TIME, 30) }
+                    .getOrDefault(emptyList())
+                (allTime + month).distinctBy { it.song.videoId }
+            }
+        }
+    }
+    val homeWithForYou = remember(visibleHomeState, forYouSongs) {
+        val loaded = visibleHomeState as? UiState.Success
+        if (loaded == null || forYouSongs.isEmpty()) {
+            visibleHomeState
+        } else {
+            val shelf = HomeShelf(
+                title = "Pilihan untuk kamu",
+                subtitle = "Dari apa yang kamu putar bulan ini",
+                items = forYouSongs.map { ranked ->
+                    ShelfItem(
+                        title = ranked.song.title,
+                        subtitle = ranked.song.artist,
+                        thumbnailUrl = ranked.song.thumbnailUrl,
+                        videoId = ranked.song.videoId,
+                        browseId = null,
+                        isVideo = ranked.song.isVideo,
+                    )
+                },
+                layout = ShelfLayout.LIST,
+            )
+            UiState.Success(listOf(shelf) + loaded.data)
+        }
+    }
 
     // The top bar's icon is the quiet, always-there nudge; this is the
     // once-per-launch popup version of the same news. `updateDialogShown`
@@ -3308,6 +3372,16 @@ private fun BitChordApp(
                 onClick = playMood,
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.Mix) {
+            MixScreen(
+                songs = mixPool,
+                contentPadding = listPadding,
+                onPlay = { songs ->
+                    if (songs.isNotEmpty()) {
+                        playFrom(songs, 0, QueueSource("Auva Mix", PlaybackSourceType.HOME))
+                    }
+                },
+            )
         } else if (pageRoute == AppRoute.Streak) {
             StreakScreen(
                 streak = listeningStreak,
@@ -3392,6 +3466,7 @@ private fun BitChordApp(
                 onEditWebDav = { showWebDavEditor = true },
                 onEditSmb = { showSmbEditor = true },
                 onConfirmJioSaavn = { confirmJioSaavn = true },
+                onOpenSpotify = { navigator.push(AppRoute.Spotify) },
             )
         } else if (pageRoute == AppRoute.Downloads) {
             DownloadManagerPage(
@@ -3732,7 +3807,7 @@ private fun BitChordApp(
             )
         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
             TAB_HOME -> HomeScreen(
-                state = visibleHomeState,
+                state = homeWithForYou,
                 listState = homeListState,
                 currentSong = player.song,
                 isPlaying = player.isPlaying,
@@ -3796,6 +3871,7 @@ private fun BitChordApp(
                 }.takeIf { it.current > 0 },
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
                 onOpenSuasana = { navigator.push(AppRoute.Suasana) },
+                onOpenMix = { navigator.push(AppRoute.Mix) },
                 onOpenMemoryCards = {
                     memoryCardDraftSong = null
                     navigator.push(AppRoute.MemoryCards)
@@ -4329,6 +4405,7 @@ private fun BitChordApp(
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.Replay -> stringResource(R.string.replay)
                         AppRoute.Streak -> "Statistik"
+                        AppRoute.Mix -> "Auva Mix"
                         AppRoute.Suasana -> stringResource(R.string.suasana)
                         AppRoute.MemoryCards -> stringResource(R.string.memory_cards)
                         null -> when {

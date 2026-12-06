@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.smb.SmbRepository
@@ -124,6 +125,8 @@ fun SourcesScreen(
     onEditSmb: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
+    /** Opens the Spotify library, which is a signed-in catalogue rather than a stream source. */
+    onOpenSpotify: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -143,6 +146,7 @@ fun SourcesScreen(
     /** Last known reachability per source, filled in as the probes come back. */
     val health = remember { mutableStateMapOf<String, SourceHealth>() }
     val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
+    val spotifySignedIn by SpotifyToken.signedIn.collectAsStateWithLifecycle()
 
     // Every source that has a server to reach is probed, so an addon gets a
     // reachability line — which is the only feedback that a URL just pasted in
@@ -227,8 +231,11 @@ fun SourcesScreen(
             // what order the sources are tried in, and restarting the count
             // under a second heading would break the one thing this screen is
             // for.
-            val addons = configs.filter { it.kind.isUserAdded }
-            val fixed = configs.filterNot { it.kind.isUserAdded }
+            // Only the two catalogue sources the app ships with are offered.
+            // Spotify is a signed-in library rather than a stream source, so
+            // it has its own row below.
+            val addons = emptyList<SourceConfig>()
+            val fixed = configs.filter { it.kind == SourceKind.JIOSAAVN || it.kind == SourceKind.YOUTUBE }
                 .sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
@@ -293,67 +300,13 @@ fun SourcesScreen(
             }
 
             RowDivider()
-            AddSourceRow(
-                onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
+            SettingsRow(
+                icon = SfIcons.MusicNote,
+                title = "Spotify",
+                subtitle = if (spotifySignedIn) "Terhubung" else "Masuk untuk membuka pustaka Spotify",
+                onClick = onOpenSpotify,
             )
         }
-
-        // A personal library rather than a catalogue in the order above: it
-        // holds the listener's own files instead of answering for YouTube's,
-        // so it takes no part in the ranking and gets its own group. The
-        // editor is raised to the activity like every other alert.
-        RemoteLibrarySection(
-            icon = SfIcons.Cloud,
-            title = stringResource(R.string.webdav),
-            description = stringResource(R.string.webdav_description),
-            subtitle = if (webdavUrl.isBlank()) {
-                stringResource(R.string.webdav_not_configured)
-            } else if (webdavUsername.isNotBlank()) {
-                "$webdavUrl · $webdavUsername"
-            } else {
-                webdavUrl
-            },
-            listSubtitle = stringResource(R.string.webdav_subtitle),
-            disconnectTitle = stringResource(R.string.webdav_disconnect),
-            configured = webdavUrl.isNotBlank(),
-            testFailedRes = R.string.webdav_test_failed,
-            onEdit = onEditWebDav,
-            onTest = {
-                WebDavRepository.testConnection(webdavUrl, webdavUsername, webdavPassword)
-            },
-            onDisconnect = { AppSettings.clearWebDav() },
-        )
-
-        // A personal library on a file share, filed next to the WebDAV one
-        // for the same reason: it holds the listener's own files instead of
-        // answering for YouTube's, so it takes no part in the ranking above.
-        RemoteLibrarySection(
-            icon = SfIcons.Storage,
-            title = stringResource(R.string.smb),
-            description = stringResource(R.string.smb_description),
-            subtitle = if (smbHost.isBlank() || smbShare.isBlank()) {
-                stringResource(R.string.smb_not_configured)
-            } else if (smbUsername.isNotBlank()) {
-                "$smbHost · $smbShare · $smbUsername"
-            } else {
-                "$smbHost · $smbShare"
-            },
-            listSubtitle = stringResource(R.string.smb_subtitle),
-            disconnectTitle = stringResource(R.string.smb_disconnect),
-            configured = smbHost.isNotBlank() && smbShare.isNotBlank(),
-            testFailedRes = R.string.smb_test_failed,
-            onEdit = onEditSmb,
-            onTest = {
-                SmbRepository.testConnection(
-                    smbHost,
-                    smbShare,
-                    AppSettings.smbBasePath.value,
-                    smbUsername,
-                    smbPassword,
-                )
-            },
-            onDisconnect = { AppSettings.clearSmb() },
-        )
 
         SettingsGroup(
             header = stringResource(R.string.source_matching),

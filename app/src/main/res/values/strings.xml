@@ -452,6 +452,9 @@
     <string name="dynamic_island_preset_minimal">Minimal</string>
     <string name="dynamic_island_preset_bold">Bold</string>
     <string name="dynamic_island_preset_neon">Neon</string>
+    <string name="dynamic_island_preset_standard">Standar / Compact</string>
+    <string name="dynamic_island_preset_liquid">iPhone / Liquid Glass</string>
+    <string name="dynamic_island_preset_frosted">Frosted Glass</string>
     <string name="dynamic_island_position">Position</string>
     <string name="dynamic_island_position_left">Left</string>
     <string name="dynamic_island_position_center">Center</string>
