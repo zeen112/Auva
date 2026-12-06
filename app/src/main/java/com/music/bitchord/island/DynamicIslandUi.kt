@@ -118,6 +118,7 @@ fun DynamicIslandUi(service: DynamicIslandService) {
                 background = background,
                 size = size,
                 onDrag = service::onDrag,
+                onOpen = service::openApp,
             )
         } else if (expanded) {
             // fillMaxWidth, never fillMaxSize: the window is wrap-content
@@ -173,6 +174,7 @@ private fun IdleIsland(
     background: Color,
     size: Float,
     onDrag: (Float, Float) -> Unit,
+    onOpen: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -181,7 +183,7 @@ private fun IdleIsland(
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clip(shape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { }) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { onOpen() }) }
             .pointerInput(Unit) {
                 detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
             }
