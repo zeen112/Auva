@@ -56,6 +56,12 @@ import kotlin.math.roundToInt
 object DynamicIsland {
     fun sync(context: Context) {
         val intent = Intent(context, DynamicIslandService::class.java)
+        // With the accessibility service on, it owns the overlay: it can draw
+        // above the notification shade, which a plain app overlay cannot.
+        if (IslandAccessibilityService.isEnabled(context)) {
+            runCatching { context.stopService(intent) }
+            return
+        }
         if (AppSettings.dynamicIslandEnabled.value && canDrawOverlays(context)) {
             // startForegroundService throws on API 31+ when the app is in the
             // background without an exemption — a sync can fire while the app
@@ -114,7 +120,7 @@ object DynamicIsland {
  * the transport the lock screen and the shade offer, and this pill is the
  * glanceable one for everywhere else.
  */
-class DynamicIslandService : Service() {
+class DynamicIslandService : Service(), DynamicIslandHost {
 
     /**
      * A crash inside the island must never take the app down: the service
@@ -272,11 +278,11 @@ class DynamicIslandService : Service() {
     }
 
     /** Called by the UI when a track arrives or the queue runs out. */
-    fun onVisibilityChanged(visible: Boolean) {
+    override fun onVisibilityChanged(visible: Boolean) {
         composeView?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    fun openApp() {
+    override fun openApp() {
         runCatching {
             startActivity(Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -285,14 +291,15 @@ class DynamicIslandService : Service() {
     }
 
     /** Called by the UI when the island expands or collapses. */
-    fun onExpandedChanged(expanded: Boolean) {
-        if (this.expanded == expanded) return
+    override fun onExpandedChanged(expanded: Boolean) {
+        // The window is wrap-content in both states, so the morph is drawn by
+        // Compose alone: re-laying the window out mid-animation is what made
+        // the collapse jump.
         this.expanded = expanded
-        applyParams()
     }
 
     /** Called by the UI as the island is dragged. */
-    fun onDrag(dx: Float, dy: Float) {
+    override fun onDrag(dx: Float, dy: Float) {
         val (width, height) = windowSize()
         val maxDx = (width / 2 - (60 * resources.displayMetrics.density).roundToInt())
             .coerceAtLeast(0)
@@ -339,18 +346,16 @@ class DynamicIslandService : Service() {
             ?: rects.minByOrNull { kotlin.math.abs((it.centerX()) - (w / 2)) }
     }
 
-    private fun collapsedHeightPx(): Int = (44 * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
+    private fun collapsedHeightPx(): Int = (40 * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
 
     private fun topMarginPx(): Int {
-        val density = resources.displayMetrics.density
-        val minTop = (4 * density).roundToInt()
+        val minTop = 0
         val rect = displayCutoutRect()
         return if (rect != null) {
-            val center = rect.centerY() - (collapsedHeightPx() / 2)
-            center.coerceAtLeast(minTop)
+            (rect.centerY() - (collapsedHeightPx() / 2)).coerceAtLeast(minTop)
         } else {
             val sb = statusBarPx()
-            (sb - collapsedHeightPx() - (2 * density)).roundToInt().coerceAtLeast(minTop)
+            (sb - collapsedHeightPx()).coerceAtLeast(minTop)
         }
     }
 

@@ -439,6 +439,8 @@
     <string name="battery_optimization_not_allowed">Restricted</string>
     <string name="dynamic_island">Dynamic Island</string>
     <string name="dynamic_island_subtitle">A floating pill over other apps with the track, artwork and controls. Needs the “display over other apps” permission below.</string>
+    <string name="dynamic_island_page">Dynamic Island page</string>
+    <string name="dynamic_island_page_subtitle">Widgets, presets and moment markers</string>
     <string name="dynamic_island_permission">Display over other apps</string>
     <string name="dynamic_island_permission_subtitle">The island floats through this permission. Without it the island stays off, even with the switch on.</string>
     <string name="dynamic_island_preset">Preset</string>

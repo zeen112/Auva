@@ -1,5 +1,6 @@
 package com.music.bitchord.island
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -19,7 +20,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,11 +36,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -55,11 +57,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,11 +69,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import android.os.SystemClock
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
@@ -79,31 +82,26 @@ import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.DynamicIslandPosition
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
+import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.theme.BitChordTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The island itself, drawn in the service's overlay window.
+ * The island itself, drawn in whichever overlay hosts it.
  *
- * The island is always dark — it is a piece of the phone's own chrome, not a
- * page — so it brings its own dark theme rather than following the app's.
  * Mini is the pill: artwork, a marquee title, animated EQ bars and
- * play/pause. Expanded is the card: big artwork, a progress slider, full
- * transport, one line of the lyric now being sung, and a close button. Tap
- * toggles between the two; tap outside the card collapses it; drag moves it.
- *
- * It reads nothing the main UI does not already publish: [PlayerState] from
- * its own MediaController, the lyric line from the session's playlist
- * metadata subtitle (see PlaybackService.updateLyricSubtitle), and the EQ
- * from the service's Visualizer.
+ * play/pause. Expanded is the card: artwork, a progress slider, transport,
+ * one line of the lyric now being sung, moment markers and a close button.
+ * Tap toggles between the two; double-tap, a downward swipe or the close
+ * button collapses it, and it collapses itself after five idle seconds.
  */
 @Composable
-fun DynamicIslandUi(service: DynamicIslandService) {
+fun DynamicIslandUi(host: DynamicIslandHost) {
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val song = player.song
@@ -112,16 +110,15 @@ fun DynamicIslandUi(service: DynamicIslandService) {
     val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
-    val position by AppSettings.dynamicIslandPosition.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
 
-    SideEffect { service.onVisibilityChanged(true) }
-    LaunchedEffect(expanded && song != null) { service.onExpandedChanged(expanded && song != null) }
+    SideEffect { host.onVisibilityChanged(true) }
+    LaunchedEffect(expanded && song != null) { host.onExpandedChanged(expanded && song != null) }
     LaunchedEffect(song == null) { if (song == null) expanded = false }
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
-            delay(2000)
+            delay(IDLE_COLLAPSE_MS)
             expanded = false
         }
     }
@@ -140,18 +137,24 @@ fun DynamicIslandUi(service: DynamicIslandService) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 2.dp),
-            contentAlignment = when (position) {
-                DynamicIslandPosition.TOP_LEFT -> Alignment.TopStart
-                DynamicIslandPosition.TOP_CENTER -> Alignment.TopCenter
-                DynamicIslandPosition.TOP_RIGHT -> Alignment.TopEnd
-            },
+            contentAlignment = Alignment.TopCenter,
         ) {
             AnimatedContent(
                 targetState = expanded && song != null,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = 520f, dampingRatio = 0.78f))) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120))) using
-                        SizeTransform(clip = false) { _, _ -> spring(stiffness = 520f, dampingRatio = 0.82f) }
+                    (fadeIn(tween(220)) +
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(stiffness = 420f, dampingRatio = 0.86f),
+                        )) togetherWith
+                        (fadeOut(tween(180)) +
+                            scaleOut(
+                                targetScale = 0.98f,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            )) using
+                        SizeTransform(clip = false) { _, _ ->
+                            spring(stiffness = 420f, dampingRatio = 0.86f)
+                        }
                 },
                 label = "islandMorph",
             ) { showExpanded ->
@@ -165,7 +168,7 @@ fun DynamicIslandUi(service: DynamicIslandService) {
                         size = size,
                         onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
                         onCollapse = { expanded = false },
-                        onDrag = service::onDrag,
+                        onDrag = host::onDrag,
                     )
                 } else if (song == null) {
                     IdleIsland(
@@ -174,8 +177,8 @@ fun DynamicIslandUi(service: DynamicIslandService) {
                         background = background,
                         size = size,
                         height = compactHeight,
-                        onDrag = service::onDrag,
-                        onOpen = service::openApp,
+                        onDrag = host::onDrag,
+                        onOpen = host::openApp,
                     )
                 } else {
                     MiniIsland(
@@ -186,10 +189,13 @@ fun DynamicIslandUi(service: DynamicIslandService) {
                         background = background,
                         size = size,
                         height = compactHeight,
-                        eqLevels = service.eqLevels,
-                        visualizerLive = service.visualizerLive,
-                        onExpand = { expanded = true; interactionTick = SystemClock.elapsedRealtime() },
-                        onDrag = service::onDrag,
+                        eqLevels = (host as? DynamicIslandService)?.eqLevels,
+                        visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
+                        onExpand = {
+                            expanded = true
+                            interactionTick = SystemClock.elapsedRealtime()
+                        },
+                        onDrag = host::onDrag,
                     )
                 }
             }
@@ -207,14 +213,41 @@ private fun IdleIsland(
     onDrag: (Float, Float) -> Unit,
     onOpen: () -> Unit,
 ) {
+    val widget by IslandWidgets.active.collectAsState()
+    var tick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(widget) {
+        while (true) {
+            tick = SystemClock.elapsedRealtime()
+            delay(1000)
+        }
+    }
+    val context = LocalContext.current
+    val battery = remember {
+        (context.getSystemService(android.os.BatteryManager::class.java)
+            ?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 0)
+    }
+    val label = when (widget) {
+        IslandWidget.MUSIC -> "Auva"
+        IslandWidget.TIMER -> formatIslandMs(IslandWidgets.timerRemainingMs())
+        IslandWidget.STOPWATCH -> formatIslandMs(IslandWidgets.stopwatchMs())
+        IslandWidget.BATTERY -> "$battery%"
+    }
     Row(
         modifier = Modifier
-            .widthIn(min = (118 * size).dp, max = (170 * size).dp)
+            .widthIn(min = (110 * size).dp, max = (170 * size).dp)
             .height(height)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clip(shape)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onOpen() }) }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onOpen() },
+                    onDoubleTap = {
+                        val entries = IslandWidget.entries
+                        IslandWidgets.select(entries[(entries.indexOf(widget) + 1) % entries.size])
+                    },
+                )
+            }
             .pointerInput(Unit) {
                 detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
             }
@@ -225,11 +258,11 @@ private fun IdleIsland(
         Box(
             Modifier
                 .size((7 * size).dp)
-                .background(accent, RoundedCornerShape(4.dp))
+                .background(accent, RoundedCornerShape(4.dp)),
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "Auva",
+            text = label,
             maxLines = 1,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
@@ -247,8 +280,8 @@ private fun MiniIsland(
     background: Color,
     size: Float,
     height: Dp,
-    eqLevels: StateFlow<FloatArray>,
-    visualizerLive: StateFlow<Boolean>,
+    eqLevels: StateFlow<FloatArray>?,
+    visualizerLive: StateFlow<Boolean>?,
     onExpand: () -> Unit,
     onDrag: (Float, Float) -> Unit,
 ) {
@@ -256,7 +289,7 @@ private fun MiniIsland(
     val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
     Row(
         modifier = Modifier
-            .widthIn(min = (210 * size).dp, max = (290 * size).dp)
+            .widthIn(min = (200 * size).dp, max = (280 * size).dp)
             .height(height)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -298,13 +331,15 @@ private fun MiniIsland(
                 color = Color(0xFFF5F4F0).copy(alpha = 0.68f),
             )
         }
-        EqBars(
-            isPlaying = player.isPlaying,
-            levels = eqLevels,
-            visualizerLive = visualizerLive,
-            accent = accent,
-            size = size * 0.9f,
-        )
+        if (eqLevels != null && visualizerLive != null) {
+            EqBars(
+                isPlaying = player.isPlaying,
+                levels = eqLevels,
+                visualizerLive = visualizerLive,
+                accent = accent,
+                size = size * 0.9f,
+            )
+        }
         IconButton(
             onClick = { if (player.isPlaying) controller?.pause() else controller?.play() },
             modifier = Modifier.size((34 * size).dp),
@@ -333,17 +368,16 @@ private fun ExpandedIsland(
 ) {
     val song = player.song ?: return
     val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(CARD_ART_PX)
-    // The playhead alone is read here, so its twice-a-second tick recomposes
-    // this card and nothing above it — see PlaybackPosition.
     val positionMs = player.position.positionMs
     val durationMs = player.durationMs
     var sliderValue by remember { mutableStateOf<Float?>(null) }
     var lyricSubtitle by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val songId = remember(song) { song.videoId.ifBlank { song.title } }
+    var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
+    val dismissThreshold = with(LocalDensity.current) { 90.dp.toPx() }
+    var dragDown by remember { mutableFloatStateOf(0f) }
 
-    // The lyric line rides the session's playlist-metadata subtitle, which
-    // the service rewrites as the lines turn over — see
-    // PlaybackService.updateLyricSubtitle. No lyrics, no line: the subtitle
-    // is the artist then, and the row shows the artist instead.
     DisposableEffect(controller) {
         val c = controller ?: return@DisposableEffect onDispose {}
         fun sync() {
@@ -360,17 +394,37 @@ private fun ExpandedIsland(
 
     Column(
         modifier = Modifier
-            .widthIn(max = (332 * size).dp)
+            .widthIn(max = (320 * size).dp)
             .background(background, shape)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clip(shape)
-            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onInteraction() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+            ) { onInteraction() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
-            modifier = Modifier.pointerInput(Unit) {
-                detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y); onInteraction() }
-            },
+            modifier = Modifier
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { onCollapse() })
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { dragDown = 0f },
+                        onDragEnd = {
+                            if (dragDown > dismissThreshold) onCollapse()
+                        },
+                        onDrag = { change, amount ->
+                            dragDown += amount.y
+                            if (dragDown <= dismissThreshold) {
+                                onDrag(amount.x, minOf(amount.y, 0f))
+                            }
+                            onInteraction()
+                            change.consume()
+                        },
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
@@ -378,8 +432,8 @@ private fun ExpandedIsland(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size((58 * size).dp)
-                    .clip(RoundedCornerShape((16 * size).dp)),
+                    .size((52 * size).dp)
+                    .clip(RoundedCornerShape((14 * size).dp)),
             )
             Column(
                 Modifier
@@ -403,18 +457,22 @@ private fun ExpandedIsland(
                     color = Color(0xFFF5F4F0).copy(alpha = 0.72f),
                 )
             }
-            IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onCollapse, modifier = Modifier.size(30.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = null,
                     tint = Color(0xFFF5F4F0).copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
         val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
         Slider(
             value = sliderValue ?: progress,
-            onValueChange = { sliderValue = it; onInteraction() },
+            onValueChange = {
+                sliderValue = it
+                onInteraction()
+            },
             onValueChangeFinished = {
                 controller?.seekTo(((sliderValue ?: progress) * durationMs).toLong())
                 sliderValue = null
@@ -426,11 +484,11 @@ private fun ExpandedIsland(
                 inactiveTrackColor = Color.White.copy(alpha = 0.22f),
             ),
             modifier = Modifier
-                .padding(top = 8.dp)
-                .height(28.dp),
+                .padding(top = 4.dp)
+                .height(22.dp),
         )
         Row(
-            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+            modifier = Modifier.padding(top = 0.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -452,9 +510,35 @@ private fun ExpandedIsland(
             style = MaterialTheme.typography.bodySmall,
             color = accent,
             modifier = Modifier
-                .padding(top = 2.dp, bottom = 6.dp)
+                .padding(top = 2.dp, bottom = 4.dp)
                 .basicMarquee(),
         )
+        if (markers.isNotEmpty()) {
+            Row(
+                modifier = Modifier.padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                markers.takeLast(3).forEach { marker ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(accent.copy(alpha = 0.16f))
+                            .clickable {
+                                controller?.seekTo(marker)
+                                onInteraction()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = formatIslandMs(marker),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                        )
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -463,40 +547,78 @@ private fun ExpandedIsland(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = { onInteraction(); controller?.seekToPreviousMediaItem() },
+                onClick = {
+                    onInteraction()
+                    controller?.toggleShuffle()
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = null,
+                    tint = Color(0xFFF5F4F0).copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    onInteraction()
+                    controller?.seekToPreviousMediaItem()
+                },
                 enabled = player.hasPrevious,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = null,
                     tint = Color(0xFFF5F4F0),
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             IconButton(
-                onClick = { onInteraction(); if (player.isPlaying) controller?.pause() else controller?.play() },
+                onClick = {
+                    onInteraction()
+                    if (player.isPlaying) controller?.pause() else controller?.play()
+                },
                 modifier = Modifier
-                    .size(52.dp)
-                    .background(accent, RoundedCornerShape(26.dp)),
+                    .size(46.dp)
+                    .background(accent, RoundedCornerShape(23.dp)),
             ) {
                 Icon(
                     imageVector = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     tint = Color(0xFF121212),
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(26.dp),
                 )
             }
             IconButton(
-                onClick = { onInteraction(); controller?.seekToNextMediaItem() },
+                onClick = {
+                    onInteraction()
+                    controller?.seekToNextMediaItem()
+                },
                 enabled = player.hasNext,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = null,
                     tint = Color(0xFFF5F4F0),
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    onInteraction()
+                    MomentMarkers.add(context, songId, positionMs)
+                    markers = MomentMarkers.list(context, songId)
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             IconButton(
@@ -508,7 +630,7 @@ private fun ExpandedIsland(
                         else -> Player.REPEAT_MODE_OFF
                     }
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     imageVector = if (player.repeatMode == Player.REPEAT_MODE_ONE) {
@@ -522,14 +644,13 @@ private fun ExpandedIsland(
                     } else {
                         accent
                     },
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
     }
 }
 
-/** The EQ bars: the Visualizer's magnitudes while it holds, else bars animated from the playing state. */
 @Composable
 private fun EqBars(
     isPlaying: Boolean,
@@ -590,3 +711,5 @@ private fun formatIslandMs(ms: Long): String {
     val totalSeconds = (ms.coerceAtLeast(0L) / 1000).toInt()
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }
+
+private const val IDLE_COLLAPSE_MS = 5_000L

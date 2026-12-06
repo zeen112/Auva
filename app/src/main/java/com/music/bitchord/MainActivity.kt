@@ -2806,8 +2806,8 @@ private fun BitChordApp(
             if (appForeground) viewModel.refreshTopPicksIfStale()
         }
 
-        LaunchedEffect(dynamicIslandEnabled) {
-            DynamicIsland.sync(context)
+        LaunchedEffect(dynamicIslandEnabled, appForeground) {
+            if (appForeground) DynamicIsland.sync(context)
         }
 
         LaunchedEffect(openPlayerRequested) {

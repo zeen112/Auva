@@ -521,7 +521,9 @@ private fun HomeTitle(
         // is a year to tell. Sized off the wordmark so the two keep their
         // proportion under the system font scale.
         Row(
-            modifier = Modifier.padding(bottom = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(logoHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -534,13 +536,18 @@ private fun HomeTitle(
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                Box(Modifier.height(logoHeight), contentAlignment = Alignment.Center) {
+                    ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                }
             }
             if (listeningStreak != null && listeningStreak.current > 0 && onOpenStreak != null) {
                 Spacer(Modifier.width(10.dp))
-                StreakChip(streak = listeningStreak, onClick = onOpenStreak, cardSurface = cardSurface)
+                Box(Modifier.height(logoHeight), contentAlignment = Alignment.Center) {
+                    StreakChip(streak = listeningStreak, onClick = onOpenStreak, cardSurface = cardSurface)
+                }
             }
         }
+        Spacer(Modifier.height(14.dp))
         // "Listen now" is hidden for now; the wordmark above stays.
         // Text(
         //     text = title,

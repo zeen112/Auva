@@ -1825,6 +1825,7 @@ fun SettingsScreen(
             // permission below is the other half, and without it the island
             // stays off however the switch reads.
             val dynamicIslandTitle = stringResource(R.string.dynamic_island)
+            var showIslandPage by remember { mutableStateOf(false) }
             row(dynamicIslandTitle, "island", "overlay", "floating", "pill") {
                 SettingsRow(
                     icon = SfIcons.GraphicEq,
@@ -1861,6 +1862,18 @@ fun SettingsScreen(
                         }
                     },
                 )
+            }
+            val islandPageTitle = stringResource(R.string.dynamic_island_page)
+            row(islandPageTitle, "island", "widget", "halaman", "page") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = islandPageTitle,
+                    subtitle = stringResource(R.string.dynamic_island_page_subtitle),
+                    onClick = { showIslandPage = true },
+                )
+            }
+            if (showIslandPage) {
+                DynamicIslandPage(onClose = { showIslandPage = false })
             }
             if (dynamicIslandEnabled) {
                 val overlayPermissionTitle = stringResource(R.string.dynamic_island_permission)
@@ -2157,29 +2170,20 @@ fun SettingsScreen(
                                 .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            // A glass foreground holds the finished icon in its own shape on the
-                            // central 72 of 108 dp: scaled 1.5× it fills the tile as designed.
-                            // Only the default goes through an adaptive mask.
-                            val preview = option.previewRes
-                            if (preview == null) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        android.widget.ImageView(ctx).apply { setImageResource(option.iconRes) }
-                                    },
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(RoundedCornerShape(22.dp)),
-                                )
-                            } else {
-                                Image(
-                                    painter = painterResource(preview),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .scale(1.5f),
-                                )
-                            }
+                            // Every icon goes through the same adaptive drawable and
+                            // the same rounded mask, so none is square while another
+                            // is round and all previews are the same size.
+                            AndroidView(
+                                factory = { ctx ->
+                                    android.widget.ImageView(ctx).apply {
+                                        setImageResource(option.iconRes)
+                                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(RoundedCornerShape(22.dp)),
+                            )
                             Text(
                                 text = stringResource(option.labelRes),
                                 textAlign = TextAlign.Center,
@@ -2820,7 +2824,7 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 
 // ---- Building blocks --------------------------------------------------------
 
-internal val GroupShape = RoundedCornerShape(14.dp)
+internal val GroupShape = RoundedCornerShape(18.dp)
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
 /** A settings row's leading glyph: one of [AuvaIconSize.Medium], so every row's icon is the same size. */
@@ -2984,7 +2988,8 @@ internal fun SettingsGroup(
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .clip(GroupShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), GroupShape),
     ) {
         content()
     }
