@@ -119,7 +119,7 @@ fun DynamicIslandUi(service: DynamicIslandService) {
     SideEffect { service.onVisibilityChanged(true) }
     LaunchedEffect(expanded && song != null) { service.onExpandedChanged(expanded && song != null) }
     LaunchedEffect(song == null) { if (song == null) expanded = false }
-    LaunchedEffect(expanded, interactionTick, song?.id) {
+    LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
             delay(2000)
             expanded = false
@@ -132,7 +132,7 @@ fun DynamicIslandUi(service: DynamicIslandService) {
         val shape = RoundedCornerShape((cornerRadius * size).dp)
         val background = Color(0xFF1C1C1E).copy(alpha = opacity)
         val compactHeight by animateDpAsState(
-            targetValue = (if (song == null) 36f else 40f) * size.dp,
+            targetValue = ((if (song == null) 36f else 40f) * size).dp,
             animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
             label = "islandHeight",
         )
