@@ -321,11 +321,37 @@ class DynamicIslandService : Service() {
             }
         }
 
+    private fun statusBarPx(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else (24 * resources.displayMetrics.density).roundToInt()
+    }
+
+    private fun displayCutoutRect(): android.graphics.Rect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val rects = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.windowInsets.displayCutout?.boundingRects.orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.cutout?.boundingRects.orEmpty()
+        }
+        val (w, _) = windowSize()
+        return rects.firstOrNull { r -> r.top <= statusBarPx() + (40 * resources.displayMetrics.density) }
+            ?: rects.minByOrNull { kotlin.math.abs((it.centerX()) - (w / 2)) }
+    }
+
+    private fun collapsedHeightPx(): Int = (44 * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
+
     private fun topMarginPx(): Int {
-        val statusBar = resources.getIdentifier("status_bar_height", "dimen", "android")
-            .takeIf { it > 0 }
-            ?.let { resources.getDimensionPixelSize(it) } ?: 0
-        return statusBar + (8 * resources.displayMetrics.density).roundToInt()
+        val density = resources.displayMetrics.density
+        val minTop = (4 * density).roundToInt()
+        val rect = displayCutoutRect()
+        return if (rect != null) {
+            val center = rect.centerY() - (collapsedHeightPx() / 2)
+            center.coerceAtLeast(minTop)
+        } else {
+            val sb = statusBarPx()
+            (sb - collapsedHeightPx() - (2 * density)).roundToInt().coerceAtLeast(minTop)
+        }
     }
 
     private fun islandParams(expanded: Boolean): WindowManager.LayoutParams {
@@ -336,8 +362,7 @@ class DynamicIslandService : Service() {
             DynamicIslandPosition.TOP_RIGHT -> Gravity.END
         }
         return WindowManager.LayoutParams(
-            if (expanded) WindowManager.LayoutParams.MATCH_PARENT
-            else WindowManager.LayoutParams.WRAP_CONTENT,
+            if (expanded) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // Not focusable, and touches outside the window fall through to
@@ -346,7 +371,8 @@ class DynamicIslandService : Service() {
             // status bar's own strip, where the camera cutout lives.
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             this.gravity = gravity
