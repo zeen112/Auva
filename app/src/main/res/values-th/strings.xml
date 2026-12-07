@@ -90,9 +90,7 @@
     <string name="account_integrations">บัญชีและการเชื่อมต่อ</string>
     <string name="youtube_premium_audio">เสียง YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">ฉันมี Premium: สตรีม Opus คุณภาพสูงกว่า ~256 kbps แทน 160 kbps มาตรฐาน</string>
-    
     <string name="rich_presence">Rich Presence</string>
-    
     <string name="now_playing">กำลังเล่น</string>
     <string name="selected">เลือกแล้ว</string>
     <string name="select_all">เลือกทั้งหมด</string>
@@ -408,16 +406,9 @@
         <item quantity="other">คัดลอกล็อกแล้ว · %1$d บรรทัด</item>
     </plurals>
     <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
-    
-    
-    
-    
-    
     <string name="lead_with_song">ขึ้นต้นด้วยชื่อเพลง</string>
     <string name="lead_with_song_subtitle">ใส่ชื่อเพลงไว้ในบรรทัดตัวหนาแทนชื่อศิลปิน</string>
     <string name="like">ถูกใจ</string>
-    
-    
     <string name="listening_history">ประวัติการฟัง</string>
     <string name="lyrics_sources_order">แหล่งข้อมูลจะถูกลองตามลำดับนี้ ลากเพื่อจัดลำดับใหม่ แหล่งข้อมูลแรกที่มีเนื้อเพลงจะถูกใช้ เว้นแต่ตั้งค่าให้เนื้อเพลงแบบพยางค์มาก่อน</string>
     <string name="max_delay">ความล่าช้าสูงสุด</string>
@@ -457,13 +448,6 @@
     <string name="save_name">บันทึกชื่อ</string>
     <string name="saved_to_downloads">บันทึกลงการดาวน์โหลดแล้ว</string>
     <string name="saved_to_youtube_music_account">บันทึกลงบัญชี YouTube Music ของคุณแล้ว</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">ค้นหาในโฟลเดอร์นี้</string>
     <string name="search_this_list">ค้นหาในรายการนี้</string>
     <string name="second_button">ปุ่มที่สอง</string>

@@ -22,7 +22,7 @@ jobs:
 
     - name: Setup Secrets (Keystore & local.properties)
       run: |
-        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" > local.properties
+        echo "LISTEN_TOGETHER_SERVER=https://auva-listen-together.auva-music.workers.dev" > local.properties
 
         # Only write a keystore when one is actually configured. An empty
         # KEYSTORE_BASE64 used to decode into an empty .jks file, which made

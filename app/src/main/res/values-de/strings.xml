@@ -92,9 +92,7 @@
     <string name="account_integrations">Konto &amp; Integrationen</string>
     <string name="youtube_premium_audio">YouTube Premium-Audio</string>
     <string name="youtube_premium_audio_subtitle">Ich habe Premium: das hochwertigere Opus mit ~256 kbps statt der üblichen 160 kbps streamen</string>
-    
     <string name="rich_presence">Rich Presence</string>
-    
     <string name="now_playing">Wird wiedergegeben</string>
     <string name="selected">Ausgewählt</string>
     <string name="password">Passwort</string>
@@ -396,14 +394,9 @@
         <item quantity="other">Protokoll kopiert · %1$d Zeilen</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas einrichten</string>
-    
-    
-    
     <string name="lead_with_song">Mit dem Song beginnen</string>
     <string name="lead_with_song_subtitle">Setzt den Titel statt des Künstlers in die fett gedruckte Zeile</string>
     <string name="like">Gefällt mir</string>
-    
-    
     <string name="listening_history">Hörverlauf</string>
     <string name="lyrics_sources_order">Die Quellen werden in dieser Reihenfolge ausprobiert. Ziehe, um sie neu anzuordnen. Die erste Quelle mit Songtexten gewinnt, sofern nicht Silben-Songtexte priorisiert werden.</string>
     <string name="max_delay">Maximale Verzögerung</string>
@@ -443,13 +436,6 @@
     <string name="save_name">Namen speichern</string>
     <string name="saved_to_downloads">In Downloads gespeichert</string>
     <string name="saved_to_youtube_music_account">In deinem YouTube-Music-Konto gespeichert</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">Diesen Ordner durchsuchen</string>
     <string name="search_this_list">Diese Liste durchsuchen</string>
     <string name="second_button">Zweite Schaltfläche</string>
@@ -933,9 +919,7 @@
 
     <string name="revert_to_original">Auf Original zurücksetzen</string>
 
-    
 
-    
 
     <string name="select_all">Alle auswählen</string>
 

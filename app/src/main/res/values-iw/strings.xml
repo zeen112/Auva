@@ -94,9 +94,7 @@
     <string name="account_integrations">חשבון &amp; אינטגרציות</string>
     <string name="youtube_premium_audio">אודיו של YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">יש לי Premium: הזרמת Opus באיכות גבוהה יותר של ~256 kbps במקום 160 kbps הרגילים</string>
-    
     <string name="rich_presence">נוכחות עשירה</string>
-    
     <string name="now_playing">מתנגן כעת</string>
     <string name="selected">נבחר</string>
     <string name="password">סיסמה</string>
@@ -361,14 +359,9 @@
     <string name="song_count_with_duration">%1$s, %2$s</string>
     <string name="song_count_with_hours_minutes">%1$s, %2$s %3$d דקות</string>
     <string name="integrate_spotify_canvas">הגדר Spotify Canvas</string>
-    
-    
-    
     <string name="lead_with_song">התחל עם השיר</string>
     <string name="lead_with_song_subtitle">שם את הכותרת בשורה המודגשת במקום את שם האמן</string>
     <string name="like">לייק</string>
-    
-    
     <string name="listening_history">היסטוריית האזנה</string>
     <string name="lyrics_sources_order">המקורות נבדקים בסדר זה. גרור כדי לשנות סדר. המקור הראשון עם מילים מנצח, אלא אם ניתנת עדיפות למילים לפי הברות.</string>
     <string name="max_delay">השהיה מקסימלית</string>
@@ -408,13 +401,6 @@
     <string name="save_name">שמור שם</string>
     <string name="saved_to_downloads">נשמר בהורדות</string>
     <string name="saved_to_youtube_music_account">נשמר בחשבון ה-YouTube Music שלך</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">חפש בתיקייה זו</string>
     <string name="search_this_list">חפש ברשימה זו</string>
     <string name="second_button">כפתור שני</string>
@@ -942,9 +928,7 @@
 
     <string name="revert_to_original">שחזר למקור</string>
 
-    
 
-    
 
     <string name="select_all">בחר הכל</string>
 

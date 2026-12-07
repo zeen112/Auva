@@ -102,9 +102,7 @@
     <string name="account_integrations">Аккаунт и интеграции</string>
     <string name="youtube_premium_audio">Звук YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">У меня есть Premium: воспроизводить Opus повышенного качества ~256 кбит/с вместо стандартных 160 кбит/с</string>
-    
     <string name="rich_presence">Rich Presence</string>
-    
     <string name="now_playing">Сейчас играет</string>
     <string name="selected">Выбрано</string>
     <string name="password">Пароль</string>
@@ -415,14 +413,9 @@
         <item quantity="many">Журнал скопирован · %1$d строк</item>
     </plurals>
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
-    
-    
-    
     <string name="lead_with_song">Сначала песня</string>
     <string name="lead_with_song_subtitle">Помещает название на жирную строку вместо исполнителя</string>
     <string name="like">Нравится</string>
-    
-    
     <string name="listening_history">История прослушивания</string>
     <string name="lyrics_sources_order">Источники пробуются в этом порядке. Перетащите, чтобы изменить порядок. Побеждает первый источник с текстом, если только не приоритизирован текст по слогам.</string>
     <string name="max_delay">Максимальная задержка</string>
@@ -462,13 +455,6 @@
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
     <string name="saved_to_youtube_music_account">Сохранено в вашем аккаунте YouTube Music</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>
     <string name="second_button">Вторая кнопка</string>
@@ -961,9 +947,7 @@
 
     <string name="revert_to_original">Вернуть оригинал</string>
 
-    
 
-    
 
     <string name="select_all">Выбрать все</string>
 

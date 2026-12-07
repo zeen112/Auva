@@ -129,9 +129,7 @@
     <string name="spotify_empty_playlists">이 계정에 재생목록이 없습니다</string>
     <string name="spotify_empty_tracks">이 재생목록에 곡이 없습니다</string>
     <string name="spotify_track_unavailable">YouTube Music에서 해당 곡을 찾을 수 없습니다</string>
-    
     <string name="rich_presence">활동 공유</string>
-    
     <string name="now_playing">지금 재생</string>
     <string name="selected">선택함</string>
     <string name="select_all">모두 선택</string>
@@ -604,16 +602,9 @@
         <item quantity="other">로그 복사함 · %1$d줄</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas 설정</string>
-    
-    
-    
-    
-    
     <string name="lead_with_song">음악 우선</string>
     <string name="lead_with_song_subtitle">아티스트 대신 제목을 강조하는 줄에 배치합니다</string>
     <string name="like">좋아요</string>
-    
-    
     <string name="listening_history">청취 기록</string>
     <string name="lyrics_sources_order">이 순서대로 소스에 접근합니다. 드래그하여 순서를 변경하세요. 음절 단위 가사를 우선으로 설정하지 않았다면 가사가 있는 첫 번째 소스를 사용합니다.</string>
     <string name="max_delay">최대 지연</string>
@@ -654,13 +645,6 @@
     <string name="save_order">저장</string>
     <string name="saved_to_downloads">다운로드에 저장함</string>
     <string name="saved_to_youtube_music_account">YouTube Music 계정에 저장함</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">이 폴더 검색</string>
     <string name="search_this_list">이 목록 검색</string>
     <string name="second_button">두 번째 버튼</string>

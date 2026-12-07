@@ -87,9 +87,7 @@
     <string name="account_integrations">账号与集成</string>
     <string name="youtube_premium_audio">YouTube Premium 音频</string>
     <string name="youtube_premium_audio_subtitle">我有 Premium：串流更高音质的约 256 kbps Opus，而不是标准的 160 kbps</string>
-    
     <string name="rich_presence">Rich Presence</string>
-    
     <string name="now_playing">正在播放</string>
     <string name="selected">已选择</string>
     <string name="password">密码</string>
@@ -382,14 +380,9 @@
         <item quantity="other">日志已复制 · %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
-    
-    
-    
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>
     <string name="like">喜欢</string>
-    
-    
     <string name="listening_history">收听记录</string>
     <string name="lyrics_sources_order">系统会按此顺序尝试各个来源。拖动即可调整顺序。除非优先使用逐字歌词，否则会采用第一个找到歌词的来源。</string>
     <string name="max_delay">最大延迟</string>
@@ -429,13 +422,6 @@
     <string name="save_name">保存名称</string>
     <string name="saved_to_downloads">已保存到 Downloads</string>
     <string name="saved_to_youtube_music_account">已保存到你的 YouTube Music 账号</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">搜索此文件夹</string>
     <string name="search_this_list">搜索此列表</string>
     <string name="second_button">第二个按钮</string>
@@ -912,9 +898,7 @@
 
     <string name="revert_to_original">还原为原始版本</string>
 
-    
 
-    
 
     <string name="select_all">全选</string>
 

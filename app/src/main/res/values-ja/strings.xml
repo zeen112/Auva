@@ -87,9 +87,7 @@
     <string name="account_integrations">アカウントと連携</string>
     <string name="youtube_premium_audio">YouTube Premium オーディオ</string>
     <string name="youtube_premium_audio_subtitle">Premium に加入済み：標準の 160 kbps ではなく、高音質の約 256 kbps Opus で再生します</string>
-    
     <string name="rich_presence">リッチプレゼンス</string>
-    
     <string name="now_playing">再生中</string>
     <string name="selected">選択済み</string>
     <string name="password">パスワード</string>
@@ -382,14 +380,9 @@
         <item quantity="other">ログをコピーしました · %1$d行</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvasを設定</string>
-    
-    
-    
     <string name="lead_with_song">曲名を先頭に</string>
     <string name="lead_with_song_subtitle">太字の行にアーティストではなく曲名を表示します</string>
     <string name="like">高評価</string>
-    
-    
     <string name="listening_history">再生履歴</string>
     <string name="lyrics_sources_order">ソースはこの順番で試されます。ドラッグして並べ替えられます。音節単位の歌詞が優先されていない限り、歌詞が見つかった最初のソースが採用されます。</string>
     <string name="max_delay">最大遅延</string>
@@ -429,13 +422,6 @@
     <string name="save_name">名前を保存</string>
     <string name="saved_to_downloads">ダウンロードに保存済み</string>
     <string name="saved_to_youtube_music_account">YouTube Musicアカウントに保存済み</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">このフォルダ内を検索</string>
     <string name="search_this_list">このリスト内を検索</string>
     <string name="second_button">2つ目のボタン</string>
@@ -997,9 +983,7 @@
 
     <string name="revert_to_original">オリジナルに戻す</string>
 
-    
 
-    
 
     <string name="select_all">すべて選択</string>
 

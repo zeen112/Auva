@@ -93,9 +93,7 @@
     <string name="account_integrations">Compte et intégrations</string>
     <string name="youtube_premium_audio">Audio YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">J\'ai Premium : diffuser l\'Opus de meilleure qualité à ~256 kbps au lieu des 160 kbps standard</string>
-    
     <string name="rich_presence">Présence enrichie</string>
-    
     <string name="now_playing">Lecture en cours</string>
     <string name="selected">Sélectionné</string>
     <string name="password">Mot de passe</string>
@@ -397,14 +395,9 @@
         <item quantity="other">Journal copié · %1$d lignes</item>
     </plurals>
     <string name="integrate_spotify_canvas">Configurer Spotify Canvas</string>
-    
-    
-    
     <string name="lead_with_song">Mettre la chanson en avant</string>
     <string name="lead_with_song_subtitle">Place le titre sur la ligne en gras au lieu de l\'artiste</string>
     <string name="like">J\'aime</string>
-    
-    
     <string name="listening_history">Historique d\'écoute</string>
     <string name="lyrics_sources_order">Les sources sont testées dans cet ordre. Faites-les glisser pour les réorganiser. La première source où les paroles sont trouvées l\'emporte, sauf si les paroles par syllabe sont prioritaires.</string>
     <string name="max_delay">Délai maximal</string>
@@ -444,13 +437,6 @@
     <string name="save_name">Enregistrer le nom</string>
     <string name="saved_to_downloads">Enregistrée dans Téléchargements</string>
     <string name="saved_to_youtube_music_account">Enregistrée sur votre compte YouTube Music</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">Rechercher dans ce dossier</string>
     <string name="search_this_list">Rechercher dans cette liste</string>
     <string name="second_button">Deuxième bouton</string>
@@ -934,9 +920,7 @@
 
     <string name="revert_to_original">Rétablir l\'original</string>
 
-    
 
-    
 
     <string name="select_all">Tout sélectionner</string>
 

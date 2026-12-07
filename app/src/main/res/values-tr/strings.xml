@@ -96,9 +96,7 @@
     <string name="account_integrations">Hesap ve entegrasyonlar</string>
     <string name="youtube_premium_audio">YouTube Premium sesi</string>
     <string name="youtube_premium_audio_subtitle">Premium\'um var: standart 160 kbps yerine daha yüksek kaliteli ~256 kbps Opus akışı</string>
-    
     <string name="rich_presence">Zengin varlık</string>
-    
     <string name="now_playing">Şu an çalıyor</string>
     <string name="selected">Seçildi</string>
     <string name="select_all">Tümünü seç</string>
@@ -423,16 +421,9 @@
         <item quantity="other">Günlük kopyalandı · %1$d satır</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas\'ı kur</string>
-    
-    
-    
-    
-    
     <string name="lead_with_song">Şarkıyla başla</string>
     <string name="lead_with_song_subtitle">Kalın satıra sanatçı yerine başlığı koyar</string>
     <string name="like">Beğen</string>
-    
-    
     <string name="listening_history">Dinleme geçmişi</string>
     <string name="lyrics_sources_order">Kaynaklar bu sırayla denenir. Yeniden sıralamak için sürükleyin. Heceli sözler önceliklendirilmedikçe sözleri olan ilk kaynak kazanır.</string>
     <string name="max_delay">Maksimum gecikme</string>
@@ -472,13 +463,6 @@
     <string name="save_name">Adı kaydet</string>
     <string name="saved_to_downloads">İndirilenlere kaydedildi</string>
     <string name="saved_to_youtube_music_account">YouTube Music hesabına kaydedildi</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">Bu klasörde ara</string>
     <string name="search_this_list">Bu listede ara</string>
     <string name="second_button">İkinci düğme</string>

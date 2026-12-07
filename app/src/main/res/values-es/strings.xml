@@ -93,9 +93,7 @@
     <string name="account_integrations">Cuenta e integraciones</string>
     <string name="youtube_premium_audio">Audio de YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">Tengo Premium: reproducir el Opus de mayor calidad a ~256 kbps en lugar de los 160 kbps habituales</string>
-    
     <string name="rich_presence">Presencia enriquecida</string>
-    
     <string name="now_playing">Reproduciendo</string>
     <string name="selected">Seleccionado</string>
     <string name="password">Contraseña</string>
@@ -409,14 +407,9 @@
         <item quantity="other">Registro copiado · %1$d líneas</item>
     </plurals>
     <string name="integrate_spotify_canvas">Configurar Spotify Canvas</string>
-    
-    
-    
     <string name="lead_with_song">Mostrar primero la canción</string>
     <string name="lead_with_song_subtitle">Coloca el título en la línea destacada en vez del artista</string>
     <string name="like">Me gusta</string>
-    
-    
     <string name="listening_history">Historial de reproducción</string>
     <string name="lyrics_sources_order">Las fuentes se prueban en este orden. Arrástralas para reordenarlas. Se usa la primera que encuentre una letra, salvo que priorices letras por sílabas.</string>
     <string name="max_delay">Retraso máximo</string>
@@ -456,13 +449,6 @@
     <string name="save_name">Guardar nombre</string>
     <string name="saved_to_downloads">Guardada en Descargas</string>
     <string name="saved_to_youtube_music_account">Guardada en tu cuenta de YouTube Music</string>
-    
-    
-    
-    
-    
-    
-    
     <string name="search_this_folder">Buscar en esta carpeta</string>
     <string name="search_this_list">Buscar en esta lista</string>
     <string name="second_button">Segundo botón</string>
@@ -991,9 +977,7 @@
 
     <string name="sort_date_added_toggle">Fecha añadida</string>
 
-    
 
-    
 
     <string name="start_radio">Iniciar radio</string>
 
