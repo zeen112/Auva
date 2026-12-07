@@ -234,6 +234,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             easing = IslandMorphEasing,
         )
         var expandedHeightDp by remember { mutableFloatStateOf(240f) }
+        val islandDensity = LocalDensity.current
         val targetWidth = when {
             gone -> 0.dp
             expanded && song != null -> expandedWidth
@@ -314,9 +315,8 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                             2 -> Box(
                                 Modifier.onSizeChanged { measured ->
                                     if (settledOpen) {
-                                        expandedHeightDp = with(LocalDensity.current) {
-                                            measured.height.toDp().value
-                                        }.coerceIn(180f, 340f)
+                                        expandedHeightDp = (measured.height / islandDensity.density)
+                                            .coerceIn(180f, 340f)
                                     }
                                 },
                             ) {
@@ -429,7 +429,7 @@ private fun StaticEqBars(accent: Color, size: Float) {
         repeat(4) { index ->
             val phase by transition.animateFloat(
                 initialValue = 0.2f,
-                targetValue = if (gone) 0f else 1f,
+                targetValue = 1f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(520 + index * 90, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse,
@@ -832,7 +832,7 @@ private fun FrequencyBars(color: Color, playing: Boolean, size: Float) {
     val phases = List(4) { index ->
         transition.animateFloat(
             initialValue = 0.25f,
-            targetValue = if (gone) 0f else 1f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(340 + index * 90, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
