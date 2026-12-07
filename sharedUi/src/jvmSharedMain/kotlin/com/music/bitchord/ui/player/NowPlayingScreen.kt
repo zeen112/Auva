@@ -4108,7 +4108,7 @@ fun NowPlayingScreen(
                                         VideoLoadingBackdrop(
                                             Modifier
                                                 .fillMaxSize()
-                                                .clip(RoundedCornerShape(10.dp)),
+                                                .clip(RoundedCornerShape(12.dp)),
                                         )
                                     }
                                     MusicVideoSurface(
@@ -4117,7 +4117,7 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { videoRendered = it },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(10.dp)),
+                                            .clip(RoundedCornerShape(12.dp)),
                                     )
                                     VideoCornerControls(
                                         fullscreen = false,
@@ -4237,7 +4237,7 @@ fun NowPlayingScreen(
                                             },
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontWeight = FontWeight.W500,
-                                                fontSize = 20.sp,
+                                                fontSize = 17.sp,
                                             ),
                                             color = artistColor,
                                             enabled = scrolling,

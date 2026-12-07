@@ -96,8 +96,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /** The island's own palette, independent of the app theme underneath it. */
-val IslandBackground = IslandBackground
-val IslandCream = IslandCream
+val IslandBackground = Color(0xFF121212)
+val IslandCream = Color(0xFFF5F4F0)
 
 /** Cream, not the app's primary: in dark mode that primary is white. */
 val IslandAccentDefault = IslandCream
