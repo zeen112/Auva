@@ -70,7 +70,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -428,6 +432,8 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
         val width = maxWidth
         val panelStart = width * BoxStart
         val panelWidth = width * (BoxEnd - BoxStart)
+        val textMeasurer = rememberTextMeasurer()
+        val waveUnavailableText = stringResource(Res.string.mix_view_wave_unavailable)
         // The grey well behind the overlap, from above the top deck to under the chip.
         Box(
             Modifier
@@ -441,8 +447,10 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
             val deckHeight = DeckHeight.toPx()
             val topDeck = DeckTop.toPx()
             val bottomDeck = size.height - DeckBottomInset.toPx() - deckHeight
-            drawDeck(view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors, sweep = sweep)
-            drawDeck(view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors, sweep = sweep)
+            drawDeck(view, outgoing = true, top = topDeck, height = deckHeight, colors = outColors, sweep = sweep, drawGrid = true, textMeasurer = textMeasurer, waveUnavailableText = waveUnavailableText)
+            // The grid is the outgoing track's: on the incoming deck it only
+            // belongs when the two grids are actually lined up.
+            drawDeck(view, outgoing = false, top = bottomDeck, height = deckHeight, colors = inColors, sweep = sweep, drawGrid = view.beatmatched, textMeasurer = textMeasurer, waveUnavailableText = waveUnavailableText)
             // The playhead, through both decks at once: they are the same moment.
             // Gone once the blend is over rather than parked at its end.
             if (live) {
@@ -469,10 +477,13 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
             if (pending) {
                 SkeletonBlock(sweep, Modifier.width(44.dp).height(13.dp))
             } else {
-                val bars = (view.beats / 4f).roundToInt().coerceAtLeast(1)
+                // Bars only when the overlap is a whole number of them: a
+                // rounded "5 bar" for a 4.5-bar fade was a lie. Anything else
+                // reads as seconds.
+                val bars = if (view.beats > 0 && view.beats % 4 == 0) view.beats / 4 else 0
                 Text(
                     text = when {
-                        view.beats <= 0 -> stringResource(Res.string.mix_view_seconds, (view.outEnd - view.outStart).roundToInt())
+                        bars <= 0 -> stringResource(Res.string.mix_view_seconds, (view.outEnd - view.outStart).roundToInt())
                         bars == 1 -> stringResource(Res.string.mix_view_one_bar)
                         else -> stringResource(Res.string.mix_view_bars, bars)
                     },
@@ -500,6 +511,9 @@ private fun DrawScope.drawDeck(
     height: Float,
     colors: WaveColors,
     sweep: State<Float>,
+    drawGrid: Boolean,
+    textMeasurer: TextMeasurer,
+    waveUnavailableText: String,
 ) {
     val deck = if (outgoing) view.outgoing else view.incoming
     val boxLeft = size.width * BoxStart
@@ -510,16 +524,19 @@ private fun DrawScope.drawDeck(
     val half = height / 2f * 0.86f
     val fader = if (outgoing) view.fadeOut else view.fadeIn
 
-    // The beat grid, under everything.
-    clipRect(boxLeft, top, boxRight, floor) {
-        view.beatMarks.forEachIndexed { index, mark ->
-            val x = boxLeft + boxWidth * mark
-            drawLine(
-                color = Color.White.copy(alpha = if (index % 4 == 0) 0.14f else 0.06f),
-                start = Offset(x, top),
-                end = Offset(x, floor),
-                strokeWidth = 1.dp.toPx(),
-            )
+    // The beat grid, under everything — the outgoing grid only, and only on
+    // a deck whose beats it actually marks.
+    if (drawGrid) {
+        clipRect(boxLeft, top, boxRight, floor) {
+            view.beatMarks.forEachIndexed { index, mark ->
+                val x = boxLeft + boxWidth * mark
+                drawLine(
+                    color = Color.White.copy(alpha = if (index % 4 == 0) 0.14f else 0.06f),
+                    start = Offset(x, top),
+                    end = Offset(x, floor),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
         }
     }
 
@@ -552,20 +569,31 @@ private fun DrawScope.drawDeck(
                 else -> blend >= swap
             }
             val width = column + 0.6f
-            if (lowsOn) bar(x, width, centre, deck.low[bin] * half, colors.low.copy(alpha = alpha))
-            bar(x, width, centre, deck.mid[bin] * half, colors.mid.copy(alpha = alpha))
-            bar(x, width, centre, deck.high[bin] * half, colors.high.copy(alpha = alpha))
+            // Three separate lanes, one per band, instead of three bars
+            // stacked on the same centre line — stacked, only the loudest
+            // band ever showed, and the picture claimed three envelopes it
+            // did not draw.
+            val laneHalf = height / 6f * 0.86f
+            val lowCentre = top + height / 6f
+            val midCentre = top + height / 2f
+            val highCentre = top + height * 5f / 6f
+            if (lowsOn) bar(x, width, lowCentre, deck.low[bin] * laneHalf, colors.low.copy(alpha = alpha))
+            bar(x, width, midCentre, deck.mid[bin] * laneHalf, colors.mid.copy(alpha = alpha))
+            bar(x, width, highCentre, deck.high[bin] * laneHalf, colors.high.copy(alpha = alpha))
         }
     } else if (deck.analysing || deck.decoding) {
         // Still being analysed or decoded: a skeleton of a waveform where this one will be.
         drawWaveSkeleton(centre, half, sweep.value)
     } else {
-        // Nothing coming — the decode failed: a flat line where the waveform would be.
-        drawLine(
-            color = colors.mid.copy(alpha = 0.35f),
-            start = Offset(0f, centre),
-            end = Offset(size.width, centre),
-            strokeWidth = 1.dp.toPx(),
+        // Nothing coming — the decode failed: say so, instead of a flat line
+        // that reads as silence.
+        val layout = textMeasurer.measure(
+            waveUnavailableText,
+            style = TextStyle(color = colors.mid.copy(alpha = 0.6f), fontSize = 12.sp),
+        )
+        drawText(
+            layout,
+            topLeft = Offset((size.width - layout.size.width) / 2f, centre - layout.size.height / 2f),
         )
     }
 

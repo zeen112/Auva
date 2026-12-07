@@ -262,6 +262,10 @@ object ScrobbleRetry {
     internal fun classifyLastFm(failure: Throwable): ScrobbleDelivery {
         val code = (failure as? LastFM.LastFmException)?.code
         val reason = failure.message ?: failure::class.java.simpleName
+        // A dead session or API key is not just a dropped row: the user has
+        // to sign in again, and every new listen would be dropped the same
+        // silent way until they do. Flag it so the UI can say so.
+        if (code == 9 || code == 10) AppSettings.lastfmAuthInvalid.value = true
         return when {
             code == null -> ScrobbleDelivery.Transient(reason)
             code == 29 || code == 429 -> ScrobbleDelivery.Transient("rate limited", RETRY_AFTER_RATE_LIMIT_MS)
@@ -285,7 +289,13 @@ object ScrobbleRetry {
             code in 200..299 -> ScrobbleDelivery.Sent
             code == ListenBrainzManager.HTTP_TRANSPORT_FAILURE -> ScrobbleDelivery.Transient("no response")
             code == 429 -> ScrobbleDelivery.Transient("rate limited", RETRY_AFTER_RATE_LIMIT_MS)
-            code == 401 || code == 403 -> ScrobbleDelivery.Permanent("token rejected")
+            code == 401 || code == 403 -> {
+                // A rejected token is not just a dropped row: the user has to
+                // replace the token, and every new listen would be dropped
+                // the same silent way until they do.
+                AppSettings.listenBrainzTokenInvalid.value = true
+                ScrobbleDelivery.Permanent("token rejected")
+            }
             code == 408 || code in 500..599 -> ScrobbleDelivery.Transient("HTTP $code")
             code in 400..499 -> ScrobbleDelivery.Permanent("HTTP $code")
             else -> ScrobbleDelivery.Transient("HTTP $code")

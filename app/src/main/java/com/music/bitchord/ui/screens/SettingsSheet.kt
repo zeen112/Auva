@@ -129,6 +129,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -167,6 +168,7 @@ import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.scrobbling.ListenBrainzManager
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
@@ -189,6 +191,8 @@ import com.music.bitchord.island.DynamicIsland
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
 import com.music.bitchord.ui.theme.Inter
+import com.music.bitchord.ui.theme.IslandAccentDefault
+import com.music.bitchord.ui.theme.IslandCream
 import com.music.bitchord.ui.theme.Manrope
 import com.music.bitchord.ui.theme.SFProDisplay
 import com.music.bitchord.ui.theme.SFProDisplayLegacy
@@ -253,6 +257,7 @@ fun SettingsScreen(
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val advancedAutomix by AppSettings.advancedAutomix.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
@@ -318,9 +323,6 @@ fun SettingsScreen(
     val dynamicIslandCornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsStateWithLifecycle()
     val dynamicIslandOpacity by AppSettings.dynamicIslandOpacity.collectAsStateWithLifecycle()
     val dynamicIslandAccent by AppSettings.dynamicIslandAccent.collectAsStateWithLifecycle()
-    val djAnnouncerEnabled by AppSettings.djAnnouncerEnabled.collectAsStateWithLifecycle()
-    val djSpeechRate by AppSettings.djSpeechRate.collectAsStateWithLifecycle()
-    val djPitch by AppSettings.djPitch.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
@@ -913,7 +915,31 @@ fun SettingsScreen(
                             titleMaxLines = 2,
                             subtitleEndPadding = 12.dp,
                         )
+                        // Advanced Automix was a hardcoded `true` with its
+                        // strings orphaned in every locale; it is a real
+                        // switch now, off restoring the classic planner.
+                        SettingsSubRow(
+                            title = stringResource(R.string.advanced_automix),
+                            subtitle = stringResource(R.string.advanced_automix_subtitle),
+                            checked = advancedAutomix,
+                            onCheckedChange = AppSettings::setAdvancedAutomix,
+                            enabled = !bitPerfectReady,
+                            titleMaxLines = 2,
+                            subtitleEndPadding = 12.dp,
+                        )
                     }
+                    // Smart audio alignment is not a transition between two
+                    // songs — it lines up two versions of the same one — but
+                    // it lives here now, as a sub-toggle of the Automix block
+                    // rather than a section of its own, so the two things
+                    // that move playback in time sit together.
+                    SettingsSubRow(
+                        title = stringResource(R.string.smart_version_alignment),
+                        subtitle = stringResource(R.string.smart_version_alignment_subtitle),
+                        checked = smartVersionAlignment,
+                        onCheckedChange = AppSettings::setSmartVersionAlignment,
+                        subtitleEndPadding = 12.dp,
+                    )
                 }
             }
             // The weights Automix analyses with live outside the APK (see
@@ -1952,51 +1978,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            // DJ AI: a radio presenter that introduces the next track out
-            // loud with the device's own text-to-speech — no account, no
-            // network, and the music pauses for the introduction rather
-            // than being talked over.
-            val djTitle = stringResource(R.string.dj_announcer)
-            row(djTitle, "dj", "announcer", "voice", "presenter", "penyiar") {
-                SettingsRow(
-                    icon = SfIcons.MusicNote,
-                    title = djTitle,
-                    subtitle = stringResource(R.string.dj_announcer_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = djAnnouncerEnabled,
-                            onCheckedChange = AppSettings::setDjAnnouncerEnabled,
-                        )
-                    },
-                    onClick = { AppSettings.setDjAnnouncerEnabled(!djAnnouncerEnabled) },
-                )
-            }
-            if (djAnnouncerEnabled) {
-                val djRateTitle = stringResource(R.string.dj_speech_rate)
-                row(djRateTitle, "dj", "voice", "speed", "rate") {
-                    SliderRow(
-                        icon = SfIcons.MusicNote,
-                        title = djRateTitle,
-                        value = String.format(Locale.US, "%.2f×", djSpeechRate),
-                        sliderValue = djSpeechRate,
-                        onSliderValue = { AppSettings.setDjSpeechRate(it) },
-                        valueRange = 0.5f..2.0f,
-                        steps = 14,
-                    )
-                }
-                val djPitchTitle = stringResource(R.string.dj_pitch)
-                row(djPitchTitle, "dj", "voice", "pitch", "nada") {
-                    SliderRow(
-                        icon = SfIcons.MusicNote,
-                        title = djPitchTitle,
-                        value = String.format(Locale.US, "%.2f×", djPitch),
-                        sliderValue = djPitch,
-                        onSliderValue = { AppSettings.setDjPitch(it) },
-                        valueRange = 0.5f..2.0f,
-                        steps = 14,
-                    )
-                }
-            }
             val hideVolumeBarTitle = stringResource(R.string.hide_volume_bar)
             row(hideVolumeBarTitle, "volume", "player") {
                 SettingsRow(
@@ -2070,21 +2051,6 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setHideSongStatus(!hideSongStatus) },
-                )
-            }
-            val smartAlignmentTitle = stringResource(R.string.smart_version_alignment)
-            row(smartAlignmentTitle, "alignment", "sync", "waveform", "video", "audio", "skit", "intro") {
-                SettingsRow(
-                    icon = SfIcons.GraphicEq,
-                    title = smartAlignmentTitle,
-                    subtitle = stringResource(R.string.smart_version_alignment_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = smartVersionAlignment,
-                            onCheckedChange = AppSettings::setSmartVersionAlignment,
-                        )
-                    },
-                    onClick = { AppSettings.setSmartVersionAlignment(!smartVersionAlignment) },
                 )
             }
             val bestPartTitle = stringResource(R.string.show_best_part)
@@ -2364,28 +2330,60 @@ fun SettingsScreen(
 
     if (showListenBrainzTokenDialog) {
         var tokenInput by remember { mutableStateOf(listenBrainzToken) }
+        var lbTokenError by remember { mutableStateOf<String?>(null) }
+        var lbTokenValidating by remember { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { showListenBrainzTokenDialog = false },
+            onDismissRequest = { if (!lbTokenValidating) showListenBrainzTokenDialog = false },
             title = { Text(stringResource(R.string.listenbrainz_token)) },
             text = {
-                OutlinedTextField(
-                    value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    label = { Text(stringResource(R.string.api_token)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column {
+                    if (lbTokenError != null) {
+                        Text(
+                            text = lbTokenError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it; lbTokenError = null },
+                        label = { Text(stringResource(R.string.api_token)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    AppSettings.setListenBrainzToken(tokenInput.trim())
-                    showListenBrainzTokenDialog = false
-                }) {
+                TextButton(
+                    onClick = {
+                        val token = tokenInput.trim()
+                        if (token.isBlank()) return@TextButton
+                        // Checked against ListenBrainz before it is stored —
+                        // see MainActivity's copy of this dialog.
+                        lbTokenValidating = true
+                        lbTokenError = null
+                        scrobbleScope.launch {
+                            try {
+                                if (ListenBrainzManager.validateToken(token)) {
+                                    AppSettings.setListenBrainzToken(token)
+                                    showListenBrainzTokenDialog = false
+                                } else {
+                                    lbTokenError =
+                                        context.getString(R.string.listenbrainz_token_invalid_subtitle)
+                                }
+                            } finally {
+                                lbTokenValidating = false
+                            }
+                        }
+                    },
+                    enabled = !lbTokenValidating && tokenInput.isNotBlank(),
+                ) {
                     Text(stringResource(R.string.save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showListenBrainzTokenDialog = false }) {
+                TextButton(onClick = { showListenBrainzTokenDialog = false }, enabled = !lbTokenValidating) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -3383,8 +3381,11 @@ private fun DynamicIslandAccentRow(
         val themeSelected = selected == 0
         Box(
             modifier = Modifier
+                // The "theme" pill previews what 0 actually means on the
+                // island: its default cream accent, not the app theme's
+                // primary — the island is always dark.
                 .background(
-                    color = if (themeSelected) MaterialTheme.colorScheme.primary
+                    color = if (themeSelected) IslandAccentDefault
                     else MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(16.dp),
                 )
@@ -3395,12 +3396,12 @@ private fun DynamicIslandAccentRow(
             Text(
                 text = stringResource(R.string.dynamic_island_accent_theme),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (themeSelected) MaterialTheme.colorScheme.onPrimary
+                color = if (themeSelected) Color.Black
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         listOf(
-            0xFFF5F4F0.toInt(),
+            IslandCream.toArgb(),
             0xFFFFB020.toInt(),
             0xFF00E5A0.toInt(),
             0xFF6CB8FF.toInt(),
@@ -3425,7 +3426,7 @@ private fun DynamicIslandAccentRow(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = if (argb == 0xFFF5F4F0.toInt()) Color.Black else Color.White,
+                        tint = if (argb == IslandCream.toArgb()) Color.Black else Color.White,
                         modifier = Modifier.size(16.dp),
                     )
                 }

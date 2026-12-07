@@ -306,7 +306,7 @@
     <string name="prefer_music_only">Prefer music-only version</string>
     <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
-    <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
+    <string name="smart_version_alignment_subtitle">When switching to another version of the same song, match its playback position</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Tone, seven bands and balance</string>
     <string name="equalizer_footer">Shapes the sound inside Auva, before it reaches the system.</string>
@@ -494,12 +494,6 @@
     <string name="memory_created_on">Made %1$s</string>
     <string name="memory_play">Play</string>
     <string name="memory_delete">Delete card</string>
-    <string name="dj_announcer">DJ Announcer</string>
-    <string name="dj_announcer_subtitle">Introduces the next track out loud — “Up next: …” — using the device’s text-to-speech. No network, no account.</string>
-    <string name="dj_announce_next">Up next: %1$s by %2$s</string>
-    <string name="dj_announce_next_title_only">Up next: %1$s</string>
-    <string name="dj_speech_rate">Voice speed</string>
-    <string name="dj_pitch">Voice pitch</string>
     <string name="splash_skip">Skip</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
@@ -791,6 +785,13 @@
     <string name="scrobble_tracks">Scrobble tracks</string>
     <string name="scrobble_tracks_subtitle">Log plays to your Last.fm timeline</string>
     <string name="scrobbling_footer">Scrobble your listens to Last.fm and ListenBrainz.</string>
+    <string name="lastfm_session_expired">Last.fm session expired</string>
+    <string name="lastfm_session_expired_subtitle">Sign in again to keep scrobbling</string>
+    <string name="lastfm_not_configured">Last.fm is not set up in this build</string>
+    <string name="lastfm_not_configured_subtitle">Add the Last.fm API key and secret to the build to sign in</string>
+    <string name="listenbrainz_token_invalid">ListenBrainz token rejected</string>
+    <string name="listenbrainz_token_invalid_subtitle">Check the token and save it again</string>
+    <string name="scrobble_pending">%1$d scrobbles waiting to send</string>
     <string name="scrobbling_paused_footer">Last.fm and ListenBrainz are paused for this release and will return later. Existing connections remain saved.</string>
     <string name="search_this_folder">Search this folder</string>
     <string name="search_this_list">Search this list</string>

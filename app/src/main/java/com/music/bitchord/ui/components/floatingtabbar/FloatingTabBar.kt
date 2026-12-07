@@ -117,6 +117,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.GlassSpring
+import com.music.bitchord.ui.theme.AppleMusicAccent
 import com.music.bitchord.ui.components.LocalGlassExport
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
@@ -1288,7 +1289,9 @@ object FloatingTabBarDefaults {
     fun colors(
         backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
         accessoryBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        indicatorColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        // Apple Music's active tab sits on its accent, not the theme's
+        // primary: the pink-red #FA2D48 at the same 14% the indicator had.
+        indicatorColor: Color = AppleMusicAccent.copy(alpha = 0.14f),
     ): FloatingTabBarColors = FloatingTabBarColors(
         backgroundColor = backgroundColor,
         accessoryBackgroundColor = accessoryBackgroundColor,

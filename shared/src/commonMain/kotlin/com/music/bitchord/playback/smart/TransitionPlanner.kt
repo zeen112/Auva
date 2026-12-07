@@ -272,19 +272,33 @@ private fun itemText(track: TransitionTrackInfo?): String =
  * Tempi no speed-up can meet, plus a key clash or a vocal on both sides. Any
  * overlap of such a pair is two unsynced kicks under two clashing songs, so it
  * gets a plain crossfade at the content end rather than a mix.
+ *
+ * A key clash is judged here too, not only by the stretch: a pair whose tempi
+ * meet can still be unmixable when the clash is at its worst — a tritone both
+ * sides measured confidently. Anything less than that stays mixable and is
+ * handled downstream instead: the tier drops to DJ-assisted with a forced
+ * filter sweep and an 8-beat overlap (see [assessTransitionTier] and
+ * [adaptiveOverlap]).
  */
 private fun isUnmixablePair(analysis: TrackAnalysis, nextAnalysis: TrackAnalysis): Boolean {
     val currentBpm = analysis.bpm.orZero()
     val nextBpm = nextAnalysis.bpm.orZero()
     if (currentBpm <= 0 || nextBpm <= 0) return false
-    if (stretchReachable(currentBpm, nextBpm)) return false
     val left = trustedKey(analysis)
     val right = trustedKey(nextAnalysis)
     val keyClash = left.isNotEmpty() && right.isNotEmpty() && !harmonicallyCompatible(left, right)
     val vocalConflict = analysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY &&
         nextAnalysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY
+    if (stretchReachable(currentBpm, nextBpm)) {
+        return keyClash && keyDistance(left, right) == 6 &&
+            analysis.keyConfidence >= SEVERE_KEY_CLASH_CONFIDENCE &&
+            nextAnalysis.keyConfidence >= SEVERE_KEY_CLASH_CONFIDENCE
+    }
     return keyClash || vocalConflict
 }
+
+/** Both keys trusted at or above this, a tritone apart, is unmixable even when the tempi meet. */
+private const val SEVERE_KEY_CLASH_CONFIDENCE = 0.7
 
 /** Low-band level, against the track's own loud end, at which a passage counts as carrying a kick. */
 private const val KICK_PRESENT = 0.5
@@ -350,7 +364,7 @@ private fun keyDistance(left: String, right: String): Int? {
     return pitchDistance + if (leftMode != null && rightMode != null && leftMode != rightMode) 1 else 0
 }
 
-private fun harmonicallyCompatible(left: String, right: String): Boolean {
+internal fun harmonicallyCompatible(left: String, right: String): Boolean {
     val (leftIndex, leftMode) = splitKey(left)
     val (rightIndex, rightMode) = splitKey(right)
     if (leftIndex == null || rightIndex == null) return false
@@ -360,9 +374,16 @@ private fun harmonicallyCompatible(left: String, right: String): Boolean {
     return distance <= 2 || distance == 5
 }
 
+/** Below this the measured key is treated as unknown: a low-confidence key is no evidence of compatibility. */
+internal const val KEY_TRUST_CONFIDENCE = 0.4
+
 /** A key the analyzer was not confident about is no key at all. */
-private fun trustedKey(analysis: TrackAnalysis): String =
-    if (analysis.key.isBlank() || analysis.keyConfidence < 0.25) "" else analysis.key
+internal fun trustedKey(analysis: TrackAnalysis): String =
+    if (analysis.key.isBlank() || analysis.keyConfidence < KEY_TRUST_CONFIDENCE) "" else analysis.key
+
+/** A key the analyzer measured but did not trust: the pair is unknown-keyed, never proven compatible. */
+internal fun keyUntrusted(analysis: TrackAnalysis): Boolean =
+    analysis.key.isNotBlank() && analysis.keyConfidence < KEY_TRUST_CONFIDENCE
 
 private fun nearestTimedValue(
     values: List<Double>,
@@ -1232,8 +1253,9 @@ private fun meanEnergy(curve: List<EnergySample>): Double {
 /**
  * How the energy either side of the join scales the overlap: 2 for a quiet
  * outro into a quiet intro, which wants a long blend, and 1 otherwise or
- * without evidence. Only ever lengthens: halving two peaks meeting made
- * blends noticeably shorter than classic Automix, which read as a regression.
+ * without evidence. Only ever lengthens — except for a key clash or an
+ * untrusted key, which never earn the long blend: the short overlap is what
+ * the clash is for, and a calm join must not buy it back.
  */
 private fun energyScale(
     analysis: TrackAnalysis,
@@ -1243,6 +1265,7 @@ private fun energyScale(
     beatSeconds: Double,
 ): Double {
     if (beatSeconds <= 0 || traits.outgoingMeanEnergy <= 0 || traits.incomingMeanEnergy <= 0) return 1.0
+    if (traits.keyClash || keyUntrusted(analysis) || keyUntrusted(nextAnalysis)) return 1.0
     val window = ENERGY_WINDOW_BEATS * beatSeconds
     val entry = incomingStartPoint(nextAnalysis)
     val out = averageEnergy(analysis.energyCurve, exitAt - window, exitAt) ?: return 1.0
@@ -1272,10 +1295,11 @@ private fun onDownbeatBefore(analysis: TrackAnalysis, time: Double, tolerance: D
  * How long a mix should run when the tracks are related but not phrase-switchable.
  *
  * With [traits] (Advanced Automix) the length follows how well the pair
- * agrees: a key or vocal clash is mixed in 8 beats rather than drawn out, any
- * other pair earns 16, a calm join doubles either, and the result is whole
- * bars. Without it this is the classic rule, which gave *clashing* keys the
- * longer overlap.
+ * agrees: a key or vocal clash is mixed in 8 beats rather than drawn out, a
+ * key neither side trusts is blended just as short, any other pair earns 16,
+ * and a calm join doubles either — except a clash, which never earns the
+ * doubling (see [energyScale]). Without it this is the classic rule, which
+ * used to give *clashing* keys the longer overlap; a clash is short there too.
  */
 private fun adaptiveOverlap(
     analysis: TrackAnalysis,
@@ -1292,10 +1316,12 @@ private fun adaptiveOverlap(
 
     val ratio = normalizedTempoRatio(currentBpm, nextBpm)
     val transitionBeats = if (traits == null) {
-        val distance = keyDistance(trustedKey(analysis), trustedKey(nextAnalysis))
         val vocalConflict = analysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY &&
             nextAnalysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY
-        if (!vocalConflict && (abs(1 - ratio) > 0.07 || (distance != null && distance > 4))) 16 else 8
+        val left = trustedKey(analysis)
+        val right = trustedKey(nextAnalysis)
+        val keyClash = left.isNotEmpty() && right.isNotEmpty() && !harmonicallyCompatible(left, right)
+        if (!vocalConflict && !keyClash && abs(1 - ratio) > 0.07) 16 else 8
     } else {
         // Tempo alone keeps the long ride: the one-kick bass handover is what
         // stops two unmatched grids flamming. Unmatched fallbacks deliberately
@@ -1308,6 +1334,8 @@ private fun adaptiveOverlap(
                 FilterTransitionVariant.ECHO_RIDE -> 8
             }
         } else if (traits.keyClash || traits.vocalConflict) {
+            8
+        } else if (keyUntrusted(analysis) || keyUntrusted(nextAnalysis)) {
             8
         } else {
             16
@@ -1690,7 +1718,11 @@ private fun mixPlan(
     val currentBpm = analysis.bpm.orZero()
     val nextBpm = nextAnalysis.bpm.orZero()
     val gridBeatSeconds = if (traits?.outgoingGrid == true) 60 / currentBpm else 0.0
-    val filterVariant = if (traits != null) {
+    val filterVariant = if (traits?.keyClash == true) {
+        // A key clash gets the filter sweep, whatever the low end says: the
+        // sweep is what keeps two clashing songs from sitting on each other.
+        FilterTransitionVariant.SWEEP
+    } else if (traits != null) {
         fallbackVariantFor(analysis, nextAnalysis, mixAnchor, if (currentBpm > 0) 60 / currentBpm else 0.0)
     } else {
         FilterTransitionVariant.SWEEP
@@ -1705,13 +1737,15 @@ private fun mixPlan(
     )
     val handoffBpm = if (currentBpm > 0) currentBpm else nextBpm
     // Advanced also blends any pair a speed-up matches on two trusted grids —
-    // the 5-10% apart that used to be left to a filter ride.
+    // the 5-10% apart that used to be left to a filter ride. Never a pair
+    // whose keys clash, however well the grids line up: a beat-matched blend
+    // of clashing keys is the thing the DJ-assisted tier exists to prevent.
     val sameBeatBlend = (traits == null || incomingPlaybackRate >= 1.0) && (
         currentBpm > 0 && nextBpm > 0 &&
             abs(1 - normalizedTempoRatio(currentBpm, nextBpm)) <= 0.05 &&
             (analysis.beatConfidence.orZero() >= 0.2 || nextAnalysis.beatConfidence.orZero() >= 0.2) ||
             traits?.phaseLockable == true
-        )
+        ) && traits?.keyClash != true
     val outgoingArrangementOverlap =
         if (sameBeatBlend && mixOutType == "content_end") {
             min(ARRANGEMENT_OVERLAP_BEATS * 60 / currentBpm, MAX_DISCARDED_MUSIC_SECONDS)

@@ -22,6 +22,10 @@ import com.music.bitchord.data.Http
 object ListenBrainzManager {
     private const val TAG = "ListenBrainzManager"
     private const val API_URL = "https://api.listenbrainz.org/1/submit-listens"
+    private const val VALIDATE_URL = "https://api.listenbrainz.org/1/validate-token"
+
+    /** ListenBrainz asks clients to identify themselves; the default OkHttp agent does not. */
+    private const val USER_AGENT = "Auva (https://github.com/zeen112/Auva)"
 
     /** No HTTP answer at all: connection refused, timeout, DNS failure. */
     const val HTTP_TRANSPORT_FAILURE = -1
@@ -120,6 +124,35 @@ object ListenBrainzManager {
             "$durationPart$extra\"submission_client\":\"Auva\"}}"
     }
 
+    /**
+     * Checks a user token against ListenBrainz before it is stored, so a typo
+     * fails here — in the dialog — instead of silently discarding the queue
+     * weeks later. GET /1/validate-token answers 200 for a good token, 401
+     * for a bad one; a transport failure is also a no, so a token is never
+     * saved on a guess.
+     */
+    suspend fun validateToken(token: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (token.isBlank()) return@withContext false
+            try {
+                val request =
+                    Request
+                        .Builder()
+                        .url(VALIDATE_URL)
+                        .get()
+                        .addHeader("Authorization", "Token $token")
+                        .addHeader("User-Agent", USER_AGENT)
+                        .build()
+                Http.client.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) Log.w(TAG, "token validation failed: ${resp.code}")
+                    resp.isSuccessful
+                }
+            } catch (ex: Exception) {
+                Log.e(TAG, "token validation failed", ex)
+                false
+            }
+        }
+
     private suspend fun post(
         token: String,
         bodyJson: String,
@@ -136,6 +169,7 @@ object ListenBrainzManager {
                         .post(body)
                         .addHeader("Content-Type", "application/json")
                         .addHeader("Authorization", "Token $token")
+                        .addHeader("User-Agent", USER_AGENT)
                         .build()
 
                 Http.client.newCall(request).execute().use { resp ->

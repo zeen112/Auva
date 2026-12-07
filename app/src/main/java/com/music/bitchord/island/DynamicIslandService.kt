@@ -12,6 +12,7 @@ import android.graphics.PixelFormat
 import android.media.audiofx.Visualizer
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -139,6 +140,19 @@ class DynamicIslandService : Service() {
     private val _visualizerLive = MutableStateFlow(false)
     val visualizerLive = _visualizerLive.asStateFlow()
 
+    /**
+     * Whether the island is expanded, hoisted here so it survives the UI
+     * being torn down and rebuilt with the window. It is state only: the
+     * window itself is always MATCH_PARENT wide and the expand/collapse is
+     * a Compose animation inside it, never a WindowManager relayout.
+     */
+    private val _expanded = MutableStateFlow(false)
+    val expanded = _expanded.asStateFlow()
+
+    fun setExpanded(expanded: Boolean) {
+        _expanded.value = expanded
+    }
+
     private lateinit var windowManager: WindowManager
     private var composeView: ComposeView? = null
     private var recomposer: Recomposer? = null
@@ -148,7 +162,6 @@ class DynamicIslandService : Service() {
     /** Where the user has dragged the island to, in px, on top of its setting. */
     private var dragX = 0
     private var dragY = 0
-    private var expanded = false
 
     private val visualizer = IslandVisualizer(
         onLevels = { _eqLevels.value = it },
@@ -227,7 +240,7 @@ class DynamicIslandService : Service() {
         view.setParentCompositionContext(recomposer)
         view.setContent { DynamicIslandUi(service = this) }
         composeView = view
-        windowManager.addView(view, islandParams(expanded = false))
+        windowManager.addView(view, islandParams())
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_START)
         lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME)
@@ -275,12 +288,8 @@ class DynamicIslandService : Service() {
         composeView?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    /** Called by the UI when the island expands or collapses. */
-    fun onExpandedChanged(expanded: Boolean) {
-        if (this.expanded == expanded) return
-        this.expanded = expanded
-        applyParams()
-    }
+    /** Called by the UI when the island expands or collapses. State only — the window does not resize. */
+    fun onExpandedChanged(expanded: Boolean) = setExpanded(expanded)
 
     /** Called by the UI as the island is dragged. */
     fun onDrag(dx: Float, dy: Float) {
@@ -296,7 +305,7 @@ class DynamicIslandService : Service() {
 
     private fun applyParams() {
         val view = composeView ?: return
-        runCatching { windowManager.updateViewLayout(view, islandParams(expanded)) }
+        runCatching { windowManager.updateViewLayout(view, islandParams()) }
     }
 
     /** The window's own size, with the pre-30 display path for old phones. */
@@ -319,7 +328,7 @@ class DynamicIslandService : Service() {
         return statusBar + (8 * resources.displayMetrics.density).roundToInt()
     }
 
-    private fun islandParams(expanded: Boolean): WindowManager.LayoutParams {
+    private fun islandParams(): WindowManager.LayoutParams {
         val position = AppSettings.dynamicIslandPosition.value
         val gravity = Gravity.TOP or when (position) {
             DynamicIslandPosition.TOP_LEFT -> Gravity.START
@@ -327,8 +336,10 @@ class DynamicIslandService : Service() {
             DynamicIslandPosition.TOP_RIGHT -> Gravity.END
         }
         return WindowManager.LayoutParams(
-            if (expanded) WindowManager.LayoutParams.MATCH_PARENT
-            else WindowManager.LayoutParams.WRAP_CONTENT,
+            // Always MATCH_PARENT: the card inside animates between its mini
+            // and expanded widths in Compose, and a WindowManager resize
+            // cannot be interpolated — it would jump between the two sizes.
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // Not focusable, and touches outside the window fall through to
@@ -459,6 +470,12 @@ private class IslandVisualizer(
 ) {
     private var visualizer: Visualizer? = null
 
+    /** Reused across captures, so the FFT loop allocates nothing per frame. */
+    private val scratchLevels = FloatArray(DynamicIslandService.EQ_BARS)
+
+    /** Last time a frame was published, for the ~30 fps throttle. */
+    private var lastEmitMs = 0L
+
     fun start(sessionId: Int) {
         stop()
         if (sessionId == 0) return
@@ -485,14 +502,21 @@ private class IslandVisualizer(
                         // process down, so a malformed buffer only drops a
                         // frame of bars.
                         runCatching {
-                            onLevels(FloatArray(DynamicIslandService.EQ_BARS) { band ->
+                            // Throttled to ~30 fps before anything observes
+                            // it: the capture rate is far faster than the
+                            // bars can be drawn, and every frame was a fresh
+                            // StateFlow emission plus a recomposition.
+                            val nowMs = SystemClock.elapsedRealtime()
+                            if (nowMs - lastEmitMs < VISUALIZER_MIN_INTERVAL_MS) return@runCatching
+                            lastEmitMs = nowMs
+                            val bins = (fft.size - 2) / 2
+                            for (band in 0 until DynamicIslandService.EQ_BARS) {
                                 // Five log-spaced bands across the FFT's bins. The
                                 // bins live at fft[2 + bin * 2] — the first pair is
                                 // the DC header — so the last addressable bin is
                                 // (size - 2) / 2 - 1, and the bands are clamped to
                                 // it: reading past the array would throw on the
                                 // capture thread.
-                                val bins = (fft.size - 2) / 2
                                 val low = (Math.pow(2.0, band.toDouble() * 2.0) - 1).toInt()
                                     .coerceIn(0, bins - 1)
                                 val high = (Math.pow(2.0, (band + 1).toDouble() * 2.0) - 1).toInt()
@@ -505,8 +529,13 @@ private class IslandVisualizer(
                                     sum += kotlin.math.sqrt((re * re + im * im).toFloat())
                                     count++
                                 }
-                                ((sum / count.coerceAtLeast(1)) / 96f).coerceIn(0f, 1f)
-                            })
+                                scratchLevels[band] =
+                                    ((sum / count.coerceAtLeast(1)) / 96f).coerceIn(0f, 1f)
+                            }
+                            // The scratch array is reused across captures, so
+                            // a copy is what gets published — a StateFlow
+                            // only emits when the reference changes.
+                            onLevels(scratchLevels.copyOf())
                         }
                     }
                 },
@@ -535,5 +564,10 @@ private class IslandVisualizer(
         }
         visualizer = null
         onLive(false)
+    }
+
+    private companion object {
+        /** At most one EQ frame per ~33 ms: the bars cannot be drawn faster. */
+        private const val VISUALIZER_MIN_INTERVAL_MS = 33L
     }
 }

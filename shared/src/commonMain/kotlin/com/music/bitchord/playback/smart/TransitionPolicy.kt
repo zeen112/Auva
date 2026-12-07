@@ -505,6 +505,14 @@ fun assessTransitionTier(
     if (outgoingConfidence < MIN_BEATMATCH_CONFIDENCE || incomingConfidence < MIN_BEATMATCH_CONFIDENCE) {
         reasons += "beat-confidence"
     }
+    // Two trusted keys that clash are never beat-matched, however close the
+    // tempi: the pair drops to DJ-assisted, where the planner answers with a
+    // filter sweep and an 8-beat overlap instead of a blend.
+    val leftKey = trustedKey(analysis)
+    val rightKey = trustedKey(nextAnalysis)
+    if (leftKey.isNotEmpty() && rightKey.isNotEmpty() && !harmonicallyCompatible(leftKey, rightKey)) {
+        reasons += "key-clash"
+    }
 
     return TransitionPolicyVerdict(
         tier = if (reasons.isEmpty()) TransitionTier.BEATMATCHED else TransitionTier.DJ_ASSISTED,

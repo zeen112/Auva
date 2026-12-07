@@ -292,12 +292,6 @@
     <string name="memory_created_on">Dibuat %1$s</string>
     <string name="memory_play">Putar</string>
     <string name="memory_delete">Hapus kartu</string>
-    <string name="dj_announcer">DJ AI Penyiar</string>
-    <string name="dj_announcer_subtitle">Memperkenalkan lagu berikutnya dengan suara — “Selanjutnya: …” — memakai text-to-speech perangkat. Tanpa jaringan, tanpa akun.</string>
-    <string name="dj_announce_next">Selanjutnya: %1$s oleh %2$s</string>
-    <string name="dj_announce_next_title_only">Selanjutnya: %1$s</string>
-    <string name="dj_speech_rate">Kecepatan suara</string>
-    <string name="dj_pitch">Nada suara</string>
     <string name="splash_skip">Lewati</string>
     <string name="hide_volume_bar">Sembunyikan bilah volume</string>
     <string name="hide_volume_bar_subtitle">Menghapus penggeser volume dari pemutar utama</string>
@@ -507,6 +501,13 @@
     <string name="scrobble_tracks">Scrobble trek</string>
     <string name="scrobble_tracks_subtitle">Catat putaran ke linimasa Last.fm Anda</string>
     <string name="scrobbling_footer">Scrobble apa yang Anda dengarkan ke Last.fm dan ListenBrainz.</string>
+    <string name="lastfm_session_expired">Sesi Last.fm kedaluwarsa</string>
+    <string name="lastfm_session_expired_subtitle">Masuk lagi agar scrobbling berlanjut</string>
+    <string name="lastfm_not_configured">Last.fm belum disiapkan di build ini</string>
+    <string name="lastfm_not_configured_subtitle">Tambahkan API key dan secret Last.fm ke build untuk bisa masuk</string>
+    <string name="listenbrainz_token_invalid">Token ListenBrainz ditolak</string>
+    <string name="listenbrainz_token_invalid_subtitle">Periksa token lalu simpan lagi</string>
+    <string name="scrobble_pending">%1$d scrobble menunggu dikirim</string>
     <string name="scrobbling_paused_footer">Last.fm dan ListenBrainz dijeda untuk rilisan ini dan akan kembali nanti. Koneksi yang ada tetap tersimpan.</string>
     <string name="search_this_folder">Cari di folder ini</string>
     <string name="search_this_list">Cari di daftar ini</string>
@@ -1161,7 +1162,7 @@
     <string name="prefer_music_only">Utamakan versi musik saja</string>
     <string name="prefer_music_only_subtitle">Video musik diputar sebagai versi audionya, dan lagu berikutnya dalam antrean dikonversi lebih dulu agar Automix dan crossfade berfungsi</string>
     <string name="smart_version_alignment">Penyelarasan audio cerdas</string>
-    <string name="smart_version_alignment_subtitle">Menganalisis gelombang audio untuk mencocokkan momen pemutaran yang tepat</string>
+    <string name="smart_version_alignment_subtitle">Saat berganti versi lagu yang sama, samakan posisi putarnya</string>
 
     <string name="equalizer_footer">Membentuk suara di dalam Auva, sebelum mencapai sistem.</string>
 

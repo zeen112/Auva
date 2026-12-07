@@ -184,6 +184,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
+import com.music.bitchord.ui.theme.AppleMusicAccent
 import com.music.bitchord.ui.theme.ArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
@@ -1148,12 +1149,15 @@ private fun ReleaseHeader(
                     }
                     return@Row
                 }
-                CircleIconButton(
+                // Play + Shuffle side by side, Apple Music's pair: Play filled
+                // in the accent, Shuffle outlined beside it.
+                ActionPill(
                     icon = BitChordIcons.Shuffle,
-                    contentDescription = stringResource(R.string.shuffle),
+                    label = stringResource(R.string.shuffle),
                     onClick = onShuffle,
-                    haptic = Haptic.Resume,
+                    filled = false,
                     size = RELEASE_SIDE_BUTTON,
+                    modifier = Modifier.weight(1f),
                 )
                 ActionPill(
                     icon = BitChordIcons.Play,
@@ -1620,7 +1624,7 @@ private fun ActionRow(
     /** The artist header's subscribe state, or null where it isn't offered. */
     subscription: SubscriptionState? = null,
     onToggleSubscription: (() -> Unit)? = null,
-    /** Apple's fill for the Play circle; null leaves it white. */
+    /** Apple's fill for the Play circle; null leaves it the Apple Music accent. */
     playColor: Color? = null,
 ) {
     Row(
@@ -1642,7 +1646,7 @@ private fun ActionRow(
             onClick = onPlay,
             size = ARTIST_PLAY_BUTTON,
             iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
+            containerColor = playColor ?: AppleMusicAccent,
         )
 
         if (subscription != null) {
@@ -1669,10 +1673,11 @@ private fun ActionRow(
 }
 
 /**
- * A labelled pill in the release page's action row. [filled] is Play: white
- * with black content, so the primary action survives every palette, filling
- * whatever width the row leaves it. Otherwise it wears the light veil and glass
- * rim of the circles beside it — Shuffle, on a page with no Add to sit opposite.
+ * A labelled pill in the release page's action row. [filled] is Play: the
+ * Apple Music accent with white content, so the primary action survives every
+ * palette, filling whatever width the row leaves it. Otherwise it wears the
+ * light veil and glass rim of the circles beside it — Shuffle, on a page with
+ * no Add to sit opposite.
  */
 @Composable
 private fun ActionPill(
@@ -1686,14 +1691,14 @@ private fun ActionPill(
     // Resume rather than a flat tap: both start a queue, and the rising pair
     // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else MaterialTheme.colorScheme.onSurface
+    val content = if (filled) Color.White else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier
             .height(size)
             .clip(CircleShape)
             .then(
                 if (filled) {
-                    Modifier.background(Color.White)
+                    Modifier.background(AppleMusicAccent)
                 } else {
                     Modifier
                         .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)

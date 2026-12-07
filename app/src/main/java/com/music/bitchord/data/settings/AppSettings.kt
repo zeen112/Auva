@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.media3.common.Player
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
@@ -200,8 +201,8 @@ enum class SongSort {
  * @property size the island's size as a scale of its default.
  * @property cornerRadiusDp the island's corner radius in dp.
  * @property opacity the island's opacity, 0.5–1.
- * @property accentArgb the island's accent colour as ARGB; 0 follows the app
- *   theme's primary.
+ * @property accentArgb the island's accent colour as ARGB; 0 follows the
+ *   island's default cream accent.
  */
 enum class DynamicIslandPreset(
     val size: Float,
@@ -332,6 +333,14 @@ object AppSettings {
      * See [com.music.bitchord.playback.smart.TransitionPlanner].
      */
     val smartFadeEnabled = MutableStateFlow(false)
+
+    /**
+     * Advanced Automix: the DJ planner — beat-locked moves, filter rides and
+     * cuts between songs that will not blend — instead of the classic fixed
+     * overlap. On by default: it is what has been running all along (the
+     * switch used to be a hardcoded `true`).
+     */
+    val advancedAutomix = MutableStateFlow(true)
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
     val sleepTimerFadeOut = MutableStateFlow(true)
@@ -638,21 +647,8 @@ object AppSettings {
     /** The island's opacity, 0.5–1. */
     val dynamicIslandOpacity = MutableStateFlow(1f)
 
-    /** The island's accent colour as ARGB; 0 follows the app theme's primary. */
+    /** The island's accent colour as ARGB; 0 follows the island's default cream accent. */
     val dynamicIslandAccent = MutableStateFlow(0)
-
-    /**
-     * DJ AI penyiar: the device's text-to-speech introduces the next
-     * track out loud when a song changes. Off until the listener turns
-     * it on in Settings.
-     */
-    val djAnnouncerEnabled = MutableStateFlow(false)
-
-    /** The DJ AI voice's speed, 0.5–2.0. */
-    val djSpeechRate = MutableStateFlow(1.0f)
-
-    /** The DJ AI voice's pitch, 0.5–2.0. */
-    val djPitch = MutableStateFlow(1.0f)
 
     /** The ambient sound last picked in Mode Suasana. */
     val suasanaAmbience = MutableStateFlow(AmbienceSound.RAIN)
@@ -914,6 +910,16 @@ object AppSettings {
     val listenBrainzEnabled = MutableStateFlow(false)
     val listenBrainzToken = MutableStateFlow("")
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
+
+    /**
+     * Last.fm answered "invalid session key" (error 9) or "invalid API key"
+     * (error 10): the stored session is dead, the queue was dropped, and the
+     * user has to sign in again. In-memory only — a fresh drain re-detects it.
+     */
+    val lastfmAuthInvalid = MutableStateFlow(false)
+
+    /** ListenBrainz answered 401/403: the stored token was rejected. */
+    val listenBrainzTokenInvalid = MutableStateFlow(false)
     val spotifySpdcToken = MutableStateFlow("")
 
     // ── Discord Rich Presence ───────────────────────────────────────────
@@ -1158,6 +1164,7 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        advancedAutomix.value = prefs.getBoolean(KEY_ADVANCED_AUTOMIX, true)
         _autoMixArtwork.value = AutoMixArtworkPreferences(
             artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
@@ -1255,9 +1262,6 @@ object AppSettings {
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
         dynamicIslandAccent.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
-        djAnnouncerEnabled.value = prefs.getBoolean(KEY_DJ_ANNOUNCER_ENABLED, false)
-        djSpeechRate.value = prefs.getFloat(KEY_DJ_SPEECH_RATE, 1.0f).coerceIn(0.5f, 2.0f)
-        djPitch.value = prefs.getFloat(KEY_DJ_PITCH, 1.0f).coerceIn(0.5f, 2.0f)
         suasanaAmbience.value = runCatching {
             AmbienceSound.valueOf(
                 prefs.getString(KEY_SUASANA_AMBIENCE, null) ?: AmbienceSound.RAIN.name,
@@ -1530,6 +1534,11 @@ object AppSettings {
         }
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+    }
+
+    fun setAdvancedAutomix(value: Boolean) {
+        advancedAutomix.value = value
+        prefs.edit().putBoolean(KEY_ADVANCED_AUTOMIX, value).apply()
     }
 
     fun setAutoMixArtTransition(value: Boolean) {
@@ -1815,11 +1824,15 @@ object AppSettings {
      * well as recording the preset itself, so the sliders show what it did.
      */
     fun setDynamicIslandPreset(preset: DynamicIslandPreset) {
-        dynamicIslandPreset.value = preset
-        dynamicIslandSize.value = preset.size
-        dynamicIslandCornerRadius.value = preset.cornerRadiusDp
-        dynamicIslandOpacity.value = preset.opacity
-        dynamicIslandAccent.value = preset.accentArgb
+        // One snapshot for all five writes: five separate emissions would
+        // recompose every island observer five times for one tap.
+        Snapshot.withMutableSnapshot {
+            dynamicIslandPreset.value = preset
+            dynamicIslandSize.value = preset.size
+            dynamicIslandCornerRadius.value = preset.cornerRadiusDp
+            dynamicIslandOpacity.value = preset.opacity
+            dynamicIslandAccent.value = preset.accentArgb
+        }
         prefs.edit()
             .putString(KEY_DYNAMIC_ISLAND_PRESET, preset.name)
             .putFloat(KEY_DYNAMIC_ISLAND_SIZE, preset.size)
@@ -1855,23 +1868,6 @@ object AppSettings {
     fun setDynamicIslandAccent(value: Int) {
         dynamicIslandAccent.value = value
         prefs.edit().putInt(KEY_DYNAMIC_ISLAND_ACCENT, value).apply()
-    }
-
-    fun setDjAnnouncerEnabled(value: Boolean) {
-        djAnnouncerEnabled.value = value
-        prefs.edit().putBoolean(KEY_DJ_ANNOUNCER_ENABLED, value).apply()
-    }
-
-    fun setDjSpeechRate(value: Float) {
-        val coerced = value.coerceIn(0.5f, 2.0f)
-        djSpeechRate.value = coerced
-        prefs.edit().putFloat(KEY_DJ_SPEECH_RATE, coerced).apply()
-    }
-
-    fun setDjPitch(value: Float) {
-        val coerced = value.coerceIn(0.5f, 2.0f)
-        djPitch.value = coerced
-        prefs.edit().putFloat(KEY_DJ_PITCH, coerced).apply()
     }
 
     fun setSuasanaAmbience(value: AmbienceSound) {
@@ -2136,6 +2132,7 @@ object AppSettings {
     fun setLastfmSessionKey(value: String) {
         lastfmSessionKey.value = value
         putSecret(KEY_LASTFM_SESSION_KEY, value)
+        if (value.isNotBlank()) lastfmAuthInvalid.value = false
         // Disconnecting is a sign-out: the listens waiting to be delivered
         // belong to the account that just left and must not be sent under the
         // next one, nor left on disk for it to find.
@@ -2256,6 +2253,7 @@ object AppSettings {
     fun setListenBrainzToken(value: String) {
         listenBrainzToken.value = value
         putSecret(KEY_LISTENBRAINZ_TOKEN, value)
+        if (value.isNotBlank()) listenBrainzTokenInvalid.value = false
         if (value.isBlank()) ScrobbleRetry.clearListenBrainz()
     }
 
@@ -2649,6 +2647,7 @@ object AppSettings {
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
+    private const val KEY_ADVANCED_AUTOMIX = "advanced_automix"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
@@ -2713,9 +2712,6 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_CORNER_RADIUS = "dynamic_island_corner_radius"
     private const val KEY_DYNAMIC_ISLAND_OPACITY = "dynamic_island_opacity"
     private const val KEY_DYNAMIC_ISLAND_ACCENT = "dynamic_island_accent"
-    private const val KEY_DJ_ANNOUNCER_ENABLED = "dj_announcer_enabled"
-    private const val KEY_DJ_SPEECH_RATE = "dj_speech_rate"
-    private const val KEY_DJ_PITCH = "dj_pitch"
     private const val KEY_SUASANA_AMBIENCE = "suasana_ambience"
     private const val KEY_SUASANA_VOLUME = "suasana_volume"
     private const val KEY_SUASANA_MINUTES = "suasana_minutes"

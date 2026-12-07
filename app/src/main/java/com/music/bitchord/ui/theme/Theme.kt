@@ -25,10 +25,34 @@ import com.music.bitchord.data.settings.AppFont
 // spots (Replay's rank badge) that want that specific red regardless of theme.
 val AccentRed = Color(0xFFFA2D48)
 
+/**
+ * The Apple Music-style accent for Fase 4 part 2: Play/Shuffle fills and the
+ * active tab. The same red as [AccentRed] under its Figma name, so the
+ * Apple Music surfaces name what they mean instead of borrowing Replay's red.
+ * Deliberately an alias, not a second literal — one value to change.
+ */
+val AppleMusicAccent = AccentRed
+
+/** Auva's dark page colour — the same #121212 as the Dynamic Island's [IslandBackground]. */
+val AppleMusicDarkBackground = Color(0xFF121212)
+/** Auva's light page colour — the same #F5F4F0 as the Dynamic Island's [IslandCream]. */
+val AppleMusicLightBackground = Color(0xFFF5F4F0)
+
+/**
+ * The Dynamic Island's own palette. The island is always dark — a piece of
+ * the phone's own chrome, not a page — so these live here as the single
+ * source of truth instead of literals scattered through the island UI.
+ * [IslandCream] is both the text colour and the default accent: the dark
+ * theme's primary is plain white, which would read as unfinished next to it.
+ */
+val IslandBackground = Color(0xFF121212)
+val IslandCream = Color(0xFFF5F4F0)
+val IslandAccentDefault = Color(0xFFF5F4F0)
+
 private val DarkColors = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
-    background = Color.Black,
+    background = AppleMusicDarkBackground,
     onBackground = Color.White,
     surface = Color(0xFF0D0D0F),
     onSurface = Color.White,
@@ -40,7 +64,7 @@ private val DarkColors = darkColorScheme(
 private val LightColors = lightColorScheme(
     primary = Color.Black,
     onPrimary = Color.White,
-    background = Color.White,
+    background = AppleMusicLightBackground,
     onBackground = Color.Black,
     surface = Color(0xFFF7F7F9),
     onSurface = Color.Black,

@@ -4578,16 +4578,6 @@ class PlaybackService : MediaLibraryService() {
         publishWidgetState()
         loadLyricsForCurrentTrack()
         if (exoPlayer.isPlaying) startLyricsTicker()
-        // DJ AI: introduce the next track out loud, in the gap before it
-        // starts. Runs last, so an announcement never delays the
-        // bookkeeping above — and it pauses the player itself.
-        DjAnnouncer.maybeAnnounce(
-            context = this@PlaybackService,
-            player = exoPlayer,
-            song = newSong,
-            reason = reason,
-            alreadyAudible = alreadyAudible,
-        )
     }
 
     /** The background hunt for a better copy of whatever is playing. */
@@ -8671,7 +8661,6 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         crossfade?.cancelAutoMixVisual()
-        DjAnnouncer.shutdown()
         FocusSession.stop()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
@@ -8724,14 +8713,26 @@ class PlaybackService : MediaLibraryService() {
             if (lbEnabled && lbToken.isNotBlank()) {
                 val lastStart = listenBrainzStartMs
                 val lastDuration = player?.duration?.takeIf { it > 0 }
-                CoroutineScope(Dispatchers.IO).launch {
-                    ScrobbleRetry.submitListenBrainz(
-                        song = lastSong,
-                        startMs = lastStart,
-                        endMs = System.currentTimeMillis(),
-                        durationMs = lastDuration,
-                        primaryArtistOnly = AppSettings.listenBrainzPrimaryArtistOnly.value,
-                    )
+                // A listen counts only once it was actually listened to: a
+                // track killed three seconds in is not a finished listen.
+                // Same bar as Last.fm's — half the track, capped at four
+                // minutes, or 30 seconds when the duration is unknown.
+                val playedMs = System.currentTimeMillis() - lastStart
+                val minListenMs = if (lastDuration != null && lastDuration > 0) {
+                    minOf(lastDuration / 2, 240_000L)
+                } else {
+                    30_000L
+                }
+                if (playedMs >= minListenMs) {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        ScrobbleRetry.submitListenBrainz(
+                            song = lastSong,
+                            startMs = lastStart,
+                            endMs = System.currentTimeMillis(),
+                            durationMs = lastDuration,
+                            primaryArtistOnly = AppSettings.listenBrainzPrimaryArtistOnly.value,
+                        )
+                    }
                 }
             }
         }

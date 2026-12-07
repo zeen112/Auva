@@ -79,10 +79,11 @@ fun SearchField(
                 if (LocalSearchFieldOnSurface.current) {
                     Modifier.fillMaxHeight()
                 } else {
-                    // Fixed height prevents the row from growing when text is entered
+                    // Fixed height prevents the row from growing when text is entered.
+                    // A full pill, Apple Music's search field, not a rounded box.
                     Modifier
                         .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(percent = 50))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

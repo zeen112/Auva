@@ -24,6 +24,7 @@ import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import kotlin.math.roundToInt
 
@@ -53,6 +55,12 @@ fun AccountAndScrobblingScreen(
     val lastfmEnabled by AppSettings.lastfmEnabled.collectAsStateWithLifecycle()
     val lastfmUsername by AppSettings.lastfmUsername.collectAsStateWithLifecycle()
     val lastfmSessionKey by AppSettings.lastfmSessionKey.collectAsStateWithLifecycle()
+    val lastfmApiKey by AppSettings.lastfmApiKey.collectAsStateWithLifecycle()
+    val lastfmAuthInvalid by AppSettings.lastfmAuthInvalid.collectAsStateWithLifecycle()
+    val listenBrainzTokenInvalid by AppSettings.listenBrainzTokenInvalid.collectAsStateWithLifecycle()
+    // Diagnostics: how many listens are still waiting on the durable queue,
+    // so a failure stops being silent. Read once per visit, not per tick.
+    val pendingScrobbles = remember { ScrobbleRetry.pendingCount() }
     val lastfmScrobbleEnabled by AppSettings.lastfmScrobbleEnabled.collectAsStateWithLifecycle()
     val lastfmNowPlayingEnabled by AppSettings.lastfmNowPlaying.collectAsStateWithLifecycle()
     val lastfmPrimaryArtistOnly by AppSettings.lastfmPrimaryArtistOnly.collectAsStateWithLifecycle()
@@ -185,6 +193,15 @@ fun AccountAndScrobblingScreen(
                     },
                     onClick = onOpenListenBrainzLogin,
                 )
+                if (listenBrainzTokenInvalid) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Cloud,
+                        title = stringResource(R.string.listenbrainz_token_invalid),
+                        subtitle = stringResource(R.string.listenbrainz_token_invalid_subtitle),
+                        onClick = onOpenListenBrainzLogin,
+                    )
+                }
                 if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) {
                     RowDivider()
                     SettingsRow(
@@ -233,6 +250,30 @@ fun AccountAndScrobblingScreen(
                         }
                     },
                 )
+                if (lastfmAuthInvalid) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.lastfm_session_expired),
+                        subtitle = stringResource(R.string.lastfm_session_expired_subtitle),
+                        onClick = onOpenLastfmLogin,
+                    )
+                }
+                if (lastfmApiKey.isBlank()) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.lastfm_not_configured),
+                        subtitle = stringResource(R.string.lastfm_not_configured_subtitle),
+                    )
+                }
+                if (pendingScrobbles > 0) {
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.scrobble_pending, pendingScrobbles),
+                    )
+                }
                 if (lastfmEnabled && lastfmSessionKey.isNotBlank()) {
                     RowDivider()
                     SettingsRow(

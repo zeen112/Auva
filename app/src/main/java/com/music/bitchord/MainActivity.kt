@@ -165,6 +165,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.scrobbling.ListenBrainzManager
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.island.DynamicIsland
@@ -6228,15 +6229,37 @@ private fun BitChordApp(
 
         if (showListenBrainzLogin) {
             var tokenInput by remember { mutableStateOf(listenBrainzToken) }
+            var lbTokenError by remember { mutableStateOf<String?>(null) }
+            var lbTokenValidating by remember { mutableStateOf(false) }
             ListenBrainzTokenAlert(
                 hazeState = hazeState,
                 tokenInput = tokenInput,
-                onTokenInputChange = { tokenInput = it },
+                onTokenInputChange = { tokenInput = it; lbTokenError = null },
+                error = lbTokenError,
+                validating = lbTokenValidating,
                 onSave = {
-                    AppSettings.setListenBrainzToken(tokenInput.trim())
-                    showListenBrainzLogin = false
+                    val token = tokenInput.trim()
+                    if (token.isBlank()) return@ListenBrainzTokenAlert
+                    // The token is checked against ListenBrainz before it is
+                    // stored: a typo saved here used to fail silently, weeks
+                    // later, when the queue was discarded as unauthorised.
+                    lbTokenValidating = true
+                    lbTokenError = null
+                    scope.launch {
+                        try {
+                            if (ListenBrainzManager.validateToken(token)) {
+                                AppSettings.setListenBrainzToken(token)
+                                showListenBrainzLogin = false
+                            } else {
+                                lbTokenError =
+                                    context.getString(R.string.listenbrainz_token_invalid_subtitle)
+                            }
+                        } finally {
+                            lbTokenValidating = false
+                        }
+                    }
                 },
-                onDismiss = { showListenBrainzLogin = false },
+                onDismiss = { if (!lbTokenValidating) showListenBrainzLogin = false },
             )
         }
 

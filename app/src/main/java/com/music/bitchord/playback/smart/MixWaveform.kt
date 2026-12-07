@@ -99,9 +99,7 @@ object MixWaveform {
                 if (hi > high[bin]) high[bin] = hi
             }
         } ?: return null
-        normalize(low, 1f)
-        normalize(mid, 0.82f)
-        normalize(high, 0.5f)
+        normalize(low, mid, high)
         return Bands(low, mid, high, decodedFrom = decoded.second)
     }
 
@@ -163,15 +161,28 @@ object MixWaveform {
     }
 
     /**
-     * Scales a band so its loud passages reach [ceiling], judged by a high
-     * percentile rather than the single biggest peak, which one transient would
-     * otherwise set for the whole picture.
+     * Scales the three bands against one shared reference — the 97th
+     * percentile of all three together — so bar heights stay comparable
+     * across bands: a track with almost no bass must not draw a full-height
+     * low band. Each band keeps its own ceiling as a visual weight only
+     * (lows tallest, highs faintest), judged by a high percentile rather
+     * than the single biggest peak, which one transient would otherwise set
+     * for the whole picture.
      */
-    private fun normalize(band: FloatArray, ceiling: Float) {
-        val sorted = band.filter { it > 0f }.sorted()
-        if (sorted.isEmpty()) return
-        val reference = sorted[(sorted.size * 0.97).toInt().coerceAtMost(sorted.size - 1)]
+    private fun normalize(low: FloatArray, mid: FloatArray, high: FloatArray) {
+        val all = (low.asSequence() + mid.asSequence() + high.asSequence())
+            .filter { it > 0f }.sorted().toList()
+        if (all.isEmpty()) return
+        val reference = all[(all.size * 0.97).toInt().coerceAtMost(all.size - 1)]
         if (reference <= 1e-6f) return
-        for (index in band.indices) band[index] = (band[index] / reference * ceiling).coerceAtMost(ceiling * 1.08f)
+        scale(low, reference, 1f)
+        scale(mid, reference, 0.82f)
+        scale(high, reference, 0.5f)
+    }
+
+    private fun scale(band: FloatArray, reference: Float, ceiling: Float) {
+        for (index in band.indices) {
+            band[index] = (band[index] / reference * ceiling).coerceAtMost(ceiling * 1.08f)
+        }
     }
 }

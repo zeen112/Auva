@@ -117,8 +117,15 @@ class MixTransitionView(
     val fadeIn: FloatArray,
     /** Where in the blend, 0..1, the low end changes hands; negative when it does not. */
     val bassSwapAt: Float = -1f,
+    /**
+     * The two grids actually line up, so the beat grid belongs on both decks.
+     * False for a filter ride or plain crossfade: the outgoing grid drawn on
+     * the incoming deck would mark beats that are not there.
+     */
+    val beatmatched: Boolean = false,
 ) {
     fun withDecks(outgoing: MixDeck, incoming: MixDeck) = MixTransitionView(
         outgoing, incoming, outStart, outEnd, inStart, inEnd, beats, beatMarks, fadeOut, fadeIn, bassSwapAt,
+        beatmatched,
     )
 }

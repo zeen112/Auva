@@ -1181,7 +1181,9 @@ class CrossfadeController(
         val nextAnalysis = analysisFor(nextItem)
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
-        val advanced = true
+        // A real setting, not a hardcoded true: turning Advanced off restores
+        // the classic fixed-overlap planner.
+        val advanced = AppSettings.advancedAutomix.value
 
         val plan = planTransition(
             analysis = currentAnalysis,
@@ -2199,7 +2201,18 @@ class CrossfadeController(
     /** [view] with the decoded waveforms of [ids] in, and each deck marked while its own is still coming. */
     private fun withWaves(view: MixTransitionView, ids: Pair<String, String>?): MixTransitionView {
         fun MixDeck.with(wave: DeckWave?, id: String?): MixDeck {
-            val decoded = if (wave != null && wave.mediaId == id) {
+            // A seek that silently read from the top of the file hands back
+            // bins for the wrong minutes: check where the decoder really
+            // started before trusting them against this window's seconds.
+            // A failed seek is a failed decode — the deck shows "waveform
+            // unavailable" instead of a picture shifted by minutes, and the
+            // failure is recorded so the prefetch does not spin on it.
+            val seekOk = wave == null || wave.mediaId != id ||
+                abs(wave.bands.decodedFrom - wave.from) <= WAVE_SEEK_TOLERANCE_SECONDS
+            if (!seekOk && id != null) {
+                failedWaveAt[id] = SystemClock.elapsedRealtime()
+            }
+            val decoded = if (seekOk && wave != null && wave.mediaId == id) {
                 withWave(wave.bands.low, wave.bands.mid, wave.bands.high, wave.from, wave.to)
             } else {
                 this
@@ -2214,6 +2227,9 @@ class CrossfadeController(
 
     /** The media ids of the blend [AppSettings.smartMixView] is showing. */
     private var mixViewIds: Pair<String, String>? = null
+
+    /** What the live view was planned from, so a replan redraws it instead of leaving a stale frame. */
+    private var mixViewKey = ""
 
     /** The media ids of the pair [AppSettings.smartMixPreview] lays out. */
     private var mixPreviewIds: Pair<String, String>? = null
@@ -2256,7 +2272,11 @@ class CrossfadeController(
         val currentAnalysing = state.current == TrackAnalysisState.WAITING || state.current == TrackAnalysisState.ANALYSING
         val nextAnalysing = state.next == TrackAnalysisState.WAITING || state.next == TrackAnalysisState.ANALYSING
         val beatSeconds = if (currentAnalysis.isUsable) plan.beatSeconds else 0.0
-        val beats = if (beatSeconds > 0) (geometry.outSpan / beatSeconds).roundToInt() else 0
+        // The planner's own beat count, not a re-rounding of the span: the
+        // span is seconds, and rounding seconds to beats and beats to bars
+        // in turn is what printed "5 bar" for a 4.5-bar fade.
+        val beats = if (plan.transitionBeats > 0) plan.transitionBeats
+        else if (beatSeconds > 0) (geometry.outSpan / beatSeconds).roundToInt() else 0
 
         // Before the waveforms, so a decode that starts now is marked on the decks below.
         prefetchMixWaves(
@@ -2321,6 +2341,7 @@ class CrossfadeController(
                     planned.bassSwap -> planned.swapAtF
                     else -> -1f
                 },
+                beatmatched = plan.transitionStyle == TransitionStyle.DJ_BLEND,
             ),
             ids,
         )
@@ -2368,8 +2389,20 @@ class CrossfadeController(
         val outEnd = geometry.outEnd
         val outSpan = geometry.outSpan
         val beatSeconds = plan.beatSeconds
-        val beats = if (beatSeconds > 0) (outSpan / beatSeconds).roundToInt() else 0
+        // The planner's own beat count — see publishMixPreview.
+        val beats = if (plan.transitionBeats > 0) plan.transitionBeats
+        else if (beatSeconds > 0) (outSpan / beatSeconds).roundToInt() else 0
         val marks = beatMarks(outgoingAnalysis, outStart, outEnd, beatSeconds)
+        // The live view carries its plan's key, like the preview does: a
+        // replan that changes the anchors, tempo, key or gesture redraws
+        // the frame instead of leaving the old picture over the new blend.
+        // The plan is frozen when the blend is armed, so in practice this
+        // only ever dedupes a second publish of the same blend.
+        val key = "${outItem.mediaId}|${inItem.mediaId}|${round(outStart * 20)}|${round(outEnd * 20)}|" +
+            "${round(geometry.inStart * 20)}|$beats|${outgoingAnalysis.bpm}|${incomingAnalysis.bpm}|" +
+            "${outgoingAnalysis.key}|${incomingAnalysis.key}|${plan.transitionStyle}|${plan.bassSwap}"
+        if (key == mixViewKey && AppSettings.smartMixView.value != null) return
+        mixViewKey = key
         val wallSpan = (fadeMs * if (render.advanced) mediaRatio else 1.0).toFloat()
         val samples = MIX_VIEW_FADER_POINTS
         val fadeOut = FloatArray(samples) { outgoingLevel(it / (samples - 1f), wallSpan).coerceIn(0f, 1f) }
@@ -2410,6 +2443,7 @@ class CrossfadeController(
                 render.bassSwap -> render.swapAtF
                 else -> -1f
             },
+            beatmatched = plan.transitionStyle == TransitionStyle.DJ_BLEND,
         )
         republishWaves()
     }
@@ -2419,6 +2453,7 @@ class CrossfadeController(
         mixViewJob = null
         mixWavePair = null
         mixViewIds = null
+        mixViewKey = ""
         outgoingWave = null
         incomingWave = null
         pendingWaveIds.clear()
@@ -3035,7 +3070,14 @@ class CrossfadeController(
         if (plan != null && !plan.blocked && next != null && AppSettings.smartTransitionWindow.value != null) {
             val inSeconds = ((lastSmartPlanStartMs - player.currentPosition) / 1000.0).coerceAtLeast(0.0)
             val whenText = if (inSeconds > 0) "in ${ceil(inSeconds).toInt()} s" else "now"
-            val bars = if (plan.beatSeconds > 0) (plan.fadeSeconds / (4 * plan.beatSeconds)).roundToInt() else 0
+            // The planner's own beat count when it is a whole number of bars;
+            // a fade that is not whole bars reads as seconds, not a rounded-up bar count.
+            val bars = when {
+                plan.transitionBeats > 0 && plan.transitionBeats % 4 == 0 -> plan.transitionBeats / 4
+                plan.transitionBeats > 0 -> 0
+                plan.beatSeconds > 0 -> (plan.fadeSeconds / (4 * plan.beatSeconds)).roundToInt()
+                else -> 0
+            }
             val length = if (bars > 0) "$bars bars" else "${"%.1f".format(Locale.ROOT, plan.fadeSeconds)} s"
             val why = plan.policyReasons.firstOrNull()?.let { " · $it" }.orEmpty()
             val noLoop = loopRefusal?.let { " · no loop: $it" }.orEmpty()
@@ -3983,6 +4025,13 @@ class CrossfadeController(
         /** Waveform columns per second of audio in the mix popup, and a ceiling for very long windows. */
         const val MIX_WAVE_BINS_PER_SECOND = 40.0
         const val MIX_WAVE_MAX_BINS = 3_000
+
+        /**
+         * How far the decoder's real start may sit from the window it was
+         * asked for before the waveform is treated as a failed seek: a seek
+         * that silently read from the top of the file starts minutes away.
+         */
+        const val WAVE_SEEK_TOLERANCE_SECONDS = 1.0
 
         /** How far ahead of a transition its waveforms start decoding. */
         const val MIX_PREFETCH_MS = 30_000L

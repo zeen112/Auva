@@ -196,7 +196,9 @@ object LastFM {
         secret: String,
     ) {
         require(apiKey.isNotBlank() && secret.isNotBlank()) {
-            "Last.fm API credentials are not configured for this build"
+            "Last.fm API credentials are not configured for this build — " +
+                "the build has an empty API key/secret. Add LASTFM_API_KEY and LASTFM_SECRET " +
+                "to local.properties or GitHub Secrets and rebuild."
         }
         configure(
             endpoint = runtimeConfig.endpoint,

@@ -50,6 +50,21 @@ jobs:
       # but are no longer built or uploaded by this workflow.
       run: ./gradlew :app:assembleProdRelease
 
+    - name: Verify APK signature
+      # An unsigned release used to ship silently as
+      # "auva-prod-release-signed" whenever the keystore secret was missing.
+      # When a keystore is configured the APK must verify, or the job fails
+      # here instead of publishing it. Without a keystore the build is
+      # unsigned by design and the check is skipped, not failed.
+      run: |
+        APK=$(ls app/build/outputs/apk/prod/release/*.apk | head -n 1)
+        if [ -f keystore.properties ]; then
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | head -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+        else
+          echo "No keystore configured — skipping signature verification (APK is unsigned by design)."
+        fi
+
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:

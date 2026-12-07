@@ -70,6 +70,8 @@ fun ListenBrainzTokenAlert(
     onTokenInputChange: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    error: String? = null,
+    validating: Boolean = false,
 ) {
     AlertScaffold(hazeState = hazeState, onDismiss = onDismiss) {
         Column(
@@ -85,10 +87,10 @@ fun ListenBrainzTokenAlert(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = stringResource(R.string.listenbrainz_token_description),
+                text = error ?: stringResource(R.string.listenbrainz_token_description),
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             PillTextField(
@@ -100,7 +102,12 @@ fun ListenBrainzTokenAlert(
             )
         }
         AlertRule()
-        AlertAction(label = stringResource(R.string.save), emphasised = true, onClick = onSave)
+        AlertAction(
+            label = stringResource(R.string.save),
+            emphasised = true,
+            onClick = onSave,
+            enabled = !validating && tokenInput.isNotBlank(),
+        )
         AlertRule()
         AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onDismiss)
     }

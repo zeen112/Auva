@@ -35,6 +35,19 @@ val lastfmSecret: String = (
         ?: ""
     ).trim()
 
+// Deliberately a warning, not a failure: a fresh checkout without the
+// Last.fm secrets must still build (and ship, unsigned-Last.fm), because
+// failing the build would block every other fix landing with it. What the
+// warning buys is that nobody ships a release wondering why Last.fm login
+// always fails — and the Account screen says the same thing in the UI.
+if (lastfmApiKey.isBlank() || lastfmSecret.isBlank()) {
+    logger.warn(
+        "Last.fm API credentials are not configured (LASTFM_API_KEY/LASTFM_SECRET are empty): " +
+            "Last.fm login and scrobbling will be unavailable in this build. " +
+            "Add them to local.properties or the LASTFM_API_KEY / LASTFM_SECRET GitHub Secrets.",
+    )
+}
+
 /*
  * Where Listen Together's party server lives. Not a credential — it is a public
  * URL, and every device in a party has to be pointed at the same one — but it is
@@ -164,6 +177,12 @@ android {
                 storePassword = signing.getProperty("storePassword")
                 keyAlias = signing.getProperty("keyAlias")
                 keyPassword = signing.getProperty("keyPassword")
+                // Explicit rather than AGP's default: a silent default change
+                // must never ship a release signed with a weaker scheme.
+                // v3 rides along for key rotation later; it costs nothing now.
+                v1SigningEnabled = true
+                v2SigningEnabled = true
+                v3SigningEnabled = true
             }
         }
     }

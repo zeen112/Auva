@@ -102,6 +102,23 @@ class AdvancedAutomixPlannerTest {
     }
 
     @Test
+    fun aKeyClashDowngradesToDjAssistedWithShortSweep() {
+        // The listener's pair: 110 BPM 8A (A minor) into 103 BPM 5A (C minor).
+        // The stretch can meet the tempo, but the keys clash by three
+        // semitones, so this must never be a beat-matched blend: a
+        // DJ-assisted filter sweep, at most 8 beats, however calm the join.
+        val current = track("perunggu", 110.0, "A minor", vocal = 0.1)
+        val next = track("sal-priadi", 103.0, "C minor", vocal = 0.1)
+        val verdict = assessTransitionTier(current, next, advanced = true)
+        assertEquals(TransitionTier.DJ_ASSISTED, verdict.tier)
+        assertTrue("key-clash" in verdict.reasons)
+        val plan = plan(current, next, advanced = true)
+        assertEquals(TransitionStyle.DJ_FILTER, plan.transitionStyle)
+        assertEquals(FilterTransitionVariant.SWEEP, plan.filterVariant)
+        assertTrue(plan.transitionBeats <= 8, "clashing keys get at most 8 beats: ${plan.transitionBeats}")
+    }
+
+    @Test
     fun aTempoOnlyMismatchIsStillFiltered() {
         val current = track("a", 120.0, "C major", vocal = 0.1)
         val next = track("b", 94.0, "C major", vocal = 0.1)
