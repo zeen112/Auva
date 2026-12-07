@@ -1,0 +1,44 @@
+# Auva Listen Together — Cloudflare Workers + Durable Objects
+#
+# Pengganti backend Go di Render (backend/, deploy Render Free) untuk fitur
+# Dengar Bersama. Protokol wire-nya IDENTIK dengan backend Go, jadi aplikasi
+# Android tidak perlu berubah — cukup arahkan servernya ke URL Worker ini.
+#
+# Deploy:  cd backend/cloudflare && npm install && npx wrangler deploy
+# Lihat docs/LISTEN-TOGETHER-CLOUDFLARE.md (root repo) untuk panduan lengkap.
+
+name = "auva-listen-together"
+main = "src/index.ts"
+
+# Tanggal kompatibilitas API Workers. Jangan dimundurkan; menaikkannya boleh
+# saat Wrangler memintanya (cek `wrangler deploy` bila ada peringatan).
+compatibility_date = "2026-12-07"
+
+# Terbitkan ke <nama>.<subdomain>.workers.dev (gratis, tanpa kartu).
+workers_dev = true
+
+[vars]
+# Interval heartbeat state (ms). Sama dengan JAM_STATE_HEARTBEAT_MS di Go.
+# Menaikkannya menghemat jatah request Free plan, tapi membuat client lebih
+# lambat menyadari frame yang hilang (lihat README soal anggaran).
+HEARTBEAT_MS = "5000"
+# Origin browser yang diizinkan, dipisah koma — HANYA untuk web player.
+# Client Android tidak mengirim Origin, jadi daftar ini boleh kosong.
+ALLOWED_ORIGINS = ""
+# Batas pembuatan party per IP per menit (sama dengan JAM_CREATE_RATE_PER_MINUTE).
+CREATE_RATE_PER_MINUTE = "2"
+
+[[durable_objects.bindings]]
+name = "PARTY_DO"
+class_name = "PartyDO"
+
+[[durable_objects.bindings]]
+name = "PRESENCE_DO"
+class_name = "PresenceDO"
+
+# Migrasi v1: kedua class di atas dibuat sebagai SQLite-backed Durable Objects.
+# PENTING: Free plan HANYA bisa membuat SQLite-backed DO (bukan KV-backed).
+# Jangan ganti ke `new_classes` (KV) tanpa pindah ke Workers Paid.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PartyDO", "PresenceDO"]

@@ -308,6 +308,8 @@ internal fun CreatePartySheet(
     avatarUrl: String?,
     nickname: String,
     onNicknameChange: (String) -> Unit,
+    partyName: String,
+    onPartyNameChange: (String) -> Unit,
     maxMembers: Int,
     onMaxMembersChange: (Int) -> Unit,
     busy: Boolean,
@@ -336,6 +338,16 @@ internal fun CreatePartySheet(
                 keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
             )
         }
+        Spacer(Modifier.height(14.dp))
+        PillTextField(
+            value = partyName,
+            onValueChange = onPartyNameChange,
+            placeholder = "Nama room (opsional)",
+            container = MaterialTheme.colorScheme.surfaceVariant,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+        )
         Spacer(Modifier.height(18.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

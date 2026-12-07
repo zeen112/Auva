@@ -209,7 +209,7 @@ enum class DynamicIslandPreset(
     val accentArgb: Int,
 ) {
     /** Standar / compact: a solid pill that stays out of the way. */
-    COMPACT(0.85f, 28, 0.96f, 0),
+    COMPACT(0.80f, 28, 0.96f, 0),
 
     /** iPhone / liquid glass: translucent, with a bright rim and a soft sheen. */
     LIQUID_GLASS(1.0f, 28, 0.78f, 0),

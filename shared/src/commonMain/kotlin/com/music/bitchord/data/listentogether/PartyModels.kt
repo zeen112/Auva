@@ -113,6 +113,8 @@ data class PartyQueue(
 @Serializable
 data class PartySnapshot(
     val code: String = "",
+    /** A name the host chose for the room; empty means the code is the name. */
+    val name: String = "",
     val createdAtMs: Long = 0,
     val maxMembers: Int = 5,
     /**
@@ -138,6 +140,7 @@ data class PartySnapshot(
 @Serializable
 data class PartyPreview(
     val code: String = "",
+    val name: String = "",
     val hostName: String = "",
     val memberCount: Int = 0,
     val maxMembers: Int = 5,
@@ -179,6 +182,8 @@ data class JoinRequest(
     val avatarUrl: String? = null,
     val maxMembers: Int? = null,
     val autoplayEnabled: Boolean? = null,
+    /** Optional room name; the party code is still the identity. */
+    val name: String? = null,
 )
 
 @Serializable

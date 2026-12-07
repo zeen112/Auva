@@ -167,6 +167,8 @@ object ListenTogether {
 
     data class State(
         val code: String? = null,
+        /** The host's name for the room, or empty when it is just the code. */
+        val name: String = "",
         val you: PartyMember? = null,
         val members: List<PartyMember> = emptyList(),
         val maxMembers: Int = 5,
@@ -822,11 +824,11 @@ object ListenTogether {
 
     // ------------------------------------------------------------ joining --
 
-    suspend fun createParty(nickname: String = nickname(), maxMembers: Int = 5): Result<String> = switchMutex.withLock {
+    suspend fun createParty(nickname: String = nickname(), maxMembers: Int = 5, partyName: String = ""): Result<String> = switchMutex.withLock {
         val primary = effectiveIdleServerBase()
         val primaryNormalized = resolveHttpBase(primary)
         val attempt = runCatching {
-            doCreateOnServer(primaryNormalized, nickname, maxMembers)
+            doCreateOnServer(primaryNormalized, nickname, maxMembers, partyName)
         }
 
         if (attempt.isSuccess) {
@@ -839,7 +841,7 @@ object ListenTogether {
             Log.w(TAG, "createParty failed on custom server, falling back to default: ${redact(failure.message)}")
             val fallbackNormalized = resolveHttpBase(defaultServer)
             val fallbackAttempt = runCatching {
-                doCreateOnServer(fallbackNormalized, nickname, maxMembers)
+                doCreateOnServer(fallbackNormalized, nickname, maxMembers, partyName)
             }
             if (fallbackAttempt.isSuccess) {
                 return@withLock Result.success(fallbackAttempt.getOrThrow())
@@ -848,7 +850,7 @@ object ListenTogether {
             if (isEligibleForFallback(fallbackFailure)) {
                 Log.w(TAG, "createParty failed on default server, trying legacy: ${redact(fallbackFailure.message)}")
                 val legacyAttempt = runCatching {
-                    doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers)
+                    doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers, partyName)
                 }
                 if (legacyAttempt.isSuccess) {
                     return@withLock Result.success(legacyAttempt.getOrThrow())
@@ -863,7 +865,7 @@ object ListenTogether {
         if (normalizeServerBase(primary) == defaultServer && isEligibleForFallback(failure)) {
             Log.w(TAG, "createParty failed on default server, trying legacy: ${redact(failure.message)}")
             val legacyAttempt = runCatching {
-                doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers)
+                doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers, partyName)
             }
             if (legacyAttempt.isSuccess) {
                 return@withLock Result.success(legacyAttempt.getOrThrow())
@@ -874,7 +876,7 @@ object ListenTogether {
         Result.failure(failure)
     }
 
-    private suspend fun doCreateOnServer(serverBase: String, nickname: String, maxMembers: Int): String {
+    private suspend fun doCreateOnServer(serverBase: String, nickname: String, maxMembers: Int, partyName: String): String {
         val who = identity(nickname, serverBase) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
         val membership = post(
@@ -882,6 +884,7 @@ object ListenTogether {
             JoinRequest(
                 who.userId, who.deviceId, who.name, who.avatar, maxMembers,
                 autoplayEnabled = AppSettings.autoplay.value,
+                name = partyName.trim().take(40).ifBlank { null },
             ),
         )
 
@@ -893,6 +896,7 @@ object ListenTogether {
             clock.reset()
             _state.value = State(
                 code = membership.code,
+                name = membership.party.name,
                 you = membership.you,
                 members = membership.party.members,
                 maxMembers = membership.party.maxMembers,
@@ -949,6 +953,7 @@ object ListenTogether {
             clock.reset()
             _state.value = State(
                 code = membership.code,
+                name = membership.party.name,
                 you = membership.you,
                 members = membership.party.members,
                 maxMembers = membership.party.maxMembers,
@@ -1084,6 +1089,7 @@ object ListenTogether {
                 clock.reset()
                 _state.value = State(
                     code = membership.code,
+                    name = membership.party.name,
                     you = membership.you,
                     members = membership.party.members,
                     maxMembers = membership.party.maxMembers,
@@ -1377,6 +1383,7 @@ object ListenTogether {
                 }
                 _state.update { it.copy(
                     code = party.code,
+                    name = party.name,
                     you = you ?: it.you,
                     members = party.members,
                     maxMembers = party.maxMembers,

@@ -309,11 +309,21 @@ class DynamicIslandService : Service(), DynamicIslandHost {
 
     /** Called by the UI when the island expands or collapses. */
     override fun onExpandedChanged(expanded: Boolean) {
-        // The window is wrap-content in both states, so the morph is drawn by
-        // Compose alone: re-laying the window out mid-animation is what made
-        // the collapse jump.
         this.expanded = expanded
+        // Open: make the window big enough *before* the first frame, so the
+        // whole morph happens inside Compose with no WindowManager relayout
+        // mid-animation. Close: keep that room until the animation has
+        // finished, then shrink back to wrap-content.
+        if (expanded) {
+            applyParams()
+        } else {
+            mainHandler.postDelayed({
+                if (!this.expanded) applyParams()
+            }, ISLAND_COLLAPSE_SETTLE_MS)
+        }
     }
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Called by the UI as the island is dragged. */
     override fun onDrag(dx: Float, dy: Float) {
@@ -385,10 +395,15 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         }
         return WindowManager.LayoutParams(
             // Full width so a growing island never asks WindowManager to
-            // re-measure horizontally; height still wraps so touches below
-            // the island keep falling through to the app underneath.
+            // re-measure horizontally. Expanded gets a reserved strip tall
+            // enough for the card; collapsed wraps, so touches below the pill
+            // keep falling through to the app underneath.
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (expanded) {
+                (EXPANDED_WINDOW_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+            } else {
+                WindowManager.LayoutParams.WRAP_CONTENT
+            },
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // Not focusable, and touches outside the window fall through to
             // the app underneath: the island must never swallow a tap meant
@@ -481,6 +496,12 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         private const val NOTIFICATION_ID = 4401
         private const val CHANNEL_ID = "dynamic_island"
         const val EQ_BARS = 5
+
+        /** Room the expanded card needs, reserved up front so the morph never resizes the window. */
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 260f
+
+        /** One animation's worth of slack before the collapsed window shrinks again. */
+        private const val ISLAND_COLLAPSE_SETTLE_MS = 300L
 
         /** Sent by [DynamicIsland.repostNotification]; handled in [onStartCommand]. */
         const val ACTION_REPOST_NOTIFICATION = "com.music.bitchord.island.REPOST_NOTIFICATION"

@@ -179,19 +179,40 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             AnimatedContent(
                 targetState = expanded && song != null,
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = spring(stiffness = 320f, dampingRatio = 0.92f),
-                        )) togetherWith
-                        (fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                            scaleOut(
-                                targetScale = 0.99f,
-                                animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            )) using
-                        SizeTransform(clip = false) { _, _ ->
-                            spring(stiffness = 300f, dampingRatio = 0.92f)
-                        }
+                    if (targetState) {
+                        // Opening: one spring for both the card and the chip
+                        // around it, damped just enough to settle without a
+                        // bounce that reads as a jump.
+                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(stiffness = 350f, dampingRatio = 0.8f),
+                            )) togetherWith
+                            (fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                                scaleOut(
+                                    targetScale = 0.99f,
+                                    animationSpec = tween(140, easing = FastOutSlowInEasing),
+                                )) using
+                            SizeTransform(clip = true) { _, _ ->
+                                spring(stiffness = 350f, dampingRatio = 0.8f)
+                            }
+                    } else {
+                        // Closing is quicker: there is less to look at, and
+                        // lingering over an empty pill feels sluggish.
+                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.98f,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                            )) togetherWith
+                            (fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                scaleOut(
+                                    targetScale = 0.98f,
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                )) using
+                            SizeTransform(clip = true) { _, _ ->
+                                tween(180, easing = FastOutSlowInEasing)
+                            }
+                    }
                 },
                 label = "islandMorph",
             ) { showExpanded ->

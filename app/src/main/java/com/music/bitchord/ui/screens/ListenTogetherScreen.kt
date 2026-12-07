@@ -156,6 +156,7 @@ fun ListenTogetherScreen(
     var failure by remember { mutableStateOf<String?>(null) }
     var nickname by remember { mutableStateOf(ListenTogether.nickname()) }
     var maxMembers by remember { mutableIntStateOf(5) }
+    var partyName by remember { mutableStateOf("") }
     var pendingServerSwitchInvite by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sheet by remember { mutableStateOf<PartySheet?>(null) }
 
@@ -362,6 +363,8 @@ fun ListenTogetherScreen(
                         nickname = it.take(80)
                         ListenTogether.setNickname(nickname)
                     },
+                    partyName = partyName,
+                    onPartyNameChange = { partyName = it.take(40) },
                     maxMembers = maxMembers,
                     onMaxMembersChange = { maxMembers = it.coerceIn(2, 10) },
                     busy = busy,
@@ -371,7 +374,7 @@ fun ListenTogetherScreen(
                         busy = true
                         failure = null
                         scope.launch {
-                            failure = ListenTogether.createParty(nickname, maxMembers)
+                            failure = ListenTogether.createParty(nickname, maxMembers, partyName)
                                 .exceptionOrNull()?.message
                             busy = false
                             if (failure == null) showInviteAfterCreate()
@@ -803,9 +806,18 @@ private fun InAParty(
     onKick: (String) -> Unit,
 ) {
     SettingsGroup(
-        header = stringResource(R.string.listen_together_code),
+        header = state.name.ifBlank { stringResource(R.string.listen_together_code) },
         footer = stringResource(R.string.listen_together_code_footer),
     ) {
+        if (state.name.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.listen_together_code),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
         Text(
             text = state.code.orEmpty(),
             style = MaterialTheme.typography.displaySmall,
