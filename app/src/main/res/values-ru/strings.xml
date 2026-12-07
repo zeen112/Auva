@@ -102,9 +102,9 @@
     <string name="account_integrations">Аккаунт и интеграции</string>
     <string name="youtube_premium_audio">Звук YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">У меня есть Premium: воспроизводить Opus повышенного качества ~256 кбит/с вместо стандартных 160 кбит/с</string>
-    <string name="account_scrobbling">Аккаунт и скробблинг</string>
+    
     <string name="rich_presence">Rich Presence</string>
-    <string name="scrobbling">Скробблинг</string>
+    
     <string name="now_playing">Сейчас играет</string>
     <string name="selected">Выбрано</string>
     <string name="password">Пароль</string>
@@ -415,14 +415,14 @@
         <item quantity="many">Журнал скопирован · %1$d строк</item>
     </plurals>
     <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
-    <string name="lastfm_login">Вход в Last.fm</string>
-    <string name="lastfm_login_description">Войдите в свой аккаунт Last.fm, чтобы включить скробблинг.</string>
-    <string name="lastfm_now_playing_subtitle">Обновляет Last.fm информацией о том, что вы сейчас слушаете</string>
+    
+    
+    
     <string name="lead_with_song">Сначала песня</string>
     <string name="lead_with_song_subtitle">Помещает название на жирную строку вместо исполнителя</string>
     <string name="like">Нравится</string>
-    <string name="listenbrainz_token">Токен ListenBrainz</string>
-    <string name="listenbrainz_token_description">Вставьте токен пользователя ListenBrainz, чтобы включить скробблинг.</string>
+    
+    
     <string name="listening_history">История прослушивания</string>
     <string name="lyrics_sources_order">Источники пробуются в этом порядке. Перетащите, чтобы изменить порядок. Побеждает первый источник с текстом, если только не приоритизирован текст по слогам.</string>
     <string name="max_delay">Максимальная задержка</string>
@@ -462,13 +462,13 @@
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
     <string name="saved_to_youtube_music_account">Сохранено в вашем аккаунте YouTube Music</string>
-    <string name="scrobble_delay">Задержка скробблинга</string>
-    <string name="scrobble_delay_subtitle">Насколько далеко в песню скробблить</string>
-    <string name="scrobble_timing">Время скробблинга</string>
-    <string name="scrobble_tracks">Скробблить треки</string>
-    <string name="scrobble_tracks_subtitle">Записывать прослушивания в вашу ленту Last.fm</string>
-    <string name="scrobbling_footer">Отправляйте свои прослушивания в Last.fm и ListenBrainz.</string>
-    <string name="scrobbling_paused_footer">Last.fm и ListenBrainz приостановлены для этого релиза и вернутся позже. Существующие подключения остаются сохранёнными.</string>
+    
+    
+    
+    
+    
+    
+    
     <string name="search_this_folder">Искать в этой папке</string>
     <string name="search_this_list">Искать в этом списке</string>
     <string name="second_button">Вторая кнопка</string>
@@ -961,9 +961,9 @@
 
     <string name="revert_to_original">Вернуть оригинал</string>
 
-    <string name="scrobble_primary_artist_only">Скробблить только основного исполнителя</string>
+    
 
-    <string name="scrobble_primary_artist_only_subtitle">Использовать первого исполнителя при наличии нескольких</string>
+    
 
     <string name="select_all">Выбрать все</string>
 

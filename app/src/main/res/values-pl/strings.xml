@@ -95,9 +95,9 @@
     <string name="account_integrations">Konto i integracje</string>
     <string name="youtube_premium_audio">Dźwięk YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">Mam Premium: odtwarzaj Opus wyższej jakości ~256 kb/s zamiast standardowych 160 kb/s</string>
-    <string name="account_scrobbling">Konto i scrobbling</string>
+    
     <string name="rich_presence">Status na Discordzie</string>
-    <string name="scrobbling">Scrobbling</string>
+    
     <string name="now_playing">Teraz odtwarzane</string>
     <string name="selected">Wybrano</string>
     <string name="password">Hasło</string>
@@ -358,14 +358,14 @@
     <string name="song_count_with_duration">%1$s, %2$s</string>
     <string name="song_count_with_hours_minutes">%1$s, %2$s %3$d minut</string>
     <string name="integrate_spotify_canvas">Skonfiguruj Spotify Canvas</string>
-    <string name="lastfm_login">Logowanie do Last.fm</string>
-    <string name="lastfm_login_description">Zaloguj się za pomocą konta Last.fm, aby włączyć scrobbling.</string>
-    <string name="lastfm_now_playing_subtitle">Aktualizuj Last.fm tym, czego słuchasz</string>
+    
+    
+    
     <string name="lead_with_song">Podkreśl piosenkę</string>
     <string name="lead_with_song_subtitle">Umieszcza tytuł na pogrubionej linii zamiast artysty</string>
     <string name="like">Lubię</string>
-    <string name="listenbrainz_token">Token ListenBrainz</string>
-    <string name="listenbrainz_token_description">Wklej token użytkownika ListenBrainz, aby włączyć scrobbling.</string>
+    
+    
     <string name="listening_history">Historia odtwarzania</string>
     <string name="lyrics_sources_order">Źródła są sprawdzane w tej kolejności. Przeciągnij, aby zmienić ich kolejność. Pierwsze źródło z tekstami wygrywa, chyba że preferowane są teksty zsynchronizowane do sylab.</string>
     <string name="max_delay">Maksymalne opóźnienie</string>
@@ -405,13 +405,13 @@
     <string name="save_name">Zapisz nazwę</string>
     <string name="saved_to_downloads">Zapisano w Pobranych</string>
     <string name="saved_to_youtube_music_account">Zapisano na twoim koncie YouTube Music</string>
-    <string name="scrobble_delay">Opóźnienie scrobblingu</string>
-    <string name="scrobble_delay_subtitle">Jak daleko w piosence, aby to scrobblować</string>
-    <string name="scrobble_timing">Czasowanie scrobblingu</string>
-    <string name="scrobble_tracks">Scrobbluj utwory</string>
-    <string name="scrobble_tracks_subtitle">Zapisuj odtworzenia na swojej osi czasu Last.fm</string>
-    <string name="scrobbling_footer">Scrobbluj to, czego słuchasz, do Last.fm i ListenBrainz.</string>
-    <string name="scrobbling_paused_footer">Last.fm i ListenBrainz są wstrzymane w tej wersji i powrócą później. Istniejące połączenia pozostają zapisane.</string>
+    
+    
+    
+    
+    
+    
+    
     <string name="search_this_folder">Przeszukaj ten folder</string>
     <string name="search_this_list">Przeszukaj tę listę</string>
     <string name="second_button">Drugi przycisk</string>
@@ -971,9 +971,9 @@
 
     <string name="revert_to_original">Przywróć oryginał</string>
 
-    <string name="scrobble_primary_artist_only">Scrobbluj tylko głównego wykonawcę</string>
+    
 
-    <string name="scrobble_primary_artist_only_subtitle">Użyj pierwszego wykonawcy, gdy wymieniono kilku</string>
+    
 
     <string name="select_all">Zaznacz wszystko</string>
 

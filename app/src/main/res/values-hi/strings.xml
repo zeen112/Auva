@@ -92,9 +92,9 @@
     <string name="account_integrations">खाता और एकीकरण</string>
     <string name="youtube_premium_audio">YouTube Premium ऑडियो</string>
     <string name="youtube_premium_audio_subtitle">मेरे पास Premium है: सामान्य 160 kbps के बजाय उच्च गुणवत्ता वाला ~256 kbps Opus स्ट्रीम करें</string>
-    <string name="account_scrobbling">खाता और स्क्रॉबलिंग</string>
+    
     <string name="rich_presence">रिच प्रेज़ेंस</string>
-    <string name="scrobbling">स्क्रॉबलिंग</string>
+    
     <string name="now_playing">अभी चल रहा है</string>
     <string name="selected">चयनित</string>
     <string name="password">पासवर्ड</string>
@@ -396,14 +396,14 @@
         <item quantity="other">लॉग कॉपी किया गया · %1$d लाइनें</item>
     </plurals>
     <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
-    <string name="lastfm_login">Last.fm लॉगिन</string>
-    <string name="lastfm_login_description">स्क्रॉबलिंग चालू करने के लिए अपने Last.fm खाते से साइन इन करें।</string>
-    <string name="lastfm_now_playing_subtitle">आप जो सुन रहे हैं उससे Last.fm अपडेट करें</string>
+    
+    
+    
     <string name="lead_with_song">गाने को आगे रखें</string>
     <string name="lead_with_song_subtitle">कलाकार की जगह शीर्षक को बोल्ड लाइन पर रखता है</string>
     <string name="like">पसंद</string>
-    <string name="listenbrainz_token">ListenBrainz टोकन</string>
-    <string name="listenbrainz_token_description">स्क्रॉबलिंग चालू करने के लिए अपना ListenBrainz यूज़र टोकन पेस्ट करें।</string>
+    
+    
     <string name="listening_history">सुनने का इतिहास</string>
     <string name="lyrics_sources_order">स्रोत इसी क्रम में आज़माए जाते हैं। क्रम बदलने के लिए खींचें। जब तक सिलेबल लिरिक्स को प्राथमिकता न दी जाए, लिरिक्स वाला पहला स्रोत इस्तेमाल होता है।</string>
     <string name="max_delay">अधिकतम देरी</string>
@@ -443,13 +443,13 @@
     <string name="save_name">नाम सेव करें</string>
     <string name="saved_to_downloads">डाउनलोड्स में सेव किया गया</string>
     <string name="saved_to_youtube_music_account">आपके YouTube Music खाते में सेव किया गया</string>
-    <string name="scrobble_delay">स्क्रॉबल देरी</string>
-    <string name="scrobble_delay_subtitle">गाने में कितनी देर बाद उसे स्क्रॉबल करना है</string>
-    <string name="scrobble_timing">स्क्रॉबल टाइमिंग</string>
-    <string name="scrobble_tracks">ट्रैक स्क्रॉबल करें</string>
-    <string name="scrobble_tracks_subtitle">अपनी Last.fm टाइमलाइन पर प्ले लॉग करें</string>
-    <string name="scrobbling_footer">अपनी सुनी चीज़ों को Last.fm और ListenBrainz पर स्क्रॉबल करें।</string>
-    <string name="scrobbling_paused_footer">इस रिलीज़ के लिए Last.fm और ListenBrainz को रोक दिया गया है और वे बाद में वापस आएंगे। मौजूदा कनेक्शन सेव रहेंगे।</string>
+    
+    
+    
+    
+    
+    
+    
     <string name="search_this_folder">इस फ़ोल्डर में खोजें</string>
     <string name="search_this_list">इस लिस्ट में खोजें</string>
     <string name="second_button">दूसरा बटन</string>
@@ -933,9 +933,9 @@
 
     <string name="revert_to_original">मूल संस्करण पर वापस जाएं</string>
 
-    <string name="scrobble_primary_artist_only">केवल प्राथमिक कलाकार को स्क्रॉबल करें</string>
+    
 
-    <string name="scrobble_primary_artist_only_subtitle">कई कलाकार होने पर पहले कलाकार का उपयोग करें</string>
+    
 
     <string name="select_all">सभी चुनें</string>
 

@@ -87,9 +87,9 @@
     <string name="account_integrations">账号与集成</string>
     <string name="youtube_premium_audio">YouTube Premium 音频</string>
     <string name="youtube_premium_audio_subtitle">我有 Premium：串流更高音质的约 256 kbps Opus，而不是标准的 160 kbps</string>
-    <string name="account_scrobbling">账号与Scrobbling</string>
+    
     <string name="rich_presence">Rich Presence</string>
-    <string name="scrobbling">Scrobbling</string>
+    
     <string name="now_playing">正在播放</string>
     <string name="selected">已选择</string>
     <string name="password">密码</string>
@@ -382,14 +382,14 @@
         <item quantity="other">日志已复制 · %1$d 行</item>
     </plurals>
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
-    <string name="lastfm_login">Last.fm 登录</string>
-    <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
-    <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
+    
+    
+    
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>
     <string name="like">喜欢</string>
-    <string name="listenbrainz_token">ListenBrainz 令牌</string>
-    <string name="listenbrainz_token_description">粘贴你的 ListenBrainz 用户令牌以启用 Scrobbling。</string>
+    
+    
     <string name="listening_history">收听记录</string>
     <string name="lyrics_sources_order">系统会按此顺序尝试各个来源。拖动即可调整顺序。除非优先使用逐字歌词，否则会采用第一个找到歌词的来源。</string>
     <string name="max_delay">最大延迟</string>
@@ -429,13 +429,13 @@
     <string name="save_name">保存名称</string>
     <string name="saved_to_downloads">已保存到 Downloads</string>
     <string name="saved_to_youtube_music_account">已保存到你的 YouTube Music 账号</string>
-    <string name="scrobble_delay">Scrobble 延迟</string>
-    <string name="scrobble_delay_subtitle">歌曲播放到什么进度时进行 Scrobble</string>
-    <string name="scrobble_timing">Scrobble 时机</string>
-    <string name="scrobble_tracks">Scrobble 曲目</string>
-    <string name="scrobble_tracks_subtitle">将播放记录同步到你的 Last.fm 时间线</string>
-    <string name="scrobbling_footer">将你的收听记录 Scrobble 到 Last.fm 和 ListenBrainz。</string>
-    <string name="scrobbling_paused_footer">Last.fm 和 ListenBrainz 在此版本中已暂停，稍后会恢复。已有的连接仍会保留。</string>
+    
+    
+    
+    
+    
+    
+    
     <string name="search_this_folder">搜索此文件夹</string>
     <string name="search_this_list">搜索此列表</string>
     <string name="second_button">第二个按钮</string>
@@ -912,9 +912,9 @@
 
     <string name="revert_to_original">还原为原始版本</string>
 
-    <string name="scrobble_primary_artist_only">仅记录主要艺人</string>
+    
 
-    <string name="scrobble_primary_artist_only_subtitle">当曲目包含多位艺人时，仅使用第一位</string>
+    
 
     <string name="select_all">全选</string>
 
