@@ -77,6 +77,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.poster.BackgroundMode
+import com.music.bitchord.ui.poster.PosterArtwork
 import com.music.bitchord.ui.poster.GlassStyle
 import com.music.bitchord.ui.poster.PosterAspect
 import com.music.bitchord.ui.poster.PosterColor
@@ -579,10 +580,10 @@ private fun PhotoTab(
     SliderRow(SfIcons.GraphicEq, "Geser kiri-kanan", "${state.offsetX.roundToInt()}%", state.offsetX, { onChange(state.copy(offsetX = it)) }, -50f..50f, 0)
     SliderRow(SfIcons.GraphicEq, "Geser atas-bawah", "${state.offsetY.roundToInt()}%", state.offsetY, { onChange(state.copy(offsetY = it)) }, -50f..50f, 0)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PosterChip("Isi layar", state.fillScreen) { onChange(state.copy(fillScreen = true)) }
-        PosterChip("Tampilkan utuh", !state.fillScreen) { onChange(state.copy(fillScreen = false)) }
-        PosterChip("Putar", state.rotation != 0f) { onChange(state.copy(rotation = (state.rotation + 90f) % 360f)) }
-        PosterChip("Cermin", state.mirror) { onChange(state.copy(mirror = !state.mirror)) }
+        PosterChip("Isi layar", state.fillScreen, onClick = { onChange(state.copy(fillScreen = true)) })
+        PosterChip("Tampilkan utuh", !state.fillScreen, onClick = { onChange(state.copy(fillScreen = false)) })
+        PosterChip("Putar", state.rotation != 0f, onClick = { onChange(state.copy(rotation = (state.rotation + 90f) % 360f)) })
+        PosterChip("Cermin", state.mirror, onClick = { onChange(state.copy(mirror = !state.mirror)) })
     }
     Spacer(Modifier.height(16.dp))
     Text("Gerakan foto", style = MaterialTheme.typography.titleSmall)
@@ -601,7 +602,7 @@ private fun PhotoTab(
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PosterLight.entries.forEach { light ->
-            PosterChip(light.label, state.light == light) { onChange(state.copy(light = light)) }
+            PosterChip(light.label, state.light == light, onClick = { onChange(state.copy(light = light)) })
         }
     }
 }

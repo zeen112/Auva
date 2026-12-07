@@ -379,8 +379,8 @@ private fun drawBird(canvas: Canvas, x: Float, y: Float, size: Float) {
     }
     val path = Path().apply {
         moveTo(x - size, y)
-        quadraticTo(x - size / 2, y - size * 0.7f, x, y)
-        quadraticTo(x + size / 2, y - size * 0.7f, x + size, y)
+        quadTo(x - size / 2, y - size * 0.7f, x, y)
+        quadTo(x + size / 2, y - size * 0.7f, x + size, y)
     }
     canvas.drawPath(path, paint)
 }
