@@ -221,6 +221,15 @@ private fun IslandSettingsWidget() {
                 )
             }
         }
+        Text("Model", style = MaterialTheme.typography.labelMedium)
+        val shapeMode by AppSettings.islandShapeMode.collectAsState()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.music.bitchord.data.settings.IslandShapeMode.entries.forEach { option ->
+                ChoiceChip(option.label, shapeMode == option) {
+                    AppSettings.setIslandShapeMode(option)
+                }
+            }
+        }
         Text("Posisi manual (joystick)", style = MaterialTheme.typography.labelMedium)
         SliderRow("Geser X", "$offsetX dp", offsetX.toFloat(), -120f..120f) {
             AppSettings.setDynamicIslandOffsetX(it.roundToInt())

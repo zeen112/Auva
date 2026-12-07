@@ -378,6 +378,8 @@ class DynamicIslandService : Service(), DynamicIslandHost {
     private fun collapsedHeightPx(): Int = (40 * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
 
     private fun topMarginPx(): Int {
+        // Pony (notch): the island hangs from the top edge itself.
+        if (AppSettings.islandShapeMode.value == com.music.bitchord.data.settings.IslandShapeMode.NOTCH) return 0
         val minTop = 0
         val rect = displayCutoutRect()
         return if (rect != null) {

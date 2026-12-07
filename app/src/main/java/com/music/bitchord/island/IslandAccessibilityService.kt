@@ -136,6 +136,7 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
     }
 
     private fun topMargin(): Int {
+        if (AppSettings.islandShapeMode.value == com.music.bitchord.data.settings.IslandShapeMode.NOTCH) return 0
         val density = resources.displayMetrics.density
         val height = (40 * density * AppSettings.dynamicIslandSize.value).roundToInt()
         val cutout = cutoutRect()

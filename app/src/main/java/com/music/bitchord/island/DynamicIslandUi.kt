@@ -103,6 +103,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.IslandShapeMode
 import com.music.bitchord.data.settings.DynamicIslandPreset
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.rememberMediaController
@@ -152,6 +153,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
     val enabled by AppSettings.dynamicIslandEnabled.collectAsState()
+    val shapeMode by AppSettings.islandShapeMode.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
 
@@ -173,7 +175,31 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     BitChordTheme(darkTheme = true) {
         val accent =
             if (accentArgb == 0) IslandAccentDefault else Color(accentArgb)
-        val shape = RoundedCornerShape((cornerRadius * size).dp)
+        // The corner animates with the morph, like the reference's shape:
+        // it reads at draw time, so a state change repaints the outline
+        // instead of rebuilding the island.
+        val animatedCorner by animateDpAsState(
+            targetValue = (cornerRadius * size).dp,
+            animationSpec = tween(
+                durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
+                easing = IslandMorphEasing,
+            ),
+            label = "islandCorner",
+        )
+        val shape: Shape = remember(animatedCorner, shapeMode) {
+            if (shapeMode == IslandShapeMode.NOTCH) {
+                // "Pony": flat along the top edge like the pre-14 Pro notch,
+                // round only where it leaves the screen.
+                RoundedCornerShape(
+                    topStart = 0.dp,
+                    topEnd = 0.dp,
+                    bottomEnd = animatedCorner,
+                    bottomStart = animatedCorner,
+                )
+            } else {
+                RoundedCornerShape(animatedCorner)
+            }
+        }
         // Three looks, not six knobs: a solid pill, a liquid-glass one and a
         // frosted one. The sliders still tune size, radius and opacity under
         // whichever is picked.
@@ -205,14 +231,22 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
+            // Scene-based, like the reference: idle, capsule and card are
+            // three frames of the same island, so a song arriving morphs
+            // too instead of swapping layouts in place.
+            val scene = when {
+                expanded && song != null -> 2
+                song != null -> 1
+                else -> 0
+            }
             AnimatedContent(
-                targetState = expanded && song != null,
+                targetState = scene,
                 transitionSpec = {
                     // The reference's soft morph: the incoming content only
                     // drifts in by a twentieth of its height while fading,
                     // and the size itself is interpolated by SizeTransform.
                     // Nothing scales from the middle, nothing drops in.
-                    if (targetState) {
+                    if (targetState == 2) {
                         (fadeIn(tween(200, easing = IslandMorphEasing)) +
                             slideInVertically(
                                 animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
@@ -221,7 +255,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                             SizeTransform(clip = true) { _, _ ->
                                 tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)
                             }
-                    } else {
+                    } else if (initialState == 2) {
                         fadeIn(tween(200, easing = IslandMorphEasing)) togetherWith
                             (fadeOut(tween(150)) +
                                 slideOutVertically(
@@ -230,11 +264,20 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                             SizeTransform(clip = true) { _, _ ->
                                 tween(ISLAND_CLOSE_MS, easing = IslandMorphEasing)
                             }
+                    } else {
+                        (fadeIn(tween(200, easing = IslandMorphEasing)) +
+                            slideInVertically(
+                                animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
+                            ) { it / 18 }) togetherWith
+                            fadeOut(tween(160)) using
+                            SizeTransform(clip = true) { _, _ ->
+                                tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)
+                            }
                     }
                 },
                 label = "islandMorph",
-            ) { showExpanded ->
-                if (song == null) {
+            ) { showScene ->
+                if (showScene == 0) {
                     IdleIsland(
                         accent = accent,
                         shape = shape,
@@ -244,13 +287,13 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                         height = compactHeight,
                         onOpen = host::openApp,
                     )
-                } else if (showExpanded) {
+                } else if (showScene == 2) {
                     ExpandedIsland(
                         player = player,
                         controller = controller,
                         artwork = artwork,
                         accent = accent,
-                        shape = RoundedCornerShape((cornerRadius * size).dp),
+                        shape = shape,
                         background = background,
                         rim = rim,
                         size = size,
@@ -316,9 +359,26 @@ private fun IdleIsland(
         IslandWidget.STOPWATCH -> formatIslandMs(IslandWidgets.stopwatchMs())
         IslandWidget.BATTERY -> "$battery%"
     }
+    // Nothing playing: show the widget briefly, then shrink into the camera
+    // hole until only the pill over the lens remains.
+    var tucked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(1500)
+        tucked = true
+    }
+    val idleWidth by animateDpAsState(
+        targetValue = if (tucked) (30 * size).dp else (136 * size).dp,
+        animationSpec = tween(600, easing = IslandMorphEasing),
+        label = "idleWidth",
+    )
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (tucked) 0f else 1f,
+        animationSpec = tween(400, easing = IslandMorphEasing),
+        label = "idleAlpha",
+    )
     Row(
         modifier = Modifier
-            .widthIn(min = (92 * size).dp, max = (136 * size).dp)
+            .width(idleWidth)
             .height(height)
             .background(background, shape)
             .border(1.dp, rim, shape)
@@ -332,26 +392,31 @@ private fun IdleIsland(
                     },
                 )
             }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = if (tucked) 0.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size((18 * size).dp),
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            text = label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = IslandCream,
-            modifier = Modifier.weight(1f),
-        )
-        StaticEqBars(accent = accent, size = size)
+        Row(
+            Modifier.graphicsLayer(alpha = contentAlpha),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size((18 * size).dp),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = IslandCream,
+                modifier = Modifier.weight(1f),
+            )
+            StaticEqBars(accent = accent, size = size)
+        }
     }
 }
 
@@ -415,8 +480,8 @@ private fun MiniIsland(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(((if (active) 28 else 20) * size).dp)
-                .clip(RoundedCornerShape(((if (active) 8 else 6) * size).dp)),
+                .size(((if (active) 23 else 20) * size).dp)
+                .clip(RoundedCornerShape(((if (active) 6 else 6) * size).dp)),
         )
         // The capsule is artwork on the left and the wave on the right;
         // the title lives in the expanded card, as on the reference.

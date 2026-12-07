@@ -209,19 +209,28 @@ enum class DynamicIslandPreset(
     val accentArgb: Int,
 ) {
     /** Standar / compact: a solid pill that stays out of the way. */
-    COMPACT(0.80f, 28, 0.96f, 0),
+    COMPACT(0.90f, 28, 0.96f, 0),
 
     /** iPhone / liquid glass: translucent, with a bright rim and a soft sheen. */
-    LIQUID_GLASS(0.80f, 28, 0.78f, 0),
+    LIQUID_GLASS(0.90f, 28, 0.78f, 0),
 
     /** Frosted glass: a lighter, milky blur that lets the wallpaper through. */
-    FROSTED_GLASS(0.80f, 24, 0.68f, 0),
+    FROSTED_GLASS(0.90f, 24, 0.68f, 0),
 }
 
 /** Which overlay hosts the island: the plain app overlay, or accessibility above the shade. */
 enum class IslandHost(val label: String) {
     OVERLAY("Overlay"),
     ACCESSIBILITY("Aksesibilitas"),
+}
+
+/**
+ * The island's outline: a free-floating pill, or the flat-topped "Pony" (notch)
+ * shape that hangs from the top edge like the iPhone 14 and older.
+ */
+enum class IslandShapeMode(val label: String) {
+    PILL("Kapsul"),
+    NOTCH("Pony (Notch)"),
 }
 
 /** Where the Dynamic Island sits along the top edge. */
@@ -655,11 +664,14 @@ object AppSettings {
     /** Which host draws the island. Overlay by default; accessibility is opt-in. */
     val islandHost = MutableStateFlow(IslandHost.OVERLAY)
 
+    /** The island's outline. Shared by every theme; themes only change the material. */
+    val islandShapeMode = MutableStateFlow(IslandShapeMode.PILL)
+
     /** Where the island sits: the top edge's left, centre or right. */
     val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)
 
     /** The island's size as a scale of its default, 0.8–1.3. */
-    val dynamicIslandSize = MutableStateFlow(0.8f)
+    val dynamicIslandSize = MutableStateFlow(0.9f)
 
     /** The island's corner radius in dp, 0–32. */
     val dynamicIslandCornerRadius = MutableStateFlow(28)
@@ -1249,6 +1261,11 @@ object AppSettings {
         islandHost.value = runCatching {
             IslandHost.valueOf(prefs.getString(KEY_ISLAND_HOST, null) ?: IslandHost.OVERLAY.name)
         }.getOrDefault(IslandHost.OVERLAY)
+        islandShapeMode.value = runCatching {
+            IslandShapeMode.valueOf(
+                prefs.getString(KEY_ISLAND_SHAPE_MODE, null) ?: IslandShapeMode.PILL.name,
+            )
+        }.getOrDefault(IslandShapeMode.PILL)
         dynamicIslandPreset.value = runCatching {
             when (val stored = prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null)) {
                 null -> DynamicIslandPreset.COMPACT
@@ -1264,7 +1281,7 @@ object AppSettings {
                 prefs.getString(KEY_DYNAMIC_ISLAND_POSITION, null) ?: DynamicIslandPosition.TOP_CENTER.name,
             )
         }.getOrDefault(DynamicIslandPosition.TOP_CENTER)
-        dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.8f).coerceIn(0.8f, 1.3f)
+        dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.9f).coerceIn(0.8f, 1.3f)
         dynamicIslandCornerRadius.value =
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
@@ -1838,19 +1855,21 @@ object AppSettings {
         prefs.edit().putString(KEY_ISLAND_HOST, host.name).apply()
     }
 
+    /**
+     * Applies a theme: only the material (fill and rim) changes. Size, radius,
+     * opacity and accent are shared by every theme, so switching looks never
+     * moves the island the user dialled in.
+     */
     fun setDynamicIslandPreset(preset: DynamicIslandPreset) {
         dynamicIslandPreset.value = preset
-        dynamicIslandSize.value = preset.size
-        dynamicIslandCornerRadius.value = preset.cornerRadiusDp
-        dynamicIslandOpacity.value = preset.opacity
-        dynamicIslandAccent.value = preset.accentArgb
         prefs.edit()
             .putString(KEY_DYNAMIC_ISLAND_PRESET, preset.name)
-            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, preset.size)
-            .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, preset.cornerRadiusDp)
-            .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, preset.opacity)
-            .putInt(KEY_DYNAMIC_ISLAND_ACCENT, preset.accentArgb)
             .apply()
+    }
+
+    fun setIslandShapeMode(mode: IslandShapeMode) {
+        islandShapeMode.value = mode
+        prefs.edit().putString(KEY_ISLAND_SHAPE_MODE, mode.name).apply()
     }
 
     /** Back to the shipped island settings; the on/off switch is left alone. */
@@ -1858,22 +1877,24 @@ object AppSettings {
         dynamicIslandPreset.value = DynamicIslandPreset.COMPACT
         islandHost.value = IslandHost.OVERLAY
         dynamicIslandPosition.value = DynamicIslandPosition.TOP_CENTER
-        dynamicIslandSize.value = 0.8f
+        dynamicIslandSize.value = 0.9f
         dynamicIslandCornerRadius.value = 28
         dynamicIslandOpacity.value = 0.96f
         dynamicIslandAccent.value = 0
         dynamicIslandOffsetX.value = 0
         dynamicIslandOffsetY.value = 0
+        islandShapeMode.value = IslandShapeMode.PILL
         prefs.edit()
             .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.COMPACT.name)
             .putString(KEY_ISLAND_HOST, IslandHost.OVERLAY.name)
             .putString(KEY_DYNAMIC_ISLAND_POSITION, DynamicIslandPosition.TOP_CENTER.name)
-            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.8f)
+            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.9f)
             .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28)
             .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, 0.96f)
             .putInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
+            .putString(KEY_ISLAND_SHAPE_MODE, IslandShapeMode.PILL.name)
             .apply()
     }
 
@@ -2667,6 +2688,7 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
     private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
     private const val KEY_ISLAND_HOST = "island_host"
+    private const val KEY_ISLAND_SHAPE_MODE = "island_shape_mode"
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_X = "dynamic_island_offset_x"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_Y = "dynamic_island_offset_y"

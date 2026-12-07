@@ -3087,8 +3087,8 @@ internal fun SegmentedControl(
 
 /**
  * The island's three looks as a wrapping row of pills, the one in force
- * filled. Picking one writes its values into the size, corner, opacity and
- * accent settings below.
+ * filled. Picking one only changes the material; size, radius and opacity
+ * are shared by every theme.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
