@@ -1006,7 +1006,7 @@ private fun EqBars(
     val phases = List(5) { index ->
         transition.animateFloat(
             initialValue = 0.2f,
-            targetValue = if (gone) 0f else 1f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(380 + index * 110, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
