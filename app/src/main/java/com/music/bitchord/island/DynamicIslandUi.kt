@@ -1,5 +1,7 @@
 package com.music.bitchord.island
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.slideOutVertically
@@ -569,7 +571,7 @@ private fun ExpandedIsland(
                 fraction = sliderValue ?: smoothProgress,
                 playing = player.isPlaying,
                 color = accent,
-                size = size,
+                scale = size,
                 onDragFraction = {
                     sliderValue = it
                     onInteraction()
