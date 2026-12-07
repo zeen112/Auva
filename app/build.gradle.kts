@@ -180,9 +180,9 @@ android {
                 // Explicit rather than AGP's default: a silent default change
                 // must never ship a release signed with a weaker scheme.
                 // v3 rides along for key rotation later; it costs nothing now.
-                v1SigningEnabled = true
-                v2SigningEnabled = true
-                v3SigningEnabled = true
+                isV1SigningEnabled = true
+                isV2SigningEnabled = true
+                isV3SigningEnabled = true
             }
         }
     }
