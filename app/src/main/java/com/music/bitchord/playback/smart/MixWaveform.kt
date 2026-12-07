@@ -99,9 +99,7 @@ object MixWaveform {
                 if (hi > high[bin]) high[bin] = hi
             }
         } ?: return null
-        normalize(low, 1f)
-        normalize(mid, 0.82f)
-        normalize(high, 0.5f)
+        normalizeTogether(low, mid, high)
         return Bands(low, mid, high, decodedFrom = decoded.second)
     }
 
@@ -163,15 +161,25 @@ object MixWaveform {
     }
 
     /**
-     * Scales a band so its loud passages reach [ceiling], judged by a high
-     * percentile rather than the single biggest peak, which one transient would
-     * otherwise set for the whole picture.
+     * Scales all three bands against **one** reference, taken from their
+     * combined peaks.
+     *
+     * Normalising each band on its own made every picture look the same: the
+     * bass always filled its lane, whatever the track actually had down there,
+     * and a quiet hi-hat band was stretched until it looked as loud as the kick.
+     * One shared reference keeps their relative levels honest.
      */
-    private fun normalize(band: FloatArray, ceiling: Float) {
-        val sorted = band.filter { it > 0f }.sorted()
-        if (sorted.isEmpty()) return
-        val reference = sorted[(sorted.size * 0.97).toInt().coerceAtMost(sorted.size - 1)]
+    private fun normalizeTogether(low: FloatArray, mid: FloatArray, high: FloatArray) {
+        val all = ArrayList<Float>(low.size + mid.size + high.size)
+        for (band in arrayOf(low, mid, high)) for (value in band) if (value > 0f) all.add(value)
+        if (all.isEmpty()) return
+        all.sort()
+        val reference = all[(all.size * 0.97).toInt().coerceAtMost(all.size - 1)]
         if (reference <= 1e-6f) return
-        for (index in band.indices) band[index] = (band[index] / reference * ceiling).coerceAtMost(ceiling * 1.08f)
+        for (band in arrayOf(low, mid, high)) {
+            for (index in band.indices) {
+                band[index] = (band[index] / reference).coerceAtMost(1.08f)
+            }
+        }
     }
 }

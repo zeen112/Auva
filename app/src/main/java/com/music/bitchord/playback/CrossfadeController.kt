@@ -1181,7 +1181,7 @@ class CrossfadeController(
         val nextAnalysis = analysisFor(nextItem)
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
-        val advanced = true
+        val advanced = AppSettings.advancedAutomix.value
 
         val plan = planTransition(
             analysis = currentAnalysis,
@@ -2167,6 +2167,11 @@ class CrossfadeController(
                     val bands = runCatching { mixWaveform(item, durationMs, from, to, bins) }
                         .onFailure { Log.w(TAG, "mix waveform failed for ${item.mediaId}", it) }
                         .getOrNull()
+                        // A decoder that ignored the seek reads from the top of
+                        // the file; drawing that under this window would be a
+                        // picture of the wrong minute.
+                        ?.takeIf { kotlin.math.abs(it.decodedFrom - from) <= 1.0 }
+                        .also { if (it == null) Log.w(TAG, "mix waveform rejected for ${item.mediaId}: seek missed", null) }
                     Log.d(
                         TAG,
                         "mix waveform ${item.mediaId} " +
@@ -2256,7 +2261,8 @@ class CrossfadeController(
         val currentAnalysing = state.current == TrackAnalysisState.WAITING || state.current == TrackAnalysisState.ANALYSING
         val nextAnalysing = state.next == TrackAnalysisState.WAITING || state.next == TrackAnalysisState.ANALYSING
         val beatSeconds = if (currentAnalysis.isUsable) plan.beatSeconds else 0.0
-        val beats = if (beatSeconds > 0) (geometry.outSpan / beatSeconds).roundToInt() else 0
+        val beats = plan.transitionBeats.takeIf { it > 0 }
+            ?: if (beatSeconds > 0) (geometry.outSpan / beatSeconds).roundToInt() else 0
 
         // Before the waveforms, so a decode that starts now is marked on the decks below.
         prefetchMixWaves(
@@ -2368,7 +2374,8 @@ class CrossfadeController(
         val outEnd = geometry.outEnd
         val outSpan = geometry.outSpan
         val beatSeconds = plan.beatSeconds
-        val beats = if (beatSeconds > 0) (outSpan / beatSeconds).roundToInt() else 0
+        val beats = plan.transitionBeats.takeIf { it > 0 }
+            ?: if (beatSeconds > 0) (outSpan / beatSeconds).roundToInt() else 0
         val marks = beatMarks(outgoingAnalysis, outStart, outEnd, beatSeconds)
         val wallSpan = (fadeMs * if (render.advanced) mediaRatio else 1.0).toFloat()
         val samples = MIX_VIEW_FADER_POINTS

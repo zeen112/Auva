@@ -91,9 +91,7 @@
     <string name="account_integrations">Akun &amp; integrasi</string>
     <string name="youtube_premium_audio">Audio YouTube Premium</string>
     <string name="youtube_premium_audio_subtitle">Saya punya Premium: putar Opus berkualitas lebih tinggi ~256 kbps, bukan 160 kbps standar</string>
-    <string name="account_scrobbling">Akun &amp; scrobbling</string>
     <string name="rich_presence">Rich presence</string>
-    <string name="scrobbling">Scrobbling</string>
     <string name="now_playing">Sedang diputar</string>
     <string name="selected">Dipilih</string>
     <string name="password">Kata sandi</string>
@@ -296,12 +294,6 @@
     <string name="memory_created_on">Dibuat %1$s</string>
     <string name="memory_play">Putar</string>
     <string name="memory_delete">Hapus kartu</string>
-    <string name="dj_announcer">DJ AI Penyiar</string>
-    <string name="dj_announcer_subtitle">Memperkenalkan lagu berikutnya dengan suara — “Selanjutnya: …” — memakai text-to-speech perangkat. Tanpa jaringan, tanpa akun.</string>
-    <string name="dj_announce_next">Selanjutnya: %1$s oleh %2$s</string>
-    <string name="dj_announce_next_title_only">Selanjutnya: %1$s</string>
-    <string name="dj_speech_rate">Kecepatan suara</string>
-    <string name="dj_pitch">Nada suara</string>
     <string name="splash_skip">Lewati</string>
     <string name="hide_volume_bar">Sembunyikan bilah volume</string>
     <string name="hide_volume_bar_subtitle">Menghapus penggeser volume dari pemutar utama</string>
@@ -458,14 +450,9 @@
         <item quantity="other">Log disalin · %1$d baris</item>
     </plurals>
     <string name="integrate_spotify_canvas">Siapkan Spotify Canvas</string>
-    <string name="lastfm_login">Login Last.fm</string>
-    <string name="lastfm_login_description">Masuk dengan akun Last.fm Anda untuk mengaktifkan scrobbling.</string>
-    <string name="lastfm_now_playing_subtitle">Perbarui Last.fm dengan apa yang sedang Anda dengarkan</string>
     <string name="lead_with_song">Utamakan lagu</string>
     <string name="lead_with_song_subtitle">Menempatkan judul pada baris tebal, bukan artis</string>
     <string name="like">Suka</string>
-    <string name="listenbrainz_token">Token ListenBrainz</string>
-    <string name="listenbrainz_token_description">Tempel token pengguna ListenBrainz Anda untuk mengaktifkan scrobbling.</string>
     <string name="listening_history">Riwayat mendengarkan</string>
     <string name="lyrics_sources_order">Sumber dicoba dalam urutan ini. Seret untuk mengatur ulang urutannya. Sumber pertama yang memiliki lirik akan digunakan, kecuali lirik per suku kata diprioritaskan.</string>
     <string name="max_delay">Penundaan maksimum</string>
@@ -505,13 +492,6 @@
     <string name="save_name">Simpan nama</string>
     <string name="saved_to_downloads">Disimpan ke Unduhan</string>
     <string name="saved_to_youtube_music_account">Disimpan ke akun YouTube Music Anda</string>
-    <string name="scrobble_delay">Penundaan scrobble</string>
-    <string name="scrobble_delay_subtitle">Seberapa jauh ke dalam lagu untuk melakukan scrobble</string>
-    <string name="scrobble_timing">Waktu scrobble</string>
-    <string name="scrobble_tracks">Scrobble trek</string>
-    <string name="scrobble_tracks_subtitle">Catat putaran ke linimasa Last.fm Anda</string>
-    <string name="scrobbling_footer">Scrobble apa yang Anda dengarkan ke Last.fm dan ListenBrainz.</string>
-    <string name="scrobbling_paused_footer">Last.fm dan ListenBrainz dijeda untuk rilisan ini dan akan kembali nanti. Koneksi yang ada tetap tersimpan.</string>
     <string name="search_this_folder">Cari di folder ini</string>
     <string name="search_this_list">Cari di daftar ini</string>
     <string name="second_button">Tombol kedua</string>
@@ -990,10 +970,6 @@
     <string name="radio_started">Radio %1$s dimulai</string>
 
     <string name="revert_to_original">Kembalikan ke asli</string>
-
-    <string name="scrobble_primary_artist_only">Hanya scrobble artis utama</string>
-
-    <string name="scrobble_primary_artist_only_subtitle">Gunakan artis pertama jika ada beberapa artis yang dikreditkan</string>
 
     <string name="select_all">Pilih semua</string>
 

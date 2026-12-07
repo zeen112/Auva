@@ -384,7 +384,10 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             DynamicIslandPosition.TOP_RIGHT -> Gravity.END
         }
         return WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            // Full width so a growing island never asks WindowManager to
+            // re-measure horizontally; height still wraps so touches below
+            // the island keep falling through to the app underneath.
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // Not focusable, and touches outside the window fall through to
@@ -521,6 +524,7 @@ private class IslandVisualizer(
     private val onLive: (Boolean) -> Unit,
 ) {
     private var visualizer: Visualizer? = null
+    private var lastFrameAt = 0L
 
     fun start(sessionId: Int) {
         stop()
@@ -543,6 +547,12 @@ private class IslandVisualizer(
                         samplingRate: Int,
                     ) {
                         if (fft == null || fft.size < 4) return
+                        // The bars only need about 30 fps; dropping the rest
+                        // keeps the capture thread and the Compose invalidations
+                        // bounded on a busy device.
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastFrameAt < 33) return
+                        lastFrameAt = now
                         // The capture thread is not the main thread: an
                         // exception here is uncaught on it and takes the
                         // process down, so a malformed buffer only drops a

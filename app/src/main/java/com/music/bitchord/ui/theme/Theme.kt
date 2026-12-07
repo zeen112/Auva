@@ -22,13 +22,15 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
 
 // Apple Music's signature red. No longer the primary accent, but kept for the
-// spots (Replay's rank badge) that want that specific red regardless of theme.
-val AccentRed = Color(0xFFFA2D48)
+// spots (Replay's rank badge, the active tab) that want that specific red
+// regardless of theme.
+val AppleMusicAccent = Color(0xFFFA2D48)
+val AccentRed = AppleMusicAccent
 
 private val DarkColors = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
-    background = Color.Black,
+    background = Color(0xFF121212),
     onBackground = Color.White,
     surface = Color(0xFF0D0D0F),
     onSurface = Color.White,
@@ -40,7 +42,7 @@ private val DarkColors = darkColorScheme(
 private val LightColors = lightColorScheme(
     primary = Color.Black,
     onPrimary = Color.White,
-    background = Color.White,
+    background = Color(0xFFF5F4F0),
     onBackground = Color.Black,
     surface = Color(0xFFF7F7F9),
     onSurface = Color.Black,

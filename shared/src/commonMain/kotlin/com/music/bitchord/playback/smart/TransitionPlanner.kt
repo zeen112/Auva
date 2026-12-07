@@ -350,7 +350,19 @@ private fun keyDistance(left: String, right: String): Int? {
     return pitchDistance + if (leftMode != null && rightMode != null && leftMode != rightMode) 1 else 0
 }
 
-private fun harmonicallyCompatible(left: String, right: String): Boolean {
+private val CAMELOT = Regex("""(\d{1,2})([AB])""")
+
+internal fun harmonicallyCompatible(left: String, right: String): Boolean {
+    // Camelot codes first: 8A and 8B are the same key centre, and neighbouring
+    // numbers on the wheel are the classic harmonic move.
+    val leftCamelot = CAMELOT.matchEntire(left.trim().uppercase())
+    val rightCamelot = CAMELOT.matchEntire(right.trim().uppercase())
+    if (leftCamelot != null && rightCamelot != null) {
+        val leftNumber = leftCamelot.groupValues[1].toInt()
+        val rightNumber = rightCamelot.groupValues[1].toInt()
+        val wheelDistance = min((leftNumber - rightNumber + 12) % 12, (rightNumber - leftNumber + 12) % 12)
+        return wheelDistance <= 1
+    }
     val (leftIndex, leftMode) = splitKey(left)
     val (rightIndex, rightMode) = splitKey(right)
     if (leftIndex == null || rightIndex == null) return false
@@ -362,7 +374,7 @@ private fun harmonicallyCompatible(left: String, right: String): Boolean {
 
 /** A key the analyzer was not confident about is no key at all. */
 private fun trustedKey(analysis: TrackAnalysis): String =
-    if (analysis.key.isBlank() || analysis.keyConfidence < 0.25) "" else analysis.key
+    if (analysis.key.isBlank() || analysis.keyConfidence < 0.4) "" else analysis.key
 
 private fun nearestTimedValue(
     values: List<Double>,
@@ -1295,7 +1307,7 @@ private fun adaptiveOverlap(
         val distance = keyDistance(trustedKey(analysis), trustedKey(nextAnalysis))
         val vocalConflict = analysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY &&
             nextAnalysis.vocalProbability >= VOCAL_CONFLICT_PROBABILITY
-        if (!vocalConflict && (abs(1 - ratio) > 0.07 || (distance != null && distance > 4))) 16 else 8
+        if (!vocalConflict && abs(1 - ratio) > 0.07) 16 else 8
     } else {
         // Tempo alone keeps the long ride: the one-kick bass handover is what
         // stops two unmatched grids flamming. Unmatched fallbacks deliberately
@@ -1312,7 +1324,10 @@ private fun adaptiveOverlap(
         } else {
             16
         }
-        (base * energy).roundToInt().coerceIn(MIN_FADE_BEATS, MAX_ADVANCED_BEATS)
+        val beats = (base * energy).roundToInt().coerceIn(MIN_FADE_BEATS, MAX_ADVANCED_BEATS)
+        // A clashing key is mixed short whatever the energy: the longer the
+        // overlap, the longer the listener hears the two triads fight.
+        if (traits.keyClash) beats.coerceAtMost(8) else beats
     }
     val beatSeconds = 60 / currentBpm
     val minimumOverlap = if (currentBpm >= 140) AUTO_FAST_TRACK_MIN_SECONDS else AUTO_MIN_SECONDS
@@ -1690,7 +1705,7 @@ private fun mixPlan(
     val currentBpm = analysis.bpm.orZero()
     val nextBpm = nextAnalysis.bpm.orZero()
     val gridBeatSeconds = if (traits?.outgoingGrid == true) 60 / currentBpm else 0.0
-    val filterVariant = if (traits != null) {
+    val filterVariant = if (traits != null && !traits.keyClash) {
         fallbackVariantFor(analysis, nextAnalysis, mixAnchor, if (currentBpm > 0) 60 / currentBpm else 0.0)
     } else {
         FilterTransitionVariant.SWEEP
@@ -1706,7 +1721,7 @@ private fun mixPlan(
     val handoffBpm = if (currentBpm > 0) currentBpm else nextBpm
     // Advanced also blends any pair a speed-up matches on two trusted grids —
     // the 5-10% apart that used to be left to a filter ride.
-    val sameBeatBlend = (traits == null || incomingPlaybackRate >= 1.0) && (
+    val sameBeatBlend = traits?.keyClash != true && (traits == null || incomingPlaybackRate >= 1.0) && (
         currentBpm > 0 && nextBpm > 0 &&
             abs(1 - normalizedTempoRatio(currentBpm, nextBpm)) <= 0.05 &&
             (analysis.beatConfidence.orZero() >= 0.2 || nextAnalysis.beatConfidence.orZero() >= 0.2) ||

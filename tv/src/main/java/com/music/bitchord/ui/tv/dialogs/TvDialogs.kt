@@ -1178,37 +1178,6 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-fun TvScrobbleDialog(onDismiss: () -> Unit) {
-    val lastfmEnabled by AppSettings.lastfmEnabled.collectAsState()
-    val lastfmUser by AppSettings.lastfmUsername.collectAsState()
-    val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsState()
-    val listenBrainzToken by AppSettings.listenBrainzToken.collectAsState()
-
-    TvDialog(
-        title = "Scrobbling",
-        message = "Connect these on the Auva phone app; the TV uses the same accounts.",
-        onDismissRequest = onDismiss,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            TvListRow(
-                title = "Last.fm",
-                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else "Not Connected",
-                enabled = false,
-                onClick = {},
-            )
-            TvListRow(
-                title = "ListenBrainz",
-                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "Connected" else "Not Connected",
-                enabled = false,
-                onClick = {},
-            )
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        TvDialogButton(text = "OK", onClick = onDismiss, initialFocus = true)
-    }
-}
-
-@Composable
 fun TvAboutDialog(onDismiss: () -> Unit) {
     TvDialog(title = "Auva", message = "Version ${BuildConfig.VERSION_NAME}", onDismissRequest = onDismiss) {
         TvAppMark(size = 77.dp, modifier = Modifier.padding(bottom = 21.dp))

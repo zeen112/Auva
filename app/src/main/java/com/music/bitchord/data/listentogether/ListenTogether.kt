@@ -447,6 +447,13 @@ object ListenTogether {
     }
 
     const val CUSTOM_SERVER_TIMEOUT_MS = 6_000L
+    /**
+     * The old Render deployment, kept as a last-resort fallback: the Worker is
+     * the default now, but a free Worker or a bad deploy should not strand a
+     * party that the old server can still host.
+     */
+    const val LEGACY_FALLBACK_SERVER = "https://bitchord-listen-together.onrender.com"
+
     const val DEFAULT_SERVER_TIMEOUT_MS = 60_000L
 
     private var isScreenActive: Boolean = false
@@ -838,8 +845,29 @@ object ListenTogether {
                 return@withLock Result.success(fallbackAttempt.getOrThrow())
             }
             val fallbackFailure = fallbackAttempt.exceptionOrNull() ?: failure
+            if (isEligibleForFallback(fallbackFailure)) {
+                Log.w(TAG, "createParty failed on default server, trying legacy: ${redact(fallbackFailure.message)}")
+                val legacyAttempt = runCatching {
+                    doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers)
+                }
+                if (legacyAttempt.isSuccess) {
+                    return@withLock Result.success(legacyAttempt.getOrThrow())
+                }
+            }
             _state.update { it.copy(error = fallbackFailure.displayMessage()) }
             return@withLock Result.failure(fallbackFailure)
+        }
+
+        // The default itself failed: one try on the legacy server before
+        // giving up, on the same network-failure terms.
+        if (normalizeServerBase(primary) == defaultServer && isEligibleForFallback(failure)) {
+            Log.w(TAG, "createParty failed on default server, trying legacy: ${redact(failure.message)}")
+            val legacyAttempt = runCatching {
+                doCreateOnServer(resolveHttpBase(LEGACY_FALLBACK_SERVER), nickname, maxMembers)
+            }
+            if (legacyAttempt.isSuccess) {
+                return@withLock Result.success(legacyAttempt.getOrThrow())
+            }
         }
 
         _state.update { it.copy(error = failure.displayMessage()) }

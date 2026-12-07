@@ -111,6 +111,22 @@ class AdvancedAutomixPlannerTest {
     }
 
     @Test
+    fun aKeyClashDowngradesToDjAssistedWithShortSweep() {
+        // 8A against 5A: the tempi are close enough to stretch, but the keys
+        // are three steps apart on the wheel. That is not a confident blend.
+        val current = track("a", 110.0, "8A", vocal = 0.1)
+        val next = track("b", 103.0, "5A", vocal = 0.1)
+        val verdict = assessTransitionTier(current, next, advanced = true)
+        assertEquals(TransitionTier.DJ_ASSISTED, verdict.tier)
+        assertTrue("key-clash" in verdict.reasons)
+
+        val plan = plan(current, next, advanced = true)
+        assertEquals(TransitionStyle.DJ_FILTER, plan.transitionStyle)
+        assertEquals(FilterTransitionVariant.SWEEP, plan.filterVariant)
+        assertTrue(plan.transitionBeats <= 8, "key clash should stay short: ${plan.transitionBeats} beats")
+    }
+
+    @Test
     fun theFallbackGestureFollowsTheLowEnd() {
         val kicks = plan(
             track("a", 120.0, "C major", vocal = 0.1, bass = 1.0),

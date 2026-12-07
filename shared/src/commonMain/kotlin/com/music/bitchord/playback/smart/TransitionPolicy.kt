@@ -505,6 +505,14 @@ fun assessTransitionTier(
     if (outgoingConfidence < MIN_BEATMATCH_CONFIDENCE || incomingConfidence < MIN_BEATMATCH_CONFIDENCE) {
         reasons += "beat-confidence"
     }
+    // A trusted key on both sides that does not sit on the wheel: the grids
+    // can still be beat-matched, but the harmony cannot, so the pair gets the
+    // assisted filter ride rather than a confident blend.
+    val leftKey = analysis.key.takeIf { it.isNotBlank() && analysis.keyConfidence >= 0.4 }
+    val rightKey = nextAnalysis.key.takeIf { it.isNotBlank() && nextAnalysis.keyConfidence >= 0.4 }
+    if (leftKey != null && rightKey != null && !harmonicallyCompatible(leftKey, rightKey)) {
+        reasons += "key-clash"
+    }
 
     return TransitionPolicyVerdict(
         tier = if (reasons.isEmpty()) TransitionTier.BEATMATCHED else TransitionTier.DJ_ASSISTED,

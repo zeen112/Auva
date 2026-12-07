@@ -142,9 +142,7 @@
     <string name="spotify_empty_playlists">No playlists on this account</string>
     <string name="spotify_empty_tracks">This playlist has no tracks</string>
     <string name="spotify_track_unavailable">Couldn\'t find that song on YouTube Music</string>
-    <string name="account_scrobbling">Account &amp; scrobbling</string>
     <string name="rich_presence">Rich presence</string>
-    <string name="scrobbling">Scrobbling</string>
     <string name="now_playing">Now playing</string>
     <string name="selected">Selected</string>
     <string name="select_all">Select all</string>
@@ -306,7 +304,7 @@
     <string name="prefer_music_only">Prefer music-only version</string>
     <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
-    <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
+    <string name="smart_version_alignment_subtitle">Menyelaraskan waveform saat versi lagu yang sama berganti (video, intro panjang, skit). Tetap dipakai di luar Automix.</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Tone, seven bands and balance</string>
     <string name="equalizer_footer">Shapes the sound inside Auva, before it reaches the system.</string>
@@ -501,12 +499,6 @@
     <string name="memory_created_on">Made %1$s</string>
     <string name="memory_play">Play</string>
     <string name="memory_delete">Delete card</string>
-    <string name="dj_announcer">DJ Announcer</string>
-    <string name="dj_announcer_subtitle">Introduces the next track out loud — “Up next: …” — using the device’s text-to-speech. No network, no account.</string>
-    <string name="dj_announce_next">Up next: %1$s by %2$s</string>
-    <string name="dj_announce_next_title_only">Up next: %1$s</string>
-    <string name="dj_speech_rate">Voice speed</string>
-    <string name="dj_pitch">Voice pitch</string>
     <string name="splash_skip">Skip</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
@@ -742,16 +734,9 @@
         <item quantity="other">Log copied · %1$d lines</item>
     </plurals>
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
-    <string name="lastfm_login">Last.fm login</string>
-    <string name="lastfm_login_description">Sign in with your Last.fm account to enable scrobbling.</string>
-    <string name="lastfm_now_playing_subtitle">Update Last.fm with what you are listening to</string>
-    <string name="scrobble_primary_artist_only">Only scrobble primary artist</string>
-    <string name="scrobble_primary_artist_only_subtitle">Use the first artist when a track credits multiple artists</string>
     <string name="lead_with_song">Lead with the song</string>
     <string name="lead_with_song_subtitle">Puts the title on the bold line instead of the artist</string>
     <string name="like">Like</string>
-    <string name="listenbrainz_token">ListenBrainz token</string>
-    <string name="listenbrainz_token_description">Paste your ListenBrainz user token to enable scrobbling.</string>
     <string name="listening_history">Listening history</string>
     <string name="lyrics_sources_order">Sources are tried in this order. Drag to reorder them. The first source with lyrics wins unless syllable lyrics are prioritized.</string>
     <string name="max_delay">Maximum delay</string>
@@ -792,13 +777,6 @@
     <string name="save_order">Save</string>
     <string name="saved_to_downloads">Saved to Downloads</string>
     <string name="saved_to_youtube_music_account">Saved to your YouTube Music account</string>
-    <string name="scrobble_delay">Scrobble delay</string>
-    <string name="scrobble_delay_subtitle">How far into a song to scrobble it</string>
-    <string name="scrobble_timing">Scrobble timing</string>
-    <string name="scrobble_tracks">Scrobble tracks</string>
-    <string name="scrobble_tracks_subtitle">Log plays to your Last.fm timeline</string>
-    <string name="scrobbling_footer">Scrobble your listens to Last.fm and ListenBrainz.</string>
-    <string name="scrobbling_paused_footer">Last.fm and ListenBrainz are paused for this release and will return later. Existing connections remain saved.</string>
     <string name="search_this_folder">Search this folder</string>
     <string name="search_this_list">Search this list</string>
     <string name="second_button">Second button</string>

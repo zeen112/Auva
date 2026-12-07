@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
@@ -94,6 +95,13 @@ import com.music.bitchord.ui.theme.BitChordTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
+/** The island's own palette, independent of the app theme underneath it. */
+val IslandBackground = IslandBackground
+val IslandCream = IslandCream
+
+/** Cream, not the app's primary: in dark mode that primary is white. */
+val IslandAccentDefault = IslandCream
+
 /**
  * The island itself, drawn in whichever overlay hosts it.
  *
@@ -108,6 +116,10 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
     val song = player.song
+    // One card-sized request, shared by the mini and expanded layouts: the
+    // small pill reads the same decoded bitmap instead of fetching a second
+    // copy when the island opens.
+    val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(CARD_ART_PX)
 
     val size by AppSettings.dynamicIslandSize.collectAsState()
     val preset by AppSettings.dynamicIslandPreset.collectAsState()
@@ -131,15 +143,15 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
 
     BitChordTheme(darkTheme = true) {
         val accent =
-            if (accentArgb == 0) MaterialTheme.colorScheme.primary else Color(accentArgb)
+            if (accentArgb == 0) IslandAccentDefault else Color(accentArgb)
         val shape = RoundedCornerShape((cornerRadius * size).dp)
         // Three looks, not six knobs: a solid pill, a liquid-glass one and a
         // frosted one. The sliders still tune size, radius and opacity under
         // whichever is picked.
         val background = when (preset) {
-            DynamicIslandPreset.COMPACT -> Color(0xFF141416).copy(alpha = opacity)
-            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF20252C).copy(alpha = opacity)
-            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF34373C).copy(alpha = opacity * 0.9f)
+            DynamicIslandPreset.COMPACT -> IslandBackground
+            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF20252C)
+            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF34373C)
         }
         val rim = when (preset) {
             DynamicIslandPreset.COMPACT -> Color.White.copy(alpha = 0.08f)
@@ -160,6 +172,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer(alpha = opacity)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -186,6 +199,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                     ExpandedIsland(
                         player = player,
                         controller = controller,
+                        artwork = artwork,
                         accent = accent,
                         shape = RoundedCornerShape((28f * size).dp),
                         background = background,
@@ -210,6 +224,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                     MiniIsland(
                         player = player,
                         controller = controller,
+                        artwork = artwork,
                         accent = accent,
                         shape = shape,
                         background = background,
@@ -295,7 +310,7 @@ private fun IdleIsland(
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFF5F4F0),
+            color = IslandCream,
             modifier = Modifier.weight(1f),
         )
         StaticEqBars(accent = accent, size = size)
@@ -321,7 +336,7 @@ private fun StaticEqBars(accent: Color, size: Float) {
                 ),
                 label = "idleEq$index",
             )
-            EqBar((4f + phase * 10f) * size, accent)
+            EqBar(0.35f + phase * 0.55f, accent, size)
         }
     }
 }
@@ -330,6 +345,7 @@ private fun StaticEqBars(accent: Color, size: Float) {
 private fun MiniIsland(
     player: PlayerState,
     controller: androidx.media3.session.MediaController?,
+    artwork: String?,
     accent: Color,
     shape: Shape,
     background: Color,
@@ -342,7 +358,6 @@ private fun MiniIsland(
     onDrag: (Float, Float) -> Unit,
 ) {
     val song = player.song ?: return
-    val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
     val active = player.isPlaying
     Row(
         modifier = Modifier
@@ -376,7 +391,7 @@ private fun MiniIsland(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF5F4F0),
+                color = IslandCream,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 8.dp)
@@ -403,6 +418,7 @@ private fun MiniIsland(
 private fun ExpandedIsland(
     player: PlayerState,
     controller: androidx.media3.session.MediaController?,
+    artwork: String?,
     accent: Color,
     shape: Shape,
     background: Color,
@@ -413,7 +429,6 @@ private fun ExpandedIsland(
     onDrag: (Float, Float) -> Unit,
 ) {
     val song = player.song ?: return
-    val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(CARD_ART_PX)
     val positionMs = player.position.positionMs
     val durationMs = player.durationMs
     var sliderValue by remember { mutableStateOf<Float?>(null) }
@@ -492,7 +507,7 @@ private fun ExpandedIsland(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFF5F4F0),
+                    color = IslandCream,
                     modifier = Modifier.basicMarquee(),
                 )
                 Text(
@@ -500,27 +515,34 @@ private fun ExpandedIsland(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFF5F4F0).copy(alpha = 0.72f),
+                    color = IslandCream.copy(alpha = 0.72f),
                 )
             }
             IconButton(onClick = onCollapse, modifier = Modifier.size(30.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = null,
-                    tint = Color(0xFFF5F4F0).copy(alpha = 0.8f),
+                    tint = IslandCream.copy(alpha = 0.8f),
                     modifier = Modifier.size(18.dp),
                 )
             }
         }
         val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+        // Position arrives in coarse updates; animate between them so the
+        // thumb glides instead of stepping. A drag still owns the value.
+        val smoothProgress by animateFloatAsState(
+            targetValue = progress,
+            animationSpec = tween(durationMillis = 500, easing = androidx.compose.animation.core.LinearEasing),
+            label = "islandProgress",
+        )
         Slider(
-            value = sliderValue ?: progress,
+            value = sliderValue ?: smoothProgress,
             onValueChange = {
                 sliderValue = it
                 onInteraction()
             },
             onValueChangeFinished = {
-                controller?.seekTo(((sliderValue ?: progress) * durationMs).toLong())
+                controller?.seekTo(((sliderValue ?: smoothProgress) * durationMs).toLong())
                 sliderValue = null
                 onInteraction()
             },
@@ -538,15 +560,15 @@ private fun ExpandedIsland(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = formatIslandMs(((sliderValue ?: progress) * durationMs).toLong()),
+                text = formatIslandMs(((sliderValue ?: smoothProgress) * durationMs).toLong()),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                color = IslandCream.copy(alpha = 0.62f),
             )
             Spacer(Modifier.weight(1f))
             Text(
                 text = formatIslandMs(durationMs),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                color = IslandCream.copy(alpha = 0.62f),
             )
         }
         Text(
@@ -602,7 +624,7 @@ private fun ExpandedIsland(
                 Icon(
                     imageVector = Icons.Rounded.Shuffle,
                     contentDescription = null,
-                    tint = Color(0xFFF5F4F0).copy(alpha = 0.7f),
+                    tint = IslandCream.copy(alpha = 0.7f),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -617,7 +639,7 @@ private fun ExpandedIsland(
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = null,
-                    tint = Color(0xFFF5F4F0),
+                    tint = IslandCream,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -633,7 +655,7 @@ private fun ExpandedIsland(
                 Icon(
                     imageVector = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color(0xFF121212),
+                    tint = IslandBackground,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -648,7 +670,7 @@ private fun ExpandedIsland(
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = null,
-                    tint = Color(0xFFF5F4F0),
+                    tint = IslandCream,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -686,7 +708,7 @@ private fun ExpandedIsland(
                     },
                     contentDescription = null,
                     tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) {
-                        Color(0xFFF5F4F0).copy(alpha = 0.6f)
+                        IslandCream.copy(alpha = 0.6f)
                     } else {
                         accent
                     },
@@ -736,22 +758,28 @@ private fun EqBars(
                 isPlaying -> 3f + phases[index].value * 18f
                 else -> 3f
             }
-            val height by animateFloatAsState(
-                targetValue = target,
+            val scale by animateFloatAsState(
+                targetValue = (target / 21f).coerceIn(0f, 1f) * presence,
                 animationSpec = spring(stiffness = 520f, dampingRatio = 0.8f),
-                label = "islandEqHeight$index",
+                label = "islandEqScale$index",
             )
-            EqBar(height * size * presence, accent.copy(alpha = if (isPlaying || live) 1f else 0.55f))
+            EqBar(scale, accent.copy(alpha = if (isPlaying || live) 1f else 0.55f), size)
         }
     }
 }
 
 @Composable
-private fun EqBar(heightDp: Float, color: Color) {
+private fun EqBar(scale: Float, color: Color, size: Float) {
+    // A fixed-height bar scaled from its bottom edge: the layout never
+    // changes, so the five bars cannot reflow the island on every frame.
     Box(
         Modifier
-            .width(3.dp)
-            .height(heightDp.dp)
+            .width((3 * size).dp)
+            .height((20 * size).dp)
+            .graphicsLayer {
+                scaleY = scale.coerceAtLeast(0.04f)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+            }
             .background(color, RoundedCornerShape(1.5.dp)),
     )
 }

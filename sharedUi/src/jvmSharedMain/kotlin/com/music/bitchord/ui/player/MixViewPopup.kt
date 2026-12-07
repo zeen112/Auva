@@ -510,8 +510,9 @@ private fun DrawScope.drawDeck(
     val half = height / 2f * 0.86f
     val fader = if (outgoing) view.fadeOut else view.fadeIn
 
-    // The beat grid, under everything.
-    clipRect(boxLeft, top, boxRight, floor) {
+    // The beat grid, under everything, and only where it means something:
+    // on the incoming deck, and only when the pair is actually beat-matched.
+    if (!outgoing && view.beats > 0) clipRect(boxLeft, top, boxRight, floor) {
         view.beatMarks.forEachIndexed { index, mark ->
             val x = boxLeft + boxWidth * mark
             drawLine(
@@ -552,20 +553,44 @@ private fun DrawScope.drawDeck(
                 else -> blend >= swap
             }
             val width = column + 0.6f
-            if (lowsOn) bar(x, width, centre, deck.low[bin] * half, colors.low.copy(alpha = alpha))
-            bar(x, width, centre, deck.mid[bin] * half, colors.mid.copy(alpha = alpha))
-            bar(x, width, centre, deck.high[bin] * half, colors.high.copy(alpha = alpha))
+            // Three lanes rather than three heights from one centre: with all
+            // of them stacked on the same line the loudest band hid the other
+            // two. Lows at the bottom, mids in the middle, highs on top.
+            val lane = half * 0.58f
+            if (lowsOn) bar(x, width, centre + lane, deck.low[bin] * lane, colors.low.copy(alpha = alpha))
+            bar(x, width, centre, deck.mid[bin] * lane, colors.mid.copy(alpha = alpha))
+            bar(x, width, centre - lane, deck.high[bin] * lane, colors.high.copy(alpha = alpha))
         }
     } else if (deck.analysing || deck.decoding) {
         // Still being analysed or decoded: a skeleton of a waveform where this one will be.
         drawWaveSkeleton(centre, half, sweep.value)
     } else {
-        // Nothing coming — the decode failed: a flat line where the waveform would be.
+        // Nothing coming: the decode failed. Dashed, with a cross, so it reads
+        // as "unavailable" rather than as a track of silence.
+        val dash = 6.dp.toPx()
+        val gap = 5.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            drawLine(
+                color = colors.mid.copy(alpha = 0.30f),
+                start = Offset(x, centre),
+                end = Offset((x + dash).coerceAtMost(size.width), centre),
+                strokeWidth = 1.dp.toPx(),
+            )
+            x += dash + gap
+        }
+        val cross = 5.dp.toPx()
         drawLine(
-            color = colors.mid.copy(alpha = 0.35f),
-            start = Offset(0f, centre),
-            end = Offset(size.width, centre),
-            strokeWidth = 1.dp.toPx(),
+            color = colors.mid.copy(alpha = 0.55f),
+            start = Offset(size.width / 2 - cross, centre - cross),
+            end = Offset(size.width / 2 + cross, centre + cross),
+            strokeWidth = 1.5.dp.toPx(),
+        )
+        drawLine(
+            color = colors.mid.copy(alpha = 0.55f),
+            start = Offset(size.width / 2 + cross, centre - cross),
+            end = Offset(size.width / 2 - cross, centre + cross),
+            strokeWidth = 1.5.dp.toPx(),
         )
     }
 
