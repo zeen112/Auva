@@ -182,7 +182,8 @@ android {
                 // v3 rides along for key rotation later; it costs nothing now.
                 isV1SigningEnabled = true
                 isV2SigningEnabled = true
-                isV3SigningEnabled = true
+                // No isV3SigningEnabled in AGP 8.10.1: v3 (key rotation) is
+                // not exposed on SigningConfig here; v1+v2 is the standard.
             }
         }
     }
