@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -288,15 +290,31 @@ fun PosterLaguScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PosterChip(
-                label = state.aspect.label,
-                selected = false,
-                onClick = {
-                    val next = PosterAspect.entries[(state.aspect.ordinal + 1) % PosterAspect.entries.size]
-                    state = state.copy(aspect = next)
-                },
-                modifier = Modifier.weight(1f),
-            )
+            Box(Modifier.weight(1f)) {
+                var ratioMenu by remember { mutableStateOf(false) }
+                PosterChip(
+                    label = state.aspect.label,
+                    selected = false,
+                    onClick = { ratioMenu = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DropdownMenu(expanded = ratioMenu, onDismissRequest = { ratioMenu = false }) {
+                    PosterAspect.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                state = state.copy(aspect = option)
+                                ratioMenu = false
+                            },
+                            trailingIcon = if (option == state.aspect) {
+                                { Icon(Icons.Rounded.Check, null) }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
             PosterChip(
                 label = "Acak desain",
                 selected = false,
