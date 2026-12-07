@@ -1367,6 +1367,18 @@ class CrossfadeController(
      * on repeat-one, which will hand over to this same next track as soon as
      * the loop is switched off.
      */
+    /**
+     * Starts measuring the current and next track the moment playback moves
+     * to a new song, rather than waiting for the next planner tick. Cheap
+     * and idempotent: TrackAnalyzer ignores a request already in flight.
+     */
+    fun warmAnalysis() {
+        val player = active()
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0L) return
+        requestAnalysisAround(player, duration)
+    }
+
     private fun requestAnalysisAround(player: ExoPlayer, duration: Long) {
         val currentItem = player.currentMediaItem ?: return
         val nextIndex = player.nextMediaItemIndex

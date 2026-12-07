@@ -4470,6 +4470,9 @@ class PlaybackService : MediaLibraryService() {
         // the outgoing track is closed out on the last sampled value.
         PlaybackTracker.onTrackChanged(lastPositionSeconds)
         lastPositionSeconds = 0
+        // Measure this song and the one after it now, not on the next tick:
+        // the blend has to be ready before the listener reaches its end.
+        crossfade?.warmAnalysis()
 
         // The renderer is still configured for the track that just ended at
         // this point. Clear its measurements before Discord takes its snapshot
