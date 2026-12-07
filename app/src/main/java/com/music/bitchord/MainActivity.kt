@@ -3439,14 +3439,9 @@ private fun BitChordApp(
             AccountAndScrobblingScreen(
                 signedIn = signedIn,
                 account = account,
-                channelName = selectedChannelName,
                 onSignIn = {
                     navigator.clear()
                     webSession = WebSessionMode.SIGN_IN
-                },
-                onSwitchChannel = {
-                    viewModel.loadChannels()
-                    showAccountSelector = true
                 },
                 onSignOut = { viewModel.signOut() },
                 onOpenDiscord = { navigator.push(AppRoute.Discord) },

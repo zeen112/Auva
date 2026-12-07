@@ -39,9 +39,7 @@ import kotlin.math.roundToInt
 fun AccountAndScrobblingScreen(
     signedIn: Boolean,
     account: Account?,
-    channelName: String?,
     onSignIn: () -> Unit,
-    onSwitchChannel: () -> Unit,
     onSignOut: () -> Unit,
     onOpenDiscord: () -> Unit,
     onOpenSpotify: () -> Unit,
@@ -73,7 +71,6 @@ fun AccountAndScrobblingScreen(
                 signedIn = signedIn,
                 account = account,
                 onSignIn = onSignIn,
-                onClick = onSwitchChannel,
                 grouped = true,
             )
             if (signedIn) {
