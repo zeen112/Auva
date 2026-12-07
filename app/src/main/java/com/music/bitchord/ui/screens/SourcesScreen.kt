@@ -194,10 +194,6 @@ fun SourcesScreen(
 
     /** Whether the ceiling in force right now would cap a lossless stream anyway. */
     val cappedByQuality = ceiling != AudioQuality.LOSSLESS
-    // Asked of the kinds themselves rather than of the module specifically, so
-    // a source added later answers this on its own terms instead of being
-    // invisible to it.
-    val anyLosslessSource = configs.any { it.enabled && it.isComplete && it.kind.canServeLossless }
 
     Column(
         modifier = modifier
@@ -214,9 +210,6 @@ fun SourcesScreen(
                 if (cappedByQuality) {
                     append("\n\n")
                     append(stringResource(R.string.sources_quality_capped))
-                } else if (!anyLosslessSource) {
-                    append("\n\n")
-                    append(stringResource(R.string.sources_no_lossless))
                 }
             },
         ) {

@@ -485,9 +485,26 @@ internal class LyricsCardPainter internal constructor(
  * The player's backdrop alone, [height] tall at the card's width: what the
  * share video sits on when it has no animated cover to play under the words.
  */
-internal fun renderLyricsShareBackdrop(card: LyricsShareRequest, height: Int): Bitmap {
+internal fun renderLyricsShareBackdrop(
+    card: LyricsShareRequest,
+    height: Int,
+    tint: Pair<Int, Int>? = null,
+): Bitmap {
     val bitmap = Bitmap.createBitmap(CARD_W, height, Bitmap.Config.ARGB_8888)
-    drawPlayerBackdrop(Canvas(bitmap), card.backdrop, height.toFloat())
+    val canvas = Canvas(bitmap)
+    if (tint != null) {
+        // The Apple / Spotify / gradient tab was chosen and there is no Canvas
+        // for it: its own ground, not the player's unrelated backdrop.
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                tint.first, tint.second, Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, CARD_W.toFloat(), height.toFloat(), paint)
+    } else {
+        drawPlayerBackdrop(canvas, card.backdrop, height.toFloat())
+    }
     return bitmap
 }
 

@@ -31,6 +31,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import java.util.concurrent.ConcurrentHashMap
@@ -70,6 +71,8 @@ internal class ShareTimeline(
     /** Each sung line — its index in the request — and when it is lit, in output μs. */
     val windows: List<LineWindow>,
     val durationMs: Long,
+    /** The player's lyric correction, already folded into [segments]. */
+    val offsetMs: Long = 0L,
 ) {
     /** Where in the track the video is at [outputUs]: the stretches laid end to end. */
     fun trackMsAt(outputUs: Long): Long {
@@ -81,6 +84,13 @@ internal class ShareTimeline(
         }
         return segments.lastOrNull()?.second ?: 0L
     }
+
+    /**
+     * The position the lyric card should be drawn at: the audio's track time
+     * with the correction taken back out, because the line timings the card
+     * animates against are the uncorrected ones.
+     */
+    fun lyricMsAt(outputUs: Long): Long = (trackMsAt(outputUs) - offsetMs).coerceAtLeast(0L)
 }
 
 internal class LineWindow(val line: Int, val fromUs: Long, val toUs: Long)
@@ -90,15 +100,16 @@ internal class LineWindow(val line: Int, val fromUs: Long, val toUs: Long)
  * lyrics). Lines that run on from each other share one stretch, so a verse
  * plays as one take; a skip ("(...)" on the card) cuts straight to the next.
  */
-internal fun shareTimeline(lines: List<LyricsShareLine>): ShareTimeline? {
+internal fun shareTimeline(lines: List<LyricsShareLine>, offsetMs: Int = 0): ShareTimeline? {
     val segments = mutableListOf<Pair<Long, Long>>()
     val windows = mutableListOf<LineWindow>()
     var cursor = 0L
+    val correction = offsetMs.toLong()
     lines.forEachIndexed { index, line ->
-        val start = line.startMs ?: return@forEachIndexed
+        val start = ((line.startMs ?: return@forEachIndexed) + correction).coerceAtLeast(0L)
         val room = MAX_SHARE_MS - cursor
         if (room <= MIN_LINE_MS) return@forEachIndexed
-        val end = minOf(line.endMs ?: return@forEachIndexed, start + room)
+        val end = minOf((line.endMs ?: return@forEachIndexed) + correction, start + room)
         if (end - start < MIN_LINE_MS) return@forEachIndexed
         val last = segments.lastOrNull()
         if (last != null && last.second == start) {
@@ -109,7 +120,7 @@ internal fun shareTimeline(lines: List<LyricsShareLine>): ShareTimeline? {
         windows += LineWindow(index, cursor * 1000, (cursor + end - start) * 1000)
         cursor += end - start
     }
-    return if (windows.isEmpty()) null else ShareTimeline(segments, windows, cursor)
+    return if (windows.isEmpty()) null else ShareTimeline(segments, windows, cursor, correction)
 }
 
 /**
@@ -137,10 +148,12 @@ internal suspend fun exportLyricsVideo(
     painter: LyricsCardPainter,
     /** A story: Apple's 3:4 rendition crops to 9:16 with less lost than its square one. */
     portrait: Boolean,
+    /** When there is no clip: the two colours of the chosen Apple/Spotify/gradient ground. */
+    backdropTint: Pair<Int, Int>? = null,
 ): File? {
     val folder = File(context.cacheDir, SHARE_FOLDER).apply { mkdirs() }
     val out = File(folder, VIDEO_FILE_NAME)
-    val timeline = shareTimeline(request.lines)
+    val timeline = shareTimeline(request.lines, AppSettings.lyricsOffsetMs.value)
     // H.264 wants even sides; the card's height is whatever its lines came to.
     val width = painter.width and 1.inv()
     val height = painter.height and 1.inv()
@@ -152,7 +165,7 @@ internal suspend fun exportLyricsVideo(
         withContext(Dispatchers.IO) {
             runCatching {
                 val file = File(folder, BACKDROP_FILE_NAME)
-                val picture = renderLyricsShareBackdrop(request, height)
+                val picture = renderLyricsShareBackdrop(request, height, backdropTint)
                 file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 file
             }.getOrNull()
@@ -245,7 +258,7 @@ private class SyncedOverlay(
     private var drawnAt: Long? = Long.MIN_VALUE
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
-        val at = timeline?.trackMsAt(presentationTimeUs)
+        val at = timeline?.lyricMsAt(presentationTimeUs)
         if (at != drawnAt) {
             painter.render(at, bitmap)
             drawnAt = at
