@@ -1853,6 +1853,30 @@ object AppSettings {
             .apply()
     }
 
+    /** Back to the shipped island settings; the on/off switch is left alone. */
+    fun resetIslandSettings() {
+        dynamicIslandPreset.value = DynamicIslandPreset.COMPACT
+        islandHost.value = IslandHost.OVERLAY
+        dynamicIslandPosition.value = DynamicIslandPosition.TOP_CENTER
+        dynamicIslandSize.value = 0.8f
+        dynamicIslandCornerRadius.value = 28
+        dynamicIslandOpacity.value = 0.96f
+        dynamicIslandAccent.value = 0
+        dynamicIslandOffsetX.value = 0
+        dynamicIslandOffsetY.value = 0
+        prefs.edit()
+            .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.COMPACT.name)
+            .putString(KEY_ISLAND_HOST, IslandHost.OVERLAY.name)
+            .putString(KEY_DYNAMIC_ISLAND_POSITION, DynamicIslandPosition.TOP_CENTER.name)
+            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.8f)
+            .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28)
+            .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, 0.96f)
+            .putInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
+            .putInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
+            .putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
+            .apply()
+    }
+
     fun setDynamicIslandPosition(value: DynamicIslandPosition) {
         dynamicIslandPosition.value = value
         prefs.edit().putString(KEY_DYNAMIC_ISLAND_POSITION, value.name).apply()

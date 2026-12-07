@@ -9,6 +9,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -192,7 +193,13 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer(alpha = opacity)
+                .graphicsLayer {
+                    alpha = opacity
+                    // Scale from the top edge: the card leaves the camera
+                    // hole, so it should appear to open downward, not zoom
+                    // from its own middle and uncover the cutout.
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {

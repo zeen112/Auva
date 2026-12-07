@@ -237,12 +237,6 @@ private fun IslandSettingsWidget() {
         SliderRow("Opasitas", "${(opacity * 100).roundToInt()}%", opacity, 0.5f..1f) {
             AppSettings.setDynamicIslandOpacity(it)
         }
-        SliderRow("Geser kiri/kanan", "$offsetX dp", offsetX.toFloat(), -160f..160f) {
-            AppSettings.setDynamicIslandOffsetX(it.roundToInt())
-        }
-        SliderRow("Geser atas/bawah", "$offsetY dp", offsetY.toFloat(), -80f..120f) {
-            AppSettings.setDynamicIslandOffsetY(it.roundToInt())
-        }
         Text("Warna aksen", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             (listOf(0) + listOf(
@@ -270,6 +264,20 @@ private fun IslandSettingsWidget() {
                         ),
                 )
             }
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { AppSettings.resetIslandSettings() }
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+        ) {
+            Text(
+                "Atur ulang ke bawaan",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
