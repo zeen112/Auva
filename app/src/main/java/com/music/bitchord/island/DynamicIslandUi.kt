@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -110,6 +111,13 @@ val IslandCream = Color(0xFFF5F4F0)
 /** Cream, not the app's primary: in dark mode that primary is white. */
 val IslandAccentDefault = IslandCream
 
+/** The reference's expansion curve: fast out of the gate, long soft landing. */
+val IslandMorphEasing = CubicBezierEasing(0.18f, 0f, 0.22f, 1f)
+
+/** Size morph duration, opening is the longer half. */
+private const val ISLAND_OPEN_MS = 300
+private const val ISLAND_CLOSE_MS = 220
+
 /**
  * The island itself, drawn in whichever overlay hosts it.
  *
@@ -178,7 +186,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 !player.isPlaying -> 30f
                 else -> 40f
             }) * size).dp,
-            animationSpec = spring(stiffness = 420f, dampingRatio = 0.9f),
+            animationSpec = tween(300, easing = IslandMorphEasing),
             label = "islandHeight",
         )
         Box(
@@ -195,9 +203,9 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             val openFraction by opening.animateFloat(
                 transitionSpec = {
                     if (targetState) {
-                        spring(dampingRatio = 0.8f, stiffness = 350f)
+                        tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)
                     } else {
-                        tween(180, easing = FastOutSlowInEasing)
+                        tween(ISLAND_CLOSE_MS, easing = FastOutSlowInEasing)
                     }
                 },
                 label = "islandOpenFraction",
@@ -433,7 +441,10 @@ private fun SessionIsland(
                 )
             }
             .animateContentSize(
-                animationSpec = spring(stiffness = 350f, dampingRatio = 0.8f),
+                animationSpec = tween(
+                    durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
+                    easing = IslandMorphEasing,
+                ),
             )
             .padding(horizontal = pad, vertical = lerp(5f, 10f, openFraction).dp),
     ) {
@@ -496,10 +507,10 @@ private fun SessionIsland(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                expandVertically(spring(stiffness = 350f, dampingRatio = 0.8f)),
-            exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                shrinkVertically(tween(160, easing = FastOutSlowInEasing)),
+            enter = fadeIn(tween(200, easing = IslandMorphEasing)) +
+                expandVertically(tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)),
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                shrinkVertically(tween(ISLAND_CLOSE_MS, easing = FastOutSlowInEasing)),
         ) {
             Column {
                 Slider(
