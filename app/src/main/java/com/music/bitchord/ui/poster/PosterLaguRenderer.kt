@@ -266,7 +266,7 @@ private fun drawCards(
         canvas.save()
         canvas.rotate(place.rotation, cx, cy)
         canvas.scale(scale, scale, cx, cy)
-        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index, timeMs = seconds * 1000L)
+        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index, timeMs = (seconds * 1000f).toLong())
         canvas.restore()
     }
 }
