@@ -4,9 +4,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.compose.ui.draw.blur
-import com.music.bitchord.data.canvas.CanvasArtwork
-import com.music.bitchord.data.canvas.CanvasRepository
-import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.ui.screens.SegmentedControl
 import java.io.File
 import androidx.compose.foundation.Image
@@ -106,35 +103,17 @@ internal fun AndroidLyricsShareSheet(
     // Remembered across shares: someone who takes the mark off wants it off.
     val showLogo = true
 
-    // The song's animated covers, each offered as a background when it exists.
-    // The player's own gradient is the default, and all there is until these
-    // come back (or when neither does).
-    // The player's own clip is in hand already, so it is offered from the
-    // first frame; the other source fills in when its search comes back.
-    var clips by remember(request) {
-        mutableStateOf(
-            CanvasRepository.cached(request.song)?.let { mapOf(it.source to it) }.orEmpty(),
-        )
-    }
-    LaunchedEffect(request) {
-        clips = clips + runCatching { CanvasRepository.shareClipsFor(request.song) }.getOrDefault(emptyMap())
-    }
-    var background by remember(request) { mutableStateOf(ShareBackground.GRADIENT) }
-    // Video — the song, the words sweeping with it, on the gradient or a
-    // Canvas — or Image: the still card, every line lit white. Image has no
-    // background choice; the clip only exists in motion.
     var asVideo by remember(request) { mutableStateOf(true) }
-    val clip = background.source?.takeIf { asVideo }?.let(clips::get)?.let { found ->
-        // A story is 9:16: the 3:4 rendition crops to it with less thrown away.
-        if (story) found.copy(url = found.portraitUrl ?: found.url) else found
-    }
+    // One look: the player's own gradient/backdrop. The Apple and Spotify
+    // tabs were the same picture with a different tint, so they are gone.
+    val clip = null
     // Synced lines carry where they are sung: the share becomes a video of
     // that stretch of the song, each line lighting up as the vocal reaches it.
     val lyricsOffset by AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val timeline = remember(request, lyricsOffset) { shareTimeline(request.lines, lyricsOffset) }
     // Nothing would move in a video with no vocal to follow and no clip.
-    val videoPossible = timeline != null || clips.isNotEmpty()
-    val isVideo = asVideo && (clip != null || timeline != null)
+    val videoPossible = timeline != null
+    val isVideo = asVideo && timeline != null
     // Saving runs from the tap until the file is in the gallery: the export,
     // then the copy. "Saved!" only once both are done.
     var saving by remember(request) { mutableStateOf(false) }
@@ -143,7 +122,7 @@ internal fun AndroidLyricsShareSheet(
     // preview runs it on the song's own clock, so what is shared is what was
     // seen. [image] is the still card, for the frame's shape and for a PNG.
     var painter by remember(request) { mutableStateOf<LyricsCardPainter?>(null) }
-    LaunchedEffect(request, story, showLogo, background, asVideo) {
+    LaunchedEffect(request, story, showLogo, asVideo) {
         image = null
         painter = null
         failed = false
@@ -172,7 +151,7 @@ internal fun AndroidLyricsShareSheet(
                 clip = clip,
                 painter = overlay,
                 portrait = story,
-                backdropTint = background.ground,
+                backdropTint = 0xFF2A2118.toInt() to 0xFF0B0907.toInt(),
             )
                 ?.also { exported = look to it }
         } finally {
@@ -215,23 +194,6 @@ internal fun AndroidLyricsShareSheet(
                 disabled = if (videoPossible) emptySet() else setOf(0),
             )
 
-            if (asVideo && videoPossible) {
-                // Apple and Spotify are always shown, greyed out when the song
-                // has none; the other providers' clip only when there is one.
-                val choices = ShareBackground.entries.filter {
-                    it != ShareBackground.OTHER || CanvasSource.OTHER in clips
-                }
-                SegmentedControl(
-                    options = choices.map { stringResource(it.label) },
-                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
-                    onSelect = { background = choices[it] },
-                    // Every tab works now: without a Canvas the chosen theme
-                    // is drawn as its own gradient ground, so Apple and
-                    // Spotify are never dead switches.
-                    disabled = emptySet(),
-                )
-            }
-
             val bitmap = image
             // The card is only as tall as its lines, so the frame follows it:
             // a strip comes out wide, a full verse narrow. Sized off the
@@ -256,25 +218,8 @@ internal fun AndroidLyricsShareSheet(
                         color = Color.White.copy(alpha = 0.75f),
                     )
                 }
-            } else if (clip != null) {
-                // The clip live under the card, blurred and dimmed the way the
-                // export draws it.
-                Box(modifier = preview, contentAlignment = Alignment.Center) {
-                    CanvasArtworkPlayer(
-                        canvas = clip,
-                        isPlaying = true,
-                        modifier = Modifier.matchParentSize().blur(PREVIEW_BLUR),
-                    )
-                    // As dark as the export's: about the player's own backdrop.
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = CLIP_SCRIM)))
-                    CardPreview(painter, bitmap, timeline.takeIf { isVideo }, Modifier.matchParentSize())
-                    if (exporting) ExportSpinner()
-                }
             } else {
-                // Each choice gets its own ground, so Gradient / Apple / Spotify
-                // differ even when the song has no animated cover to show.
-                val ground = background.ground?.let { (from, to) -> listOf(Color(from), Color(to)) }
-                    ?: listOf(Color(0xFF2A2118), Color(0xFF0B0907))
+                val ground = listOf(Color(0xFF2A2118), Color(0xFF0B0907))
                 Box(
                     modifier = preview.background(Brush.verticalGradient(ground)),
                     contentAlignment = Alignment.Center,
@@ -389,24 +334,6 @@ internal fun AndroidLyricsShareSheet(
  * prefix so a saved card in the pictures folder says which feature produced it.
  */
 private const val LYRICS_FILE_NAME = "auva-lyrics.png"
-
-/**
- * What the card sits on: the player's gradient, or one of the song's animated
- * covers — which turns Save and Share into a video.
- */
-private enum class ShareBackground(
-    @param:StringRes val label: Int,
-    val source: CanvasSource?,
-    /** The ground drawn when there is no Canvas: the tab's own colours. */
-    val ground: Pair<Int, Int>? = null,
-) {
-    GRADIENT(R.string.lyrics_share_gradient, null, 0xFF2A2118.toInt() to 0xFF0B0907.toInt()),
-    APPLE(R.string.lyrics_share_apple_canvas, CanvasSource.APPLE, 0xFF2A0A10.toInt() to 0xFF0A0506.toInt()),
-    SPOTIFY(R.string.lyrics_share_spotify_canvas, CanvasSource.SPOTIFY, 0xFF0A2E1B.toInt() to 0xFF021008.toInt()),
-
-    /** The player's clip when it came from Tidal or the community index: offered only then. */
-    OTHER(R.string.lyrics_share_canvas, CanvasSource.OTHER, 0xFF1C2436.toInt() to 0xFF080A10.toInt()),
-}
 
 /** Over the preview while the video is being made. */
 @Composable

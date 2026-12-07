@@ -291,9 +291,6 @@ private fun IdleIsland(
                     },
                 )
             }
-            .pointerInput(Unit) {
-                detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
-            }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -433,22 +430,6 @@ private fun SessionIsland(
                 detectTapGestures(
                     onTap = { if (expanded) onInteraction() else onExpand() },
                     onDoubleTap = { if (expanded) onCollapse() else onExpand() },
-                )
-            }
-            .pointerInput(expanded) {
-                detectDragGestures(
-                    onDragStart = { dragDown = 0f },
-                    onDragEnd = { if (expanded && dragDown > dismissThreshold) onCollapse() },
-                    onDrag = { change, amount ->
-                        if (expanded) {
-                            dragDown += amount.y
-                            if (dragDown <= dismissThreshold) onDrag(amount.x, minOf(amount.y, 0f))
-                        } else {
-                            onDrag(amount.x, amount.y)
-                        }
-                        onInteraction()
-                        change.consume()
-                    },
                 )
             }
             .animateContentSize(
@@ -743,9 +724,6 @@ private fun MiniIsland(
             .border(1.dp, rim, shape)
             .clip(shape)
             .pointerInput(Unit) { detectTapGestures(onTap = { onExpand() }) }
-            .pointerInput(Unit) {
-                detectDragGestures { _, dragAmount -> onDrag(dragAmount.x, dragAmount.y) }
-            }
             .padding(horizontal = if (active) 8.dp else 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -14,7 +14,10 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import android.net.Uri
+import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +33,11 @@ data class PosterSong(val title: String, val artist: String, val cover: Bitmap?)
 /** Everything a frame needs, with the expensive decoding already done. */
 data class PosterArtwork(
     val photo: Bitmap?,
+    /** The person, cut out of [photo] by ML Kit; drawn in front of the cards. */
+    val person: Bitmap?,
     val songs: List<PosterSong>,
+    /** The app's own notification mark, so the poster signs itself with Auva's real icon. */
+    val appIcon: Bitmap?,
     val state: PosterState,
 )
 
@@ -52,7 +59,10 @@ suspend fun preparePosterArtwork(
     val posters = songs.take(PosterState.MAX_SONGS).map { song ->
         PosterSong(song.title, song.artist, loadBitmap(context, song.thumbnailUrl))
     }
-    PosterArtwork(photo, posters, state)
+    val person = photo?.let { PersonSegmenter.cutout(context, it) }
+    val appIcon = ContextCompat.getDrawable(context, R.drawable.ic_notification_logo)
+        ?.toBitmap(width = 96, height = 96)
+    PosterArtwork(photo, person, posters, appIcon, state)
 }
 
 private fun loadBitmap(context: Context, source: String?): Bitmap? {
@@ -121,9 +131,10 @@ fun renderPosterFrame(
     }
 
     drawCards(canvas, artwork, width, height, seconds, moving)
+    drawPerson(canvas, artwork, width, height, if (moving) seconds else 0f)
     drawTexts(canvas, artwork, width, height)
     drawStickers(canvas, artwork, width, height, seconds)
-    drawWatermark(canvas, width, height)
+    drawWatermark(canvas, width, height, artwork.appIcon)
     drawLook(canvas, state, width, height)
     return bitmap
 }
@@ -203,6 +214,29 @@ private fun drawPhoto(canvas: Canvas, artwork: PosterArtwork, width: Int, height
     canvas.drawBitmap(photo, matrix, paint)
 }
 
+/**
+ * The cut-out person over the cards. It shares the photo's transform, so it
+ * lands exactly where the person was even after a pan, zoom or mirror.
+ */
+private fun drawPerson(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int, seconds: Float) {
+    val person = artwork.person ?: return
+    val photo = artwork.photo ?: return
+    val state = artwork.state
+    val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
+    val target = if (state.fillScreen) centerCrop(photo, width, height) else centerInside(photo, width, height)
+    val matrix = Matrix().apply {
+        postScale(
+            target.width() / photo.width * (state.scale / 100f) * zoom,
+            target.height() / photo.height * (state.scale / 100f) * zoom,
+            width / 2f, height / 2f,
+        )
+        postTranslate(state.offsetX / 100f * width, state.offsetY / 100f * height)
+        if (state.rotation != 0f) postRotate(state.rotation, width / 2f, height / 2f)
+        if (state.mirror) postScale(-1f, 1f, width / 2f, height / 2f)
+    }
+    canvas.drawBitmap(person, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+}
+
 private fun drawCards(
     canvas: Canvas,
     artwork: PosterArtwork,
@@ -227,7 +261,7 @@ private fun drawCards(
         canvas.save()
         canvas.rotate(place.rotation, cx, cy)
         canvas.scale(scale, scale, cx, cy)
-        drawGlassCard(canvas, song, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index)
+        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index)
         canvas.restore()
     }
 }
@@ -235,6 +269,7 @@ private fun drawCards(
 private fun drawGlassCard(
     canvas: Canvas,
     song: PosterSong,
+    appIcon: Bitmap?,
     state: PosterState,
     left: Float,
     top: Float,
@@ -334,7 +369,9 @@ private fun drawGlassCard(
         close()
     }
     canvas.drawPath(tri, play)
-    drawMiniMark(canvas, left + width - pad - width * 0.18f, controlY - width * 0.04f, width * 0.18f)
+    if (appIcon != null) {
+        drawAppIcon(canvas, appIcon, left + width - pad - width * 0.16f, controlY - width * 0.08f, width * 0.16f)
+    }
 }
 
 private fun drawMiniMark(canvas: Canvas, x: Float, y: Float, width: Float) {
@@ -407,7 +444,7 @@ private fun drawSparkle(canvas: Canvas, x: Float, y: Float, size: Float, strengt
     canvas.drawCircle(x, y, size * 0.18f, paint)
 }
 
-private fun drawWatermark(canvas: Canvas, width: Int, height: Int) {
+private fun drawWatermark(canvas: Canvas, width: Int, height: Int, artworkIcon: Bitmap?) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 245, 244, 240)
         textSize = width * 0.035f
@@ -415,8 +452,13 @@ private fun drawWatermark(canvas: Canvas, width: Int, height: Int) {
     }
     val markSize = width * 0.045f
     val y = height - height * 0.035f
-    drawMiniMark(canvas, width / 2f - markSize * 1.6f, y - paint.textSize * 0.35f, markSize)
-    canvas.drawText("Auva", width / 2f - markSize * 0.6f, y, paint)
+    val icon = artworkIcon ?: return
+    drawAppIcon(canvas, icon, width / 2f - markSize * 1.6f, y - markSize * 0.8f, markSize)
+    canvas.drawText("Auva", width / 2f - markSize * 0.4f, y, paint)
+}
+
+private fun drawAppIcon(canvas: Canvas, icon: Bitmap, x: Float, y: Float, size: Float) {
+    canvas.drawBitmap(icon, null, RectF(x, y, x + size, y + size), Paint(Paint.FILTER_BITMAP_FLAG))
 }
 
 private fun drawLook(canvas: Canvas, state: PosterState, width: Int, height: Int) {

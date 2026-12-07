@@ -440,6 +440,8 @@ dependencies {
     // NNAPI and XNNPACK providers. Its Java API and JNI library are the official
     // ones. Rebuilt by native/onnxruntime/build.sh; rerun it when a model changes.
     implementation(files("libs/onnxruntime-android-1.28.0-automix.aar"))
+    // On-device person segmentation for the Poster lagu cutout.
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     // ---- Casting: Google Cast sender + the route discovery it sits on ----
     // The framework and the router only. media3-cast is left out on purpose:
