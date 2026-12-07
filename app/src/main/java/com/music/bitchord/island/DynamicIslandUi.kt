@@ -1,5 +1,7 @@
 package com.music.bitchord.island
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
@@ -155,37 +157,22 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
     val enabled by AppSettings.dynamicIslandEnabled.collectAsState()
     val shapeMode by AppSettings.islandShapeMode.collectAsState()
+    val notchTop by AppSettings.islandNotchTopRadius.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
-    // Nothing playing (or paused): after a short grace the island tucks
-    // itself into the camera hole. Settled-open gates the expanded card's
-    // buttons so they only separate once the morph has finished.
-    var tucked by remember { mutableStateOf(false) }
+    // The expanded card's buttons only separate once the morph settles.
     var settledOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(song?.videoId, player.isPlaying, expanded) {
+    LaunchedEffect(expanded) {
+        settledOpen = false
         if (expanded) {
-            tucked = false
-            settledOpen = false
             delay(ISLAND_OPEN_MS.toLong())
             settledOpen = true
-        } else {
-            settledOpen = false
-            tucked = false
-            if (song == null || !player.isPlaying) {
-                delay(1500)
-                tucked = true
-            }
         }
     }
+    // Nothing playing (no song, or paused): the island is gone entirely,
+    // and it morphs back the moment playback resumes.
+    val gone = song == null || !player.isPlaying
 
-    SideEffect { host.onVisibilityChanged(enabled) }
-    if (!enabled) return
-    LaunchedEffect(song == null) {
-        if (song == null) {
-            expanded = false
-            host.onExpandedChanged(false)
-        }
-    }
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
             delay(IDLE_COLLAPSE_MS)
@@ -200,20 +187,20 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // it reads at draw time, so a state change repaints the outline
         // instead of rebuilding the island.
         val animatedCorner by animateDpAsState(
-            targetValue = (cornerRadius * size).dp,
+            targetValue = (if (expanded && song != null) 36 * size else cornerRadius * size).dp,
             animationSpec = tween(
                 durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
                 easing = IslandMorphEasing,
             ),
             label = "islandCorner",
         )
-        val shape: Shape = remember(animatedCorner, shapeMode) {
+        val shape: Shape = remember(animatedCorner, shapeMode, notchTop, size) {
             if (shapeMode == IslandShapeMode.NOTCH) {
                 // "Pony": flat along the top edge like the pre-14 Pro notch,
                 // round only where it leaves the screen.
                 RoundedCornerShape(
-                    topStart = 0.dp,
-                    topEnd = 0.dp,
+                    topStart = (notchTop * size).dp,
+                    topEnd = (notchTop * size).dp,
                     bottomEnd = animatedCorner,
                     bottomStart = animatedCorner,
                 )
@@ -225,14 +212,14 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // frosted one. The sliders still tune size, radius and opacity under
         // whichever is picked.
         val background = when (preset) {
-            DynamicIslandPreset.COMPACT -> IslandBackground
-            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF20252C)
-            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF34373C)
+            DynamicIslandPreset.COMPACT -> Color(0xFF000000)
+            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF05070A)
+            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF23262C).copy(alpha = 0.82f)
         }
         val rim = when (preset) {
-            DynamicIslandPreset.COMPACT -> Color.White.copy(alpha = 0.08f)
-            DynamicIslandPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.28f)
-            DynamicIslandPreset.FROSTED_GLASS -> Color.White.copy(alpha = 0.16f)
+            DynamicIslandPreset.COMPACT -> Color.White.copy(alpha = 0.10f)
+            DynamicIslandPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.38f)
+            DynamicIslandPreset.FROSTED_GLASS -> Color.White.copy(alpha = 0.18f)
         }
         // One surface sized by two animated values, like the reference:
         // the capsule is 170x37 at any state (playing or paused alike), the
@@ -246,21 +233,21 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
         )
+        var expandedHeightDp by remember { mutableFloatStateOf(240f) }
         val targetWidth = when {
-            tucked && !expanded -> (30 * size).dp
+            gone -> 0.dp
             expanded && song != null -> expandedWidth
-            song != null -> (170 * size).dp
-            else -> (136 * size).dp
+            else -> (170 * size).dp
         }
         val targetHeight = when {
-            expanded && song != null -> (256 * size).dp
-            song != null -> (37 * size).dp
-            else -> (28 * size).dp
+            gone -> 0.dp
+            expanded && song != null -> expandedHeightDp.dp
+            else -> (37 * size).dp
         }
         val surfaceWidth by animateDpAsState(targetWidth, morphSpec, "islandWidth")
         val surfaceHeight by animateDpAsState(targetHeight, morphSpec, "islandHeight")
         val contentAlpha by animateFloatAsState(
-            targetValue = if (tucked && !expanded) 0f else 1f,
+            targetValue = if (gone) 0f else 1f,
             animationSpec = tween(400, easing = IslandMorphEasing),
             label = "islandContentAlpha",
         )
@@ -324,7 +311,16 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 size = size,
                                 onOpen = host::openApp,
                             )
-                            2 -> ExpandedIsland(
+                            2 -> Box(
+                                Modifier.onSizeChanged { measured ->
+                                    if (settledOpen) {
+                                        expandedHeightDp = with(LocalDensity.current) {
+                                            measured.height.toDp().value
+                                        }.coerceIn(180f, 340f)
+                                    }
+                                },
+                            ) {
+                                ExpandedIsland(
                                 player = player,
                                 controller = controller,
                                 artwork = artwork,
@@ -337,7 +333,8 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                     host.onExpandedChanged(false)
                                 },
                                 onOpenApp = host::openApp,
-                            )
+                                )
+                            }
                             else -> MiniIsland(
                                 player = player,
                                 artwork = artwork,
@@ -432,7 +429,7 @@ private fun StaticEqBars(accent: Color, size: Float) {
         repeat(4) { index ->
             val phase by transition.animateFloat(
                 initialValue = 0.2f,
-                targetValue = 1f,
+                targetValue = if (gone) 0f else 1f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(520 + index * 90, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse,
@@ -471,24 +468,9 @@ private fun MiniIsland(
                 .size(((if (active) 23 else 20) * size).dp)
                 .clip(RoundedCornerShape((6 * size).dp)),
         )
-        if (active) {
-            // The title rides in the capsule while it plays, marqueeing when
-            // it is too long for the space the wave leaves it.
-            Text(
-                text = song.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = IslandCream,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-                    .basicMarquee(),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
+        // The capsule is artwork and the frequency bars only; the title
+        // belongs to the opened card.
+        Spacer(Modifier.weight(1f))
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
                 isPlaying = active,
@@ -498,7 +480,7 @@ private fun MiniIsland(
                 size = size * 0.9f,
             )
         } else {
-            PlayerWave(color = accent, playing = active, size = size * 0.9f)
+            FrequencyBars(color = accent, playing = active, size = size * 0.9f)
         }
     }
 }
@@ -568,7 +550,8 @@ private fun ExpandedIsland(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .wrapContentHeight()
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -607,7 +590,7 @@ private fun ExpandedIsland(
                     color = IslandCream.copy(alpha = 0.72f),
                 )
             }
-            PlayerWave(color = accent, playing = player.isPlaying, size = size)
+            FrequencyBars(color = accent, playing = player.isPlaying, size = size)
         }
         val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
         // Position arrives in coarse updates; animate between them so the
@@ -842,6 +825,38 @@ private fun ExpandedIsland(
     }
 }
 
+/** Moving frequency bars, like a tiny spectrum analyser in the capsule. */
+@Composable
+private fun FrequencyBars(color: Color, playing: Boolean, size: Float) {
+    val transition = rememberInfiniteTransition(label = "freqBars")
+    val phases = List(4) { index ->
+        transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = if (gone) 0f else 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(340 + index * 90, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "freqBar$index",
+        )
+    }
+    Row(
+        modifier = Modifier.height((20 * size).dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        repeat(4) { index ->
+            val target = if (playing) 0.30f + phases[index].value * 0.70f else 0.16f
+            val scale by animateFloatAsState(
+                targetValue = target,
+                animationSpec = spring(stiffness = 500f, dampingRatio = 0.8f),
+                label = "freqBarScale$index",
+            )
+            EqBar(scale, color, size)
+        }
+    }
+}
+
 /**
  * The reference's wave seekbar: a sine line that fills to the playhead,
  * brightens toward white, and grows a dot while dragged.
@@ -991,7 +1006,7 @@ private fun EqBars(
     val phases = List(5) { index ->
         transition.animateFloat(
             initialValue = 0.2f,
-            targetValue = 1f,
+            targetValue = if (gone) 0f else 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(380 + index * 110, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,

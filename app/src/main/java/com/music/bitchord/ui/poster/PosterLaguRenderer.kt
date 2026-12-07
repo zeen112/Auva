@@ -13,7 +13,9 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
+import java.io.ByteArrayInputStream
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import android.net.Uri
@@ -82,11 +84,37 @@ private fun loadBitmap(context: Context, source: String?): Bitmap? {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_DECODE) sample *= 2
-        BitmapFactory.decodeByteArray(
+        val decoded = BitmapFactory.decodeByteArray(
             bytes, 0, bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sample },
-        )
+        ) ?: return null
+        applyExifOrientation(bytes, decoded)
     }.getOrNull()
+}
+
+/**
+ * Puts a decoded photo back the way the camera saw it. Without this a
+ * portrait photo decodes rotated and every later transform (including the
+ * subject mask) lands beside the subject instead of on it.
+ */
+private fun applyExifOrientation(bytes: ByteArray, bitmap: Bitmap): Bitmap {
+    val orientation = runCatching {
+        ExifInterface(ByteArrayInputStream(bytes))
+            .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    if (orientation == ExifInterface.ORIENTATION_NORMAL) return bitmap
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }
 
 private fun videoFrame(context: Context, uri: Uri): Bitmap? = runCatching {
@@ -109,6 +137,7 @@ fun renderPosterFrame(
     height: Int,
     timeMs: Long,
     into: Bitmap? = null,
+    fast: Boolean = false,
 ): Bitmap {
     val state = artwork.state
     val bitmap = into ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -135,7 +164,7 @@ fun renderPosterFrame(
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 
-    drawCards(canvas, artwork, width, height, seconds, moving)
+    drawCards(canvas, artwork, width, height, seconds, moving, fast)
     drawPerson(canvas, artwork, width, height, if (moving) seconds else 0f)
     drawTexts(canvas, artwork, width, height)
     drawStickers(canvas, artwork, width, height, seconds)
@@ -249,6 +278,7 @@ private fun drawCards(
     height: Int,
     seconds: Float,
     moving: Boolean,
+    fast: Boolean = false,
 ) {
     val state = artwork.state
     val songs = artwork.songs
@@ -266,7 +296,7 @@ private fun drawCards(
         canvas.save()
         canvas.rotate(place.rotation, cx, cy)
         canvas.scale(scale, scale, cx, cy)
-        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index, timeMs = (seconds * 1000f).toLong())
+        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index, timeMs = (seconds * 1000f).toLong(), fast = fast)
         canvas.restore()
     }
 }
@@ -282,6 +312,7 @@ private fun drawGlassCard(
     height: Float,
     index: Int,
     timeMs: Long,
+    fast: Boolean = false,
 ) {
     val rect = RectF(left, top, left + width, top + height)
     val radius = width * (0.07f + state.corner / 100f * 0.12f)
@@ -290,12 +321,16 @@ private fun drawGlassCard(
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         alpha = (state.shadowStrength / 100f * 150).toInt()
-        setShadowLayer(
-            width * 0.12f * (state.shadowBlur / 100f) * (0.6f + state.focusDepth / 100f),
-            (cos(angle) * shadowShift).toFloat(),
-            (sin(angle) * shadowShift).toFloat(),
-            Color.BLACK,
-        )
+        // The shadow blur is the priciest thing on the card; the live
+        // preview skips it so dragging tracks the finger without lag.
+        if (!fast) {
+            setShadowLayer(
+                width * 0.12f * (state.shadowBlur / 100f) * (0.6f + state.focusDepth / 100f),
+                (cos(angle) * shadowShift).toFloat(),
+                (sin(angle) * shadowShift).toFloat(),
+                Color.BLACK,
+            )
+        }
     }
     canvas.drawRoundRect(rect, radius, radius, shadow)
 

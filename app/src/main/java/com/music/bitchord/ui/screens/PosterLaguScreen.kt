@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.ui.draw.rotate
 import android.content.ContentValues
 import android.content.Intent
 import android.content.Context
@@ -141,17 +142,23 @@ fun PosterLaguScreen(
     var shareOpen by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var previewTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(previewRunning) {
-        if (!previewRunning) return@LaunchedEffect
+    // The card being dragged right now, shown as a ghost that follows the
+    // finger; the real offset is only committed when the finger lifts.
+    var dragLocal by remember { mutableStateOf<Pair<Int, Pair<Float, Float>>?>(null) }
+    LaunchedEffect(previewRunning, dragLocal == null) {
+        if (!previewRunning || dragLocal != null) return@LaunchedEffect
         while (true) {
-            delay(160)
+            delay(250)
             previewTick++
         }
     }
 
     val chosen = remember(songs) { songs.take(PosterState.MAX_SONGS) }
     val chosenIds = remember(chosen) { chosen.map { it.videoId }.toSet() }
-    var selected by remember(chosen) { mutableStateOf(chosenIds) }
+    var selected by remember(chosen) {
+        mutableStateOf(chosen.firstOrNull()?.videoId?.let { setOf(it) } ?: emptySet())
+    }
+    var picking by remember { mutableStateOf(true) }
     val posterSongs = chosen.filter { it.videoId in selected }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -173,12 +180,17 @@ fun PosterLaguScreen(
     }
     val artwork = loaded?.copy(state = state)
 
-    val preview by produceState<Bitmap?>(null, artwork, state.aspect, previewTick) {
+    var reusablePreview by remember { mutableStateOf<Bitmap?>(null) }
+    val preview by produceState<Pair<Bitmap, Int>?>(null, artwork, state.aspect, previewTick) {
         value = withContext(Dispatchers.Default) {
             artwork?.let {
                 val width = 540
                 val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                renderPosterFrame(it, width, height, previewTick * 160L)
+                val target = reusablePreview
+                    ?.takeIf { bmp -> bmp.width == width && bmp.height == height }
+                    ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        .also { bmp -> reusablePreview = bmp }
+                renderPosterFrame(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
             }
         }
     }
@@ -204,6 +216,64 @@ fun PosterLaguScreen(
         }
     }
 
+    if (picking) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(contentPadding),
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali")
+                    }
+                    Text(
+                        text = "Pilih lagu",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    text = "Pilih maksimal 5 lagu yang akan masuk ke poster.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
+                SongTab(
+                    songs = chosen,
+                    selected = selected,
+                    onToggle = { id ->
+                        selected = if (id in selected) {
+                            selected - id
+                        } else {
+                            (selected + id).take(PosterState.MAX_SONGS).toSet()
+                        }
+                    },
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+            Button(
+                onClick = { picking = false },
+                enabled = selected.isNotEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+            ) {
+                Text("Lanjut")
+            }
+        }
+    } else {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -212,7 +282,7 @@ fun PosterLaguScreen(
             .padding(contentPadding),
     ) {
         PosterHeader(
-            onBack = onBack,
+            onBack = { picking = true },
             onHistory = {
                 Toast.makeText(context, "Belum ada riwayat poster", Toast.LENGTH_SHORT).show()
             },
@@ -220,7 +290,7 @@ fun PosterLaguScreen(
             onSave = ::save,
         )
 
-        val image = preview
+        val image = preview?.first
         val density = LocalDensity.current
         BoxWithConstraints(
             modifier = Modifier
@@ -272,15 +342,58 @@ fun PosterLaguScreen(
                             )
                             .size(cardW, cardH)
                             .pointerInput(index, state.arrangement, state.cardSeed) {
-                                detectDragGestures { change, drag ->
-                                    change.consume()
-                                    val old = state.cardOffsets[index] ?: (0f to 0f)
-                                    val next = (old.first + drag.x / density.density / maxWidth.value) to
-                                        (old.second + drag.y / density.density / maxHeight.value)
-                                    state = state.copy(cardOffsets = state.cardOffsets + (index to next))
-                                }
+                                detectDragGestures(
+                                    onDragStart = {
+                                        dragLocal = index to (state.cardOffsets[index] ?: (0f to 0f))
+                                    },
+                                    onDragCancel = { dragLocal = null },
+                                    onDragEnd = {
+                                        dragLocal?.let { (dragIndex, off) ->
+                                            state = state.copy(
+                                                cardOffsets = state.cardOffsets + (dragIndex to off),
+                                            )
+                                        }
+                                        dragLocal = null
+                                    },
+                                    onDrag = { change, drag ->
+                                        change.consume()
+                                        val base = dragLocal?.second
+                                            ?: (state.cardOffsets[index] ?: (0f to 0f))
+                                        dragLocal = index to (
+                                            (base.first + drag.x / density.density / maxWidth.value) to
+                                                (base.second + drag.y / density.density / maxHeight.value)
+                                            )
+                                    },
+                                )
                             },
                     )
+                }
+            }
+            // The dragged card, following the finger in real time.
+            dragLocal?.let { (dragIndex, off) ->
+                val place = cardPlacements.getOrNull(dragIndex)
+                val song = posterSongs.getOrNull(dragIndex)
+                if (place != null && song != null) {
+                    val cardW = maxWidth * 0.27f * place.scale
+                    val cardH = cardW * 1.36f
+                    Box(
+                        Modifier
+                            .offset(
+                                x = maxWidth * (place.x + off.first) - cardW / 2,
+                                y = maxHeight * (place.y + off.second) - cardH / 2,
+                            )
+                            .size(cardW, cardH)
+                            .rotate(place.rotation)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(2.dp, androidx.compose.ui.graphics.Color.White, RoundedCornerShape(16.dp)),
+                    ) {
+                        AsyncImage(
+                            model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -372,6 +485,7 @@ fun PosterLaguScreen(
             }
             Spacer(Modifier.height(40.dp))
         }
+    }
     }
 
     if (shareOpen) {

@@ -638,7 +638,7 @@ fun SettingsScreen(
             // The categories, each a page of its own — until there is a query,
             // when their rows answer here instead (below).
             if (!searching) {
-                SettingsCategoryList(onOpen = onOpenSection)
+                SettingsCategoryList(onOpen = onOpenSection, onOpenAbout = onOpenAbout)
                 if (watchAvailable) {
                     SettingsGroup {
                         WearOsSettingsRow(onClick = onWearOs)
@@ -1439,6 +1439,10 @@ fun SettingsScreen(
             // that off before the change would be left without lyrics and no
             // row to bring them back, so the line counts as hidden while
             // either is set, and showing it turns lyrics back on too.
+
+        }
+
+        if (shows(SettingsCategory.LYRICS)) SearchableSettingsGroup(search, header = stringResource(R.string.settings_lyrics)) {
             val lyricsHidden = hideLyricsPreview || !syncedLyrics
             val setLyricsHidden: (Boolean) -> Unit = { hide ->
                 AppSettings.setHideLyricsPreview(hide)
@@ -1566,7 +1570,7 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
+        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
             val localMusicFolderTitle = stringResource(R.string.local_music_folder)
             row(localMusicFolderTitle, "folder", "offline", "files") {
                 SettingsRow(
@@ -1611,7 +1615,7 @@ fun SettingsScreen(
         val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
         val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
-        if (shows(SettingsCategory.STORAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
+        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
             val showCacheFolderTitle = stringResource(R.string.show_cache_folder)
             row(showCacheFolderTitle, "cache", "cached songs", "library", "folder") {
                 SettingsRow(
@@ -1684,7 +1688,7 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
+        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
             val replayTitle = stringResource(R.string.replay)
             row(replayTitle, "stats", "history", "wrapped") {
                 SettingsRow(
@@ -2054,7 +2058,7 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
+        if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
             val appLanguageTitle = stringResource(R.string.app_language)
             row(appLanguageTitle, "locale", "translate") {
                 val selectedLanguage = AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
@@ -2074,16 +2078,6 @@ fun SettingsScreen(
             MessageState(stringResource(R.string.settings_search_empty, searchQuery))
         }
 
-        if (section == null && searchQuery.isBlank()) {
-            SettingsGroup {
-                SettingsRow(
-                    icon = SfIcons.LibraryMusic,
-                    title = "Tentang Auva",
-                    subtitle = "Versi dan periksa pembaruan",
-                    onClick = onOpenAbout,
-                )
-            }
-        }
     }
 
     // Everything in the Cached songs folder goes with it, so say so first.
@@ -3190,31 +3184,28 @@ private fun DynamicIslandAccentRow(
  * page lists them. Account, Listen Together and Audio quality aren't here:
  * they stay on the main page, where they always were.
  */
-enum class SettingsCategory(@param:StringRes val title: Int) {
-    DOWNLOADS(R.string.downloads),
-    PLAYBACK(R.string.playback),
-    CONTENT_PREFERENCES(R.string.content_preferences),
-    APPEARANCE(R.string.appearance),
-    PERFORMANCE(R.string.performance),
-    LOCAL_MUSIC(R.string.local_music),
-    STORAGE(R.string.storage),
-    YOUR_DATA(R.string.your_data),
-    MISCELLANEOUS(R.string.miscellaneous),
-    LANGUAGE(R.string.language),
+enum class SettingsCategory(
+    @param:StringRes val title: Int,
+    @param:StringRes val detail: Int,
+) {
+    CONTENT_PREFERENCES(R.string.settings_general, R.string.settings_general_detail),
+    PLAYBACK(R.string.playback, R.string.settings_playback_detail),
+    APPEARANCE(R.string.appearance, R.string.settings_appearance_detail),
+    PERFORMANCE(R.string.performance, R.string.settings_performance_detail),
+    LYRICS(R.string.settings_lyrics, R.string.settings_lyrics_detail),
+    MISCELLANEOUS(R.string.settings_island_widget, R.string.settings_island_detail),
+    DOWNLOADS(R.string.settings_data, R.string.settings_data_detail),
     ;
 
     val icon: ImageVector
         get() = when (this) {
-            DOWNLOADS -> SfIcons.Download
+            CONTENT_PREFERENCES -> SfIcons.Settings
             PLAYBACK -> SfIcons.PlayCircle
-            CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
             PERFORMANCE -> SfIcons.Performance
-            LOCAL_MUSIC -> SfIcons.LibraryMusic
-            STORAGE -> SfIcons.Storage
-            YOUR_DATA -> SfIcons.YourData
-            MISCELLANEOUS -> SfIcons.Miscellaneous
-            LANGUAGE -> SfIcons.Language
+            LYRICS -> SfIcons.MusicNote
+            MISCELLANEOUS -> SfIcons.Phone
+            DOWNLOADS -> SfIcons.Storage
         }
 }
 
@@ -3230,16 +3221,27 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
 @Composable
-private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
+private fun SettingsCategoryList(
+    onOpen: (SettingsCategory) -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     SettingsGroup {
         SettingsCategory.entries.forEachIndexed { index, category ->
             if (index > 0) RowDivider()
             SettingsRow(
                 icon = category.icon,
                 title = stringResource(category.title),
+                subtitle = stringResource(category.detail),
                 onClick = { onOpen(category) },
             )
         }
+        RowDivider()
+        SettingsRow(
+            icon = SfIcons.LibraryMusic,
+            title = "Tentang Auva",
+            subtitle = "Versi dan periksa pembaruan",
+            onClick = onOpenAbout,
+        )
     }
 }
 

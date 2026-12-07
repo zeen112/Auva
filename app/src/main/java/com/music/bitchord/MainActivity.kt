@@ -886,6 +886,7 @@ private fun BitChordApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val pinnedSongs by AppSettings.pinnedSongs.collectAsStateWithLifecycle()
     val mixVariation by AppSettings.mixVariation.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
@@ -935,27 +936,71 @@ private fun BitChordApp(
             }
         }
     }
-    val homeWithForYou = remember(visibleHomeState, forYouSongs) {
+    // "Andalan kamu": pinned songs first, then this month's own artists,
+    // albums and songs — the shelf built from what this listener actually
+    // plays, under the month chart above it.
+    val andalanItems by produceState(initialValue = emptyList<ShelfItem>(), homeState, pinnedSongs) {
+        value = runCatching {
+            val summary = ListeningStats.summary(ReplayPeriod.THIS_MONTH)
+            val pinned = pinnedSongs.map { pin ->
+                ShelfItem(pin.title, pin.artist, pin.thumbnailUrl, pin.videoId, null)
+            }
+            val artists = summary.artists.take(3).map { entry ->
+                ShelfItem(entry.title, "Artis", entry.artworkUrl, null, entry.browseId)
+            }
+            val albums = summary.albums.take(3).map { entry ->
+                ShelfItem(entry.title, "Album", entry.artworkUrl, null, entry.browseId)
+            }
+            val songs = summary.songs.take(4).map { ranked ->
+                ShelfItem(
+                    ranked.song.title,
+                    ranked.song.artist,
+                    ranked.song.thumbnailUrl,
+                    ranked.song.videoId,
+                    null,
+                    ranked.song.isVideo,
+                )
+            }
+            (pinned + artists + albums + songs)
+                .distinctBy { it.videoId ?: it.browseId ?: it.title }
+        }.getOrDefault(emptyList())
+    }
+    val homeWithForYou = remember(visibleHomeState, forYouSongs, andalanItems) {
         val loaded = visibleHomeState as? UiState.Success
-        if (loaded == null || forYouSongs.isEmpty()) {
+        if (loaded == null) {
             visibleHomeState
         } else {
-            val shelf = HomeShelf(
-                title = "Pilihan untuk kamu",
-                subtitle = "Dari apa yang kamu putar bulan ini",
-                items = forYouSongs.map { ranked ->
-                    ShelfItem(
-                        title = ranked.song.title,
-                        subtitle = ranked.song.artist,
-                        thumbnailUrl = ranked.song.thumbnailUrl,
-                        videoId = ranked.song.videoId,
-                        browseId = null,
-                        isVideo = ranked.song.isVideo,
+            val shelves = buildList {
+                if (forYouSongs.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            title = "Pilihan untuk kamu",
+                            subtitle = "Dari apa yang kamu putar bulan ini",
+                            items = forYouSongs.map { ranked ->
+                                ShelfItem(
+                                    title = ranked.song.title,
+                                    subtitle = ranked.song.artist,
+                                    thumbnailUrl = ranked.song.thumbnailUrl,
+                                    videoId = ranked.song.videoId,
+                                    browseId = null,
+                                    isVideo = ranked.song.isVideo,
+                                )
+                            },
+                            layout = ShelfLayout.LIST,
+                        ),
                     )
-                },
-                layout = ShelfLayout.LIST,
-            )
-            UiState.Success(listOf(shelf) + loaded.data)
+                }
+                if (andalanItems.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            title = "Andalan kamu",
+                            subtitle = "Sesuai kebiasaan mendengarmu",
+                            items = andalanItems,
+                        ),
+                    )
+                }
+            }
+            if (shelves.isEmpty()) visibleHomeState else UiState.Success(shelves + loaded.data)
         }
     }
 
@@ -3868,9 +3913,6 @@ private fun BitChordApp(
                 topPicksLoading = topPicksLoading,
                 listenerName = account?.name,
                 // Neither shelf is drawn without its callback.
-                onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-                onMoodClick = playMood.takeUnless { hideHomeMoods },
-                onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                 // Nothing on Home is seen while the greeting covers it.
                 artworkMotion = artworkMotion,
                 replayYear = replayYearBadge,
@@ -3878,11 +3920,12 @@ private fun BitChordApp(
                     com.music.bitchord.ui.components.ListeningStreak(it.current, it.longest)
                 }.takeIf { it.current > 0 },
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
-                onOpenSuasana = { navigator.push(AppRoute.Suasana) },
                 onOpenMix = { navigator.push(AppRoute.Mix) },
-                onOpenMemoryCards = {
-                    memoryCardDraftSong = null
-                    navigator.push(AppRoute.MemoryCards)
+                onPlayShelf = { items ->
+                    val songs = items.mapNotNull(shelfSong)
+                    if (songs.isNotEmpty()) {
+                        playFrom(songs, 0, QueueSource("Pilihan untuk kamu", PlaybackSourceType.HOME))
+                    }
                 },
                 memoryDueCount = memoryDueCount,
                 suasanaActive = suasanaActive,
@@ -5308,6 +5351,8 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                onTogglePinSong = { AppSettings.togglePinnedSong(song) },
+                pinned = pinnedSongs.any { it.videoId == song.videoId },
                 onOpenPoster = {
                     songActions = null
                     dismissPlayer()

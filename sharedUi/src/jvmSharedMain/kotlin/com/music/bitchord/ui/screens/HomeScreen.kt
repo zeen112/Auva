@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PhotoAlbum
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Storage
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
@@ -185,6 +186,8 @@ fun HomeScreen(
     onOpenMemoryCards: (() -> Unit)? = null,
     /** Opens Auva Mix. Null hides the Auva feature row's mix card. */
     onOpenMix: (() -> Unit)? = null,
+    /** Plays a whole shelf from its header button ("Pilihan untuk kamu"). */
+    onPlayShelf: ((List<ShelfItem>) -> Unit)? = null,
     /** How many memory cards have their anniversary today; shown as a badge on the memory card. */
     memoryDueCount: Int = 0,
     /** Whether a Suasana session is running; the Suasana card says so. */
@@ -285,6 +288,7 @@ fun HomeScreen(
                         currentSong = currentSong,
                         isPlaying = isPlaying,
                         cardSurface = cardSurface,
+                        onPlayShelf = onPlayShelf,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
@@ -325,8 +329,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
     onMoodsShowAll: () -> Unit = {},
     cardSurface: CardSurface = { _, color -> Modifier.background(color) },
+    onPlayShelf: ((List<ShelfItem>) -> Unit)? = null,
 ) {
     shelves.forEachIndexed { index, shelf ->
+        val playAll = if (shelf.title == "Pilihan untuk kamu") {
+            onPlayShelf?.let { play -> { play(shelf.items) } }
+        } else {
+            null
+        }
         // Find Your Mood follows the lead shelf, as on Apple Music's Home.
         if (index == 1 && onMoodClick != null) {
             item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
@@ -344,6 +354,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
+                    onPlayAll = playAll,
                 )
             } else {
                 Shelf(
@@ -353,6 +364,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                     currentSong = currentSong,
                     isPlaying = isPlaying,
                     cardSurface = cardSurface,
+                    onPlayAll = playAll,
                 )
             }
         }
@@ -367,9 +379,14 @@ private fun RecentShelf(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    onPlayAll: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
+        RecentSectionHeader(
+            title = localizeShelfTitle(shelf.title),
+            subtitle = localizeShelfSubtitle(shelf.subtitle),
+            onPlayAll = onPlayAll,
+        )
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
             val columnWidth = trackColumnWidth(maxWidth)
@@ -396,27 +413,39 @@ private fun RecentShelf(
 }
 
 @Composable
-private fun RecentSectionHeader(title: String, subtitle: String) {
-    Column(
+private fun RecentSectionHeader(title: String, subtitle: String, onPlayAll: (() -> Unit)? = null) {
+    Row(
         modifier = Modifier
             .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
             .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (subtitle.isNotBlank()) {
+        Column(Modifier.weight(1f)) {
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onPlayAll != null) {
+            IconButton(onClick = onPlayAll) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "Putar semua",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
         }
     }
 }
@@ -705,7 +734,12 @@ private const val LOGO_ASPECT = 730f / 484f
  * Home and Explore never pass it, so their heading is unchanged.
  */
 @Composable
-internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null) {
+internal fun SectionHeader(
+    title: String,
+    subtitle: String = "",
+    onShowAll: (() -> Unit)? = null,
+    onPlayAll: (() -> Unit)? = null,
+) {
     val displayTitle = localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
@@ -729,6 +763,15 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onPlayAll != null) {
+            IconButton(onClick = onPlayAll) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "Putar semua",
+                    tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
         }
@@ -931,9 +974,10 @@ internal fun Shelf(
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     cardSurface: CardSurface = { _, color -> Modifier.background(color) },
+    onPlayAll: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title, shelf.subtitle)
+        SectionHeader(shelf.title, shelf.subtitle, onPlayAll = onPlayAll)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),

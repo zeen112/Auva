@@ -180,6 +180,9 @@ fun SongActionsMenu(
     onAutomixOverview: (() -> Unit)? = null,
     /** Opens the Poster lagu studio for this track. Null hides the row. */
     onOpenPoster: (() -> Unit)? = null,
+    /** Pins/unpins this track for quick access. Null hides the row. */
+    onTogglePinSong: (() -> Unit)? = null,
+    pinned: Boolean = false,
     /**
      * Opens Mode Suasana for the track playing now. Null hides the row —
      * the player passes one only; a session is about the track playing.
@@ -399,7 +402,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null || onLyricsOffset != null || onAutomixOverview != null || onOpenPoster != null || onCopyLog != null) {
+        if (showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null || onLyricsOffset != null || onAutomixOverview != null || onOpenPoster != null || onTogglePinSong != null || onCopyLog != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -443,6 +446,14 @@ fun SongActionsMenu(
                 ActionRow(
                     icon = SfIcons.LibraryMusic,
                     label = stringResource(R.string.poster_lagu),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onTogglePinSong?.let {
+                ActionRow(
+                    icon = SfIcons.Pin,
+                    label = stringResource(if (pinned) R.string.unpin_song else R.string.pin_song),
                     accent = palette.accent,
                     onClick = it,
                 )

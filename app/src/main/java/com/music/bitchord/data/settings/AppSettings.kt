@@ -1,5 +1,9 @@
 package com.music.bitchord.data.settings
 
+import com.music.bitchord.data.model.Song
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.Serializable
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
 import android.content.Context
@@ -254,6 +258,15 @@ enum class MixVariation(val label: String) {
  * same flows and applies changes to the live ExoPlayer instance immediately —
  * no restart, no rebinding.
  */
+/** A song the user pinned for quick access from the home page. */
+@Serializable
+data class PinnedSong(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String? = null,
+)
+
 object AppSettings {
 
     private lateinit var prefs: SharedPreferences
@@ -667,6 +680,9 @@ object AppSettings {
     /** The island's outline. Shared by every theme; themes only change the material. */
     val islandShapeMode = MutableStateFlow(IslandShapeMode.PILL)
 
+    /** The Pony (notch) model's top corner radius in dp, 0-24. */
+    val islandNotchTopRadius = MutableStateFlow(0)
+
     /** Where the island sits: the top edge's left, centre or right. */
     val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)
 
@@ -922,6 +938,9 @@ object AppSettings {
      * [togglePinnedPlaylist], the only way this is ever written.
      */
     val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
+
+    /** Songs pinned from the song menu, shown first in "Andalan kamu". */
+    val pinnedSongs = MutableStateFlow<List<PinnedSong>>(emptyList())
 
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
@@ -1266,6 +1285,8 @@ object AppSettings {
                 prefs.getString(KEY_ISLAND_SHAPE_MODE, null) ?: IslandShapeMode.PILL.name,
             )
         }.getOrDefault(IslandShapeMode.PILL)
+        islandNotchTopRadius.value =
+            prefs.getInt(KEY_ISLAND_NOTCH_TOP_RADIUS, 0).coerceIn(0, 24)
         dynamicIslandPreset.value = runCatching {
             when (val stored = prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null)) {
                 null -> DynamicIslandPreset.COMPACT
@@ -1282,6 +1303,17 @@ object AppSettings {
             )
         }.getOrDefault(DynamicIslandPosition.TOP_CENTER)
         dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.95f).coerceIn(0.8f, 1.3f)
+        pinnedSongs.value = runCatching {
+            val raw = prefs.getString(KEY_PINNED_SONGS, null).orEmpty()
+            if (raw.isBlank()) {
+                emptyList()
+            } else {
+                Json { ignoreUnknownKeys = true }.decodeFromJsonElement(
+                    ListSerializer(PinnedSong.serializer()),
+                    Json.parseToJsonElement(raw),
+                )
+            }
+        }.getOrDefault(emptyList())
         dynamicIslandCornerRadius.value =
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
@@ -1867,6 +1899,22 @@ object AppSettings {
             .apply()
     }
 
+    fun togglePinnedSong(song: Song) {
+        val current = pinnedSongs.value
+        val next = if (current.any { it.videoId == song.videoId }) {
+            current.filterNot { it.videoId == song.videoId }
+        } else {
+            current + PinnedSong(song.videoId, song.title, song.artist, song.thumbnailUrl)
+        }.take(MAX_PINNED_SONGS)
+        pinnedSongs.value = next
+        prefs.edit()
+            .putString(
+                KEY_PINNED_SONGS,
+                Json.encodeToJsonElement(ListSerializer(PinnedSong.serializer()), next).toString(),
+            )
+            .apply()
+    }
+
     fun setIslandShapeMode(mode: IslandShapeMode) {
         islandShapeMode.value = mode
         prefs.edit().putString(KEY_ISLAND_SHAPE_MODE, mode.name).apply()
@@ -1884,6 +1932,7 @@ object AppSettings {
         dynamicIslandOffsetX.value = 0
         dynamicIslandOffsetY.value = 0
         islandShapeMode.value = IslandShapeMode.PILL
+        islandNotchTopRadius.value = 0
         prefs.edit()
             .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.COMPACT.name)
             .putString(KEY_ISLAND_HOST, IslandHost.OVERLAY.name)
@@ -1895,7 +1944,14 @@ object AppSettings {
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
             .putString(KEY_ISLAND_SHAPE_MODE, IslandShapeMode.PILL.name)
+            .putInt(KEY_ISLAND_NOTCH_TOP_RADIUS, 0)
             .apply()
+    }
+
+    fun setIslandNotchTopRadius(value: Int) {
+        val coerced = value.coerceIn(0, 24)
+        islandNotchTopRadius.value = coerced
+        prefs.edit().putInt(KEY_ISLAND_NOTCH_TOP_RADIUS, coerced).apply()
     }
 
     fun setDynamicIslandPosition(value: DynamicIslandPosition) {
@@ -2689,6 +2745,9 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
     private const val KEY_ISLAND_HOST = "island_host"
     private const val KEY_ISLAND_SHAPE_MODE = "island_shape_mode"
+    private const val KEY_ISLAND_NOTCH_TOP_RADIUS = "island_notch_top_radius"
+    private const val KEY_PINNED_SONGS = "pinned_songs"
+    private const val MAX_PINNED_SONGS = 20
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_X = "dynamic_island_offset_x"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_Y = "dynamic_island_offset_y"
