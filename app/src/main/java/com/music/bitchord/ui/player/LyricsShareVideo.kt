@@ -450,6 +450,64 @@ private suspend fun transform(
     }
 }
 
+/**
+ * A poster as an MP4: [frameAt] draws one full frame for a moment in the
+ * video, and the same audio path as the lyrics video carries the chosen song
+ * stretch under it.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal suspend fun exportPosterVideo(
+    context: Context,
+    song: Song?,
+    startMs: Long,
+    durationMs: Long,
+    withAudio: Boolean,
+    width: Int,
+    height: Int,
+    out: File,
+    frameAt: (Long) -> Bitmap,
+): Boolean {
+    val folder = out.parentFile ?: return false
+    folder.mkdirs()
+    val first = frameAt(0)
+    val baseFile = File(folder, "poster-base.png")
+    runCatching {
+        baseFile.outputStream().use { first.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }.getOrElse { return false }
+
+    val overlay = object : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap = frameAt(presentationTimeUs / 1000)
+    }
+    val still = EditedMediaItem.Builder(
+        MediaItem.Builder()
+            .setUri(Uri.fromFile(baseFile))
+            .setMimeType(MimeTypes.IMAGE_PNG)
+            .setImageDurationMs(durationMs)
+            .build(),
+    )
+        .setFrameRate(30)
+        .setEffects(Effects(emptyList(), listOf(fit(width, height))))
+        .build()
+    val video = EditedMediaItemSequence.Builder(still).build()
+
+    val audio = if (withAudio && song != null) {
+        shareOpusFor(song)?.let { (factory, uri) ->
+            ShareAudio(
+                factory,
+                uri,
+                ShareTimeline(
+                    segments = listOf(startMs to startMs + durationMs),
+                    windows = emptyList(),
+                    durationMs = durationMs,
+                ),
+            )
+        }
+    } else {
+        null
+    }
+    return transform(context, video, audio, overlay, out)
+}
+
 /** [video] handed to another app, through the same FileProvider folder the card goes through. */
 internal fun shareVideoIntent(context: Context, video: File): Intent? = runCatching {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", video)

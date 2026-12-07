@@ -206,6 +206,7 @@ import com.music.bitchord.ui.screens.MemoryCardsScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.MixScreen
+import com.music.bitchord.ui.screens.PosterLaguScreen
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.StreakScreen
 import com.music.bitchord.ui.screens.SourceEditorAlert
@@ -3361,6 +3362,12 @@ private fun BitChordApp(
                 onClick = playMood,
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.PosterLagu) {
+            PosterLaguScreen(
+                songs = (listOfNotNull(player.song) + player.queue).distinctBy { it.videoId },
+                contentPadding = listPadding,
+                onBack = { navigator.pop() },
+            )
         } else if (pageRoute == AppRoute.Mix) {
             MixScreen(
                 songs = mixPool,
@@ -3859,6 +3866,7 @@ private fun BitChordApp(
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
                 onOpenSuasana = { navigator.push(AppRoute.Suasana) },
                 onOpenMix = { navigator.push(AppRoute.Mix) },
+                onOpenPoster = { navigator.push(AppRoute.PosterLagu) },
                 onOpenMemoryCards = {
                     memoryCardDraftSong = null
                     navigator.push(AppRoute.MemoryCards)
@@ -4393,6 +4401,7 @@ private fun BitChordApp(
                         AppRoute.Replay -> stringResource(R.string.replay)
                         AppRoute.Streak -> "Statistik"
                         AppRoute.Mix -> "Auva Mix"
+                        AppRoute.PosterLagu -> "Poster lagu"
                         AppRoute.Suasana -> stringResource(R.string.suasana)
                         AppRoute.MemoryCards -> stringResource(R.string.memory_cards)
                         null -> when {

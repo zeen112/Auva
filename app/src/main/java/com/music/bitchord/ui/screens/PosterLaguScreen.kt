@@ -1,0 +1,876 @@
+package com.music.bitchord.ui.screens
+
+import android.content.ContentValues
+import android.content.Intent
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.poster.BackgroundMode
+import com.music.bitchord.ui.poster.GlassStyle
+import com.music.bitchord.ui.poster.PosterAspect
+import com.music.bitchord.ui.poster.PosterColor
+import com.music.bitchord.ui.poster.PosterFormat
+import com.music.bitchord.ui.poster.PosterLight
+import com.music.bitchord.ui.poster.PosterLook
+import com.music.bitchord.ui.poster.PosterMotion
+import com.music.bitchord.ui.poster.PosterQuality
+import com.music.bitchord.ui.poster.PosterState
+import com.music.bitchord.ui.poster.ShareAudio
+import com.music.bitchord.ui.poster.ShareFormat
+import com.music.bitchord.ui.poster.ShareQuality
+import com.music.bitchord.ui.poster.preparePosterArtwork
+import com.music.bitchord.ui.poster.renderPosterFrame
+import com.music.bitchord.ui.player.exportPosterVideo
+import com.music.bitchord.ui.player.shareVideoIntent
+import com.music.bitchord.ui.replay.cacheForSharing
+import com.music.bitchord.ui.replay.sendIntent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private enum class PosterTab(val label: String) {
+    PHOTO("Foto"), CARD("Kartu"), CARD_STYLE("Gaya kartu"), BACKGROUND("Gaya latar"),
+    EFFECT("Efek"), TEXT("Teks"), STICKER("Stiker"), SONG("Lagu"), EXPORT("Ekspor"),
+}
+
+/**
+ * Poster lagu: a photo, glass song cards over it, and the controls that shape
+ * both. The preview is the same renderer the export uses, just smaller.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PosterLaguScreen(
+    songs: List<Song>,
+    contentPadding: PaddingValues,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(PosterState()) }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    var videoUri by remember { mutableStateOf<Uri?>(null) }
+    var tab by remember { mutableStateOf(PosterTab.PHOTO) }
+    var previewRunning by remember { mutableStateOf(true) }
+    var shareOpen by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+
+    val chosen = remember(songs) { songs.take(PosterState.MAX_SONGS) }
+    val chosenIds = remember(chosen) { chosen.map { it.videoId }.toSet() }
+    var selected by remember(chosen) { mutableStateOf(chosenIds) }
+    val posterSongs = chosen.filter { it.videoId in selected }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoUri = uri
+            videoUri = null
+        }
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            videoUri = uri
+            photoUri = null
+        }
+    }
+
+    // Decode once per media choice; slider changes reuse these bitmaps.
+    val loaded by produceState<PosterArtwork?>(null, photoUri, videoUri, posterSongs) {
+        value = preparePosterArtwork(context, photoUri, videoUri, posterSongs, state)
+    }
+    val artwork = loaded?.copy(state = state)
+
+    val preview by produceState<Bitmap?>(null, artwork, state.aspect) {
+        delay(90)
+        value = withContext(Dispatchers.Default) {
+            artwork?.let {
+                val width = 540
+                val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
+                renderPosterFrame(it, width, height, 0L)
+            }
+        }
+    }
+
+    fun snapshot(full: Boolean): Bitmap? {
+        val art = artwork ?: return null
+        val aspect = state.aspect
+        val width = if (full) aspect.width else 540
+        val height = if (full) aspect.height else (width / aspect.ratio).roundToInt().coerceAtLeast(2)
+        return renderPosterFrame(art, width, height, 0L)
+    }
+
+    fun save() {
+        scope.launch {
+            val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
+            val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
+            Toast.makeText(
+                context,
+                if (saved) "Berhasil disimpan" else "Gagal menyimpan",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding),
+    ) {
+        PosterHeader(
+            onBack = onBack,
+            onHistory = {
+                Toast.makeText(context, "Belum ada riwayat poster", Toast.LENGTH_SHORT).show()
+            },
+            onShare = { shareOpen = true },
+            onSave = ::save,
+        )
+
+        val image = preview
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .aspectRatio(state.aspect.ratio)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            if (image != null) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = "Pratinjau poster",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    "Menyiapkan poster…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            IconButton(
+                onClick = { previewRunning = !previewRunning },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(38.dp)
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape),
+            ) {
+                Icon(
+                    if (previewRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (previewRunning) "Jeda" else "Putar",
+                    tint = androidx.compose.ui.graphics.Color.White,
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PosterChip(
+                label = state.aspect.label,
+                selected = false,
+                onClick = {
+                    val next = PosterAspect.entries[(state.aspect.ordinal + 1) % PosterAspect.entries.size]
+                    state = state.copy(aspect = next)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            PosterChip(
+                label = "Acak desain",
+                selected = false,
+                onClick = { state = state.randomized() },
+                icon = { Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PosterTab.entries.forEach { entry ->
+                PosterChip(
+                    label = entry.label,
+                    selected = tab == entry,
+                    onClick = { tab = entry },
+                )
+            }
+        }
+
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            when (tab) {
+                PosterTab.PHOTO -> PhotoTab(
+                    state = state,
+                    onChange = { state = it },
+                    onPickPhoto = { photoPicker.launch("image/*") },
+                    onPickVideo = { videoPicker.launch("video/*") },
+                    onClear = { photoUri = null; videoUri = null },
+                )
+                PosterTab.CARD -> CardTab(
+                    state = state,
+                    onChange = { state = it },
+                    songs = posterSongs,
+                )
+                PosterTab.CARD_STYLE -> CardStyleTab(state) { state = it }
+                PosterTab.BACKGROUND -> BackgroundTab(state) { state = it }
+                PosterTab.EFFECT -> EffectTab(state) { state = it }
+                PosterTab.TEXT -> TextTab(state) { state = it }
+                PosterTab.STICKER -> StickerTab(state) { state = it }
+                PosterTab.SONG -> SongTab(
+                    songs = chosen,
+                    selected = selected,
+                    onToggle = { id ->
+                        selected = if (id in selected) selected - id else (selected + id).take(PosterState.MAX_SONGS).toSet()
+                    },
+                )
+                PosterTab.EXPORT -> ExportTab(state) { state = it }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    if (shareOpen) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var format by remember { mutableStateOf(ShareFormat.VIDEO) }
+        var duration by remember { mutableIntStateOf(10) }
+        var audio by remember { mutableStateOf(ShareAudio.SONG) }
+        var songIndex by remember { mutableIntStateOf(0) }
+        var startMs by remember { mutableLongStateOf(113_000L) }
+        var quality by remember { mutableStateOf(ShareQuality.HD720) }
+        var fps by remember { mutableIntStateOf(30) }
+
+        ModalBottomSheet(
+            onDismissRequest = { shareOpen = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Text(
+                    "Bagikan poster",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text("Format", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(8.dp))
+                SegmentedControl(
+                    options = ShareFormat.entries.map { it.label },
+                    selectedIndex = format.ordinal,
+                    onSelect = { format = ShareFormat.entries[it] },
+                )
+                if (format != ShareFormat.IMAGE) {
+                    Spacer(Modifier.height(16.dp))
+                    Text("Durasi", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(
+                        options = listOf("8 dtk", "10 dtk", "12 dtk", "15 dtk"),
+                        selectedIndex = when (duration) { 8 -> 0; 10 -> 1; 12 -> 2; else -> 3 },
+                        onSelect = { duration = listOf(8, 10, 12, 15)[it] },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("Suara", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(
+                        options = ShareAudio.entries.map { it.label },
+                        selectedIndex = audio.ordinal,
+                        onSelect = { audio = ShareAudio.entries[it] },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("Pilih lagu", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
+                    val shareSongs = posterSongs.ifEmpty { chosen }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shareSongs.take(3).forEachIndexed { index, song ->
+                            PosterChip(
+                                label = song.title.take(18),
+                                selected = songIndex == index,
+                                onClick = { songIndex = index },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    SliderRow(
+                        icon = SfIcons.MusicNote,
+                        title = "Mulai dari",
+                        value = clock(startMs),
+                        sliderValue = startMs.toFloat(),
+                        onSliderValue = { startMs = it.toLong() },
+                        valueRange = 0f..600_000f,
+                        steps = 0,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Kualitas", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(
+                        options = ShareQuality.entries.map { it.label },
+                        selectedIndex = quality.ordinal,
+                        onSelect = { quality = ShareQuality.entries[it] },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("FPS", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(
+                        options = listOf("24", "30", "60"),
+                        selectedIndex = when (fps) { 24 -> 0; 30 -> 1; else -> 2 },
+                        onSelect = { fps = listOf(24, 30, 60)[it] },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    val (w, h) = videoSize(state.aspect, quality)
+                    Text(
+                        "$w x $h px · $fps fps · $duration dtk",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = {
+                        if (format == ShareFormat.IMAGE) {
+                            scope.launch {
+                                val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
+                                val uri = cacheForSharing(context, bitmap, "auva-poster.png")
+                                if (uri != null) context.startActivity(Intent.createChooser(sendIntent(uri), "Bagikan poster"))
+                            }
+                            shareOpen = false
+                            return@Button
+                        }
+                        if (exporting) return@Button
+                        exporting = true
+                        scope.launch {
+                            val art = artwork
+                            if (art == null) {
+                                exporting = false
+                                return@launch
+                            }
+                            val (w, h) = videoSize(state.aspect, quality)
+                            val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                            val out = File(folder, "Auva-poster.mp4")
+                            val reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            val song = (posterSongs.ifEmpty { chosen }).getOrNull(songIndex)
+                            val ok = exportPosterVideo(
+                                context = context,
+                                song = song,
+                                startMs = startMs,
+                                durationMs = duration.toLong() * 1000L,
+                                withAudio = audio == ShareAudio.SONG,
+                                width = w,
+                                height = h,
+                                out = out,
+                            ) { timeMs ->
+                                renderPosterFrame(art, w, h, timeMs, into = reusable)
+                            }
+                            exporting = false
+                            if (ok) {
+                                shareVideoIntent(context, out)?.let {
+                                    context.startActivity(Intent.createChooser(it, "Bagikan poster"))
+                                }
+                            } else {
+                                Toast.makeText(context, "Gagal membuat video", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        shareOpen = false
+                    },
+                    enabled = !exporting,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                ) {
+                    Text(
+                        when {
+                            exporting -> "Membuat…"
+                            format == ShareFormat.IMAGE -> "Bagikan gambar"
+                            format == ShareFormat.MOTION -> "Buat foto bergerak"
+                            else -> "Buat video"
+                        },
+                    )
+                }
+                Spacer(Modifier.height(26.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterHeader(
+    onBack: () -> Unit,
+    onHistory: () -> Unit,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali")
+        }
+        Text(
+            "Poster lagu",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onHistory) {
+            Icon(Icons.Rounded.History, contentDescription = "Riwayat")
+        }
+        IconButton(onClick = onShare) {
+            Icon(Icons.Rounded.IosShare, contentDescription = "Bagikan")
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.onBackground)
+                .clickable(onClick = onSave)
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+        ) {
+            Text(
+                "Simpan",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.background,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (selected) MaterialTheme.colorScheme.onBackground
+                else MaterialTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        icon?.invoke()
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.background
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PhotoTab(
+    state: PosterState,
+    onChange: (PosterState) -> Unit,
+    onPickPhoto: () -> Unit,
+    onPickVideo: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        PosterChip("Ganti foto", false, onPickPhoto)
+        PosterChip("Pilih video", false, onPickVideo)
+        PosterChip("Hapus foto", false, onClear)
+    }
+    Spacer(Modifier.height(8.dp))
+    PosterChip("Kembalikan latar", false, { onChange(state.copy(background = BackgroundMode.ORIGINAL, offsetX = 0f, offsetY = 0f)) })
+    Spacer(Modifier.height(16.dp))
+    Text("Tingkatkan kualitas", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = PosterQuality.entries.map { it.label },
+        selectedIndex = state.quality.ordinal,
+        onSelect = { onChange(state.copy(quality = PosterQuality.entries[it])) },
+    )
+    SliderRow(SfIcons.MotionPhotosOff, "Ukuran", "${state.scale.roundToInt()}%", state.scale, { onChange(state.copy(scale = it)) }, 40f..200f, 0)
+    SliderRow(SfIcons.GraphicEq, "Geser kiri-kanan", "${state.offsetX.roundToInt()}%", state.offsetX, { onChange(state.copy(offsetX = it)) }, -50f..50f, 0)
+    SliderRow(SfIcons.GraphicEq, "Geser atas-bawah", "${state.offsetY.roundToInt()}%", state.offsetY, { onChange(state.copy(offsetY = it)) }, -50f..50f, 0)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PosterChip("Isi layar", state.fillScreen) { onChange(state.copy(fillScreen = true)) }
+        PosterChip("Tampilkan utuh", !state.fillScreen) { onChange(state.copy(fillScreen = false)) }
+        PosterChip("Putar", state.rotation != 0f) { onChange(state.copy(rotation = (state.rotation + 90f) % 360f)) }
+        PosterChip("Cermin", state.mirror) { onChange(state.copy(mirror = !state.mirror)) }
+    }
+    Spacer(Modifier.height(16.dp))
+    Text("Gerakan foto", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = PosterMotion.entries.map { it.label },
+        selectedIndex = state.motion.ordinal,
+        onSelect = { onChange(state.copy(motion = PosterMotion.entries[it])) },
+    )
+    Spacer(Modifier.height(16.dp))
+    Text("Latar", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 20.sp))
+    SliderRow(SfIcons.Brightness, "Redup", "${state.dim.roundToInt()}%", state.dim, { onChange(state.copy(dim = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.BlurOn, "Buram", "${state.blur.roundToInt()}%", state.blur, { onChange(state.copy(blur = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.AutoAwesome, "Cahaya kartu", "${state.cardLight.roundToInt()}%", state.cardLight, { onChange(state.copy(cardLight = it)) }, 0f..100f, 0)
+    Text("Warna cahaya", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PosterLight.entries.forEach { light ->
+            PosterChip(light.label, state.light == light) { onChange(state.copy(light = light)) }
+        }
+    }
+}
+
+@Composable
+private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: List<Song>) {
+    Text(
+        "Ketuk kartu untuk mengubahnya",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(12.dp))
+    Text("Susunan", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PosterChip("Orbit", true, {})
+        PosterChip("Susun ulang", false, { onChange(state.copy(cardSeed = state.cardSeed + 1)) }, icon = {
+            Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
+        })
+    }
+    Spacer(Modifier.height(14.dp))
+    songs.forEachIndexed { index, song ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { onChange(state.copy(cardSeed = state.cardSeed + index + 1)) }
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.PlayArrow, contentDescription = "Putar", tint = MaterialTheme.colorScheme.onBackground)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun CardStyleTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    Text("Kaca", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = GlassStyle.entries.map { it.label },
+        selectedIndex = state.glass.ordinal,
+        onSelect = { onChange(state.copy(glass = GlassStyle.entries[it])) },
+    )
+    SliderRow(SfIcons.FrameRate, "Perspektif", "${state.perspective.roundToInt()}%", state.perspective, { onChange(state.copy(perspective = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.FrameRate, "Ketebalan", "${state.thickness.roundToInt()}%", state.thickness, { onChange(state.copy(thickness = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.BlurOn, "Kaca buram", "${state.glassBlur.roundToInt()}%", state.glassBlur, { onChange(state.copy(glassBlur = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.BlurOn, "Kekeruhan", "${state.turbidity.roundToInt()}%", state.turbidity, { onChange(state.copy(turbidity = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.Gradient, "Sudut", "${state.corner.roundToInt()}%", state.corner, { onChange(state.copy(corner = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.Brightness, "Pantulan", "${state.reflection.roundToInt()}%", state.reflection, { onChange(state.copy(reflection = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.GraphicEq, "Kedalaman fokus", "${state.focusDepth.roundToInt()}%", state.focusDepth, { onChange(state.copy(focusDepth = it)) }, 0f..100f, 0)
+    Spacer(Modifier.height(14.dp))
+    Text("Bayangan", style = MaterialTheme.typography.titleSmall)
+    SliderRow(SfIcons.Brightness, "Kekuatan", "${state.shadowStrength.roundToInt()}%", state.shadowStrength, { onChange(state.copy(shadowStrength = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.BlurOn, "Buram", "${state.shadowBlur.roundToInt()}%", state.shadowBlur, { onChange(state.copy(shadowBlur = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.GraphicEq, "Jarak", "${state.shadowDistance.roundToInt()}%", state.shadowDistance, { onChange(state.copy(shadowDistance = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.GraphicEq, "Arah", "${state.shadowAngle.roundToInt()}°", state.shadowAngle, { onChange(state.copy(shadowAngle = it)) }, 0f..360f, 0)
+    Spacer(Modifier.height(10.dp))
+    PosterChip("Atur ulang gaya kartu", false, { onChange(PosterState()) })
+}
+
+@Composable
+private fun BackgroundTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    SegmentedControl(
+        options = BackgroundMode.entries.map { it.label },
+        selectedIndex = state.background.ordinal,
+        onSelect = { onChange(state.copy(background = BackgroundMode.entries[it])) },
+    )
+    Spacer(Modifier.height(10.dp))
+    Text(
+        "Orang yang dipotong tetap di depan.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    SliderRow(SfIcons.Brightness, "Vinyet", "${state.vignette.roundToInt()}%", state.vignette, { onChange(state.copy(vignette = it)) }, 0f..100f, 0)
+}
+
+@Composable
+private fun EffectTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    Text("Tampilan", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = PosterLook.entries.map { it.label },
+        selectedIndex = state.look.ordinal,
+        onSelect = { onChange(state.copy(look = PosterLook.entries[it])) },
+    )
+    Spacer(Modifier.height(14.dp))
+    Text("Warna", style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = PosterColor.entries.map { it.label },
+        selectedIndex = state.color.ordinal,
+        onSelect = { onChange(state.copy(color = PosterColor.entries[it])) },
+    )
+    SliderRow(SfIcons.Brightness, "Cahaya utama", "${state.keyLight.roundToInt()}%", state.keyLight, { onChange(state.copy(keyLight = it)) }, 0f..100f, 0)
+    SliderRow(SfIcons.AutoAwesome, "Pendar", "${state.glow.roundToInt()}%", state.glow, { onChange(state.copy(glow = it)) }, 0f..100f, 0)
+}
+
+@Composable
+private fun TextTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    PosterChip("+ Tambah teks", false, { onChange(state.copy(texts = state.texts + "Teks baru")) })
+    Spacer(Modifier.height(12.dp))
+    state.texts.forEachIndexed { index, text ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { value ->
+                    onChange(state.copy(texts = state.texts.toMutableList().also { it[index] = value }))
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+            IconButton(onClick = {
+                onChange(state.copy(texts = state.texts.filterIndexed { i, _ -> i != index }))
+            }) {
+                Icon(Icons.Rounded.Add, contentDescription = "Hapus", modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun StickerTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    Text("${state.stickers.size} dari ${PosterState.MAX_STICKERS}", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PosterChip("Burung", false, {
+            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Burung"))
+        })
+        PosterChip("Kilau", false, {
+            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Kilau"))
+        }, icon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp)) })
+        PosterChip("+ Tambah stiker", false, {
+            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Kilau"))
+        })
+    }
+    Spacer(Modifier.height(16.dp))
+    Text("Stiker kamu", style = MaterialTheme.typography.titleMedium)
+    if (state.stickers.isEmpty()) {
+        Text(
+            "Belum ada stiker. Tambahkan dari foto kamu.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.stickers.forEachIndexed { index, sticker ->
+                PosterChip(sticker, false, {
+                    onChange(state.copy(stickers = state.stickers.filterIndexed { i, _ -> i != index }))
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongTab(songs: List<Song>, selected: Set<String>, onToggle: (String) -> Unit) {
+    Text("${selected.size} dari ${PosterState.MAX_SONGS}", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(10.dp))
+    songs.forEach { song ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggle(song.videoId) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AsyncImage(
+                model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (song.videoId in selected) MaterialTheme.colorScheme.onBackground
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (song.videoId in selected) {
+                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportTab(state: PosterState, onChange: (PosterState) -> Unit) {
+    Text("Format", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+    SegmentedControl(
+        options = PosterFormat.entries.map { it.label },
+        selectedIndex = state.format.ordinal,
+        onSelect = { onChange(state.copy(format = PosterFormat.entries[it])) },
+    )
+    Spacer(Modifier.height(12.dp))
+    Text(
+        state.aspect.sizeLabel,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun videoSize(aspect: PosterAspect, quality: ShareQuality): Pair<Int, Int> {
+    val short = if (quality == ShareQuality.HD720) 720f else 1440f
+    return if (aspect.ratio < 1f) {
+        short.toInt() to (short / aspect.ratio).roundToInt()
+    } else {
+        (short * aspect.ratio).roundToInt() to short.toInt()
+    }
+}
+
+private fun clock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(Locale.ROOT, total / 60, total % 60)
+}
+
+private suspend fun savePoster(context: Context, bitmap: Bitmap, format: PosterFormat): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val mime = if (format == PosterFormat.PNG) "image/png" else "image/jpeg"
+            val ext = if (format == PosterFormat.PNG) "png" else "jpg"
+            val name = "auva-poster-${System.currentTimeMillis()}.$ext"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Auva")
+                }
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+            resolver.openOutputStream(uri)?.use { stream ->
+                val fmt = if (format == PosterFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                bitmap.compress(fmt, 95, stream)
+            } ?: return@runCatching false
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Auva")
+                folder.mkdirs()
+                FileOutputStream(File(folder, name)).use { stream ->
+                    val fmt = if (format == PosterFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    bitmap.compress(fmt, 95, stream)
+                }
+            }
+            true
+        }.getOrDefault(false)
+    }

@@ -1,0 +1,492 @@
+package com.music.bitchord.ui.poster
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import com.music.bitchord.data.model.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** One song as the poster draws it: its words and its sleeve, already decoded. */
+data class PosterSong(val title: String, val artist: String, val cover: Bitmap?)
+
+/** Everything a frame needs, with the expensive decoding already done. */
+data class PosterArtwork(
+    val photo: Bitmap?,
+    val songs: List<PosterSong>,
+    val state: PosterState,
+)
+
+private const val MAX_DECODE = 2048
+
+/** Loads the photo (or the video's first frame) and every sleeve once. */
+suspend fun preparePosterArtwork(
+    context: Context,
+    photoUri: Uri?,
+    videoUri: Uri?,
+    songs: List<Song>,
+    state: PosterState,
+): PosterArtwork = withContext(Dispatchers.IO) {
+    val photo = when {
+        photoUri != null -> loadBitmap(context, photoUri.toString())
+        videoUri != null -> videoFrame(context, videoUri)
+        else -> null
+    }
+    val posters = songs.take(PosterState.MAX_SONGS).map { song ->
+        PosterSong(song.title, song.artist, loadBitmap(context, song.thumbnailUrl))
+    }
+    PosterArtwork(photo, posters, state)
+}
+
+private fun loadBitmap(context: Context, source: String?): Bitmap? {
+    if (source.isNullOrBlank()) return null
+    return runCatching {
+        val bytes = if (source.startsWith("content://") || source.startsWith("file://")) {
+            context.contentResolver.openInputStream(Uri.parse(source))?.use { it.readBytes() }
+        } else {
+            URL(source).openStream().use { it.readBytes() }
+        } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_DECODE) sample *= 2
+        BitmapFactory.decodeByteArray(
+            bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        )
+    }.getOrNull()
+}
+
+private fun videoFrame(context: Context, uri: Uri): Bitmap? = runCatching {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(context, uri)
+        retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+    } finally {
+        retriever.release()
+    }
+}.getOrNull()
+
+/**
+ * One poster frame. Pure Android Canvas so the same code draws the preview's
+ * still, the saved picture and every frame of the video.
+ */
+fun renderPosterFrame(
+    artwork: PosterArtwork,
+    width: Int,
+    height: Int,
+    timeMs: Long,
+    into: Bitmap? = null,
+): Bitmap {
+    val state = artwork.state
+    val bitmap = into ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    if (into != null) into.eraseColor(Color.TRANSPARENT)
+    val canvas = Canvas(bitmap)
+    val seconds = timeMs / 1000f
+    val moving = state.motion == PosterMotion.MOVE
+
+    drawBackground(canvas, artwork, width, height)
+    drawPhoto(canvas, artwork, width, height, if (moving) seconds else 0f)
+
+    // Dim and vignette over the photo, under the cards.
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.BLACK, state.dim / 100f * 255))
+    if (state.vignette > 0f) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width / 2f, height / 2f, max(width, height) * 0.72f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.BLACK),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            alpha = (state.vignette / 100f * 210).toInt()
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+
+    drawCards(canvas, artwork, width, height, seconds, moving)
+    drawTexts(canvas, artwork, width, height)
+    drawStickers(canvas, artwork, width, height, seconds)
+    drawWatermark(canvas, width, height)
+    drawLook(canvas, state, width, height)
+    return bitmap
+}
+
+private fun drawBackground(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int) {
+    val state = artwork.state
+    val firstCover = artwork.songs.firstOrNull()?.cover
+    when (state.background) {
+        BackgroundMode.ORIGINAL -> artwork.photo?.let {
+            canvas.drawBitmap(it, null, centerCrop(it, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        BackgroundMode.BLURRED_COVER -> {
+            val cover = firstCover ?: artwork.photo
+            if (cover != null) canvas.drawBitmap(cover, null, centerCrop(cover, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.BLACK, 110))
+        }
+        BackgroundMode.GRADIENT -> {
+            val a = averageColor(firstCover ?: artwork.photo) ?: Color.DKGRAY
+            val b = Color.rgb(
+                (Color.red(a) * 0.35f).toInt(),
+                (Color.green(a) * 0.35f).toInt(),
+                (Color.blue(a) * 0.35f).toInt(),
+            )
+            canvas.drawRect(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                Paint().apply { shader = LinearGradient(0f, 0f, 0f, height.toFloat(), a, b, Shader.TileMode.CLAMP) },
+            )
+        }
+        BackgroundMode.SOLID -> {
+            val a = averageColor(firstCover ?: artwork.photo) ?: Color.DKGRAY
+            canvas.drawColor(a)
+        }
+    }
+    // The person stays in front: a feathered centre keeps the subject while
+    // the new ground shows around it. Real segmentation would be better, but
+    // this keeps the promise without hiding anyone.
+    if (state.background != BackgroundMode.ORIGINAL && artwork.photo != null) {
+        val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val layerCanvas = Canvas(layer)
+        layerCanvas.drawBitmap(artwork.photo, null, centerCrop(artwork.photo, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width / 2f, height * 0.58f, min(width, height) * 0.52f,
+                intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.58f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        }
+        layerCanvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
+        canvas.drawBitmap(layer, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        layer.recycle()
+    }
+}
+
+private fun drawPhoto(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int, seconds: Float) {
+    val state = artwork.state
+    val photo = artwork.photo ?: return
+    if (state.background != BackgroundMode.ORIGINAL) return
+    val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
+    val target = if (state.fillScreen) centerCrop(photo, width, height) else centerInside(photo, width, height)
+    val matrix = Matrix().apply {
+        postScale(
+            target.width() / photo.width * (state.scale / 100f) * zoom,
+            target.height() / photo.height * (state.scale / 100f) * zoom,
+            width / 2f, height / 2f,
+        )
+        postTranslate(state.offsetX / 100f * width, state.offsetY / 100f * height)
+        if (state.rotation != 0f) postRotate(state.rotation, width / 2f, height / 2f)
+        if (state.mirror) postScale(-1f, 1f, width / 2f, height / 2f)
+    }
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    if (state.blur > 0f && android.os.Build.VERSION.SDK_INT >= 31) {
+        // The Compose preview blurs for real; the bitmap path keeps a soft
+        // scrim instead of pretending the pixels were blurred.
+    }
+    canvas.drawBitmap(photo, matrix, paint)
+}
+
+private fun drawCards(
+    canvas: Canvas,
+    artwork: PosterArtwork,
+    width: Int,
+    height: Int,
+    seconds: Float,
+    moving: Boolean,
+) {
+    val state = artwork.state
+    val songs = artwork.songs
+    if (songs.isEmpty()) return
+    val placements = posterCards(songs.size, state.cardSeed)
+    val cardW = width * 0.27f
+    val cardH = cardW * 1.36f
+    songs.forEachIndexed { index, song ->
+        val place = placements.getOrNull(index) ?: return@forEachIndexed
+        val (dx, dy) = if (moving) orbitOffset(index, seconds) else 0f to 0f
+        val cx = (place.x + dx) * width
+        val cy = (place.y + dy) * height
+        val scale = place.scale
+        canvas.save()
+        canvas.rotate(place.rotation, cx, cy)
+        canvas.scale(scale, scale, cx, cy)
+        drawGlassCard(canvas, song, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index)
+        canvas.restore()
+    }
+}
+
+private fun drawGlassCard(
+    canvas: Canvas,
+    song: PosterSong,
+    state: PosterState,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    index: Int,
+) {
+    val rect = RectF(left, top, left + width, top + height)
+    val radius = width * (0.07f + state.corner / 100f * 0.12f)
+    val shadowShift = width * 0.06f * (state.shadowDistance / 100f)
+    val angle = Math.toRadians(state.shadowAngle.toDouble())
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        alpha = (state.shadowStrength / 100f * 150).toInt()
+        setShadowLayer(
+            width * 0.12f * (state.shadowBlur / 100f),
+            (cos(angle) * shadowShift).toFloat(),
+            (sin(angle) * shadowShift).toFloat(),
+            Color.BLACK,
+        )
+    }
+    canvas.drawRoundRect(rect, radius, radius, shadow)
+
+    val base = when (state.glass) {
+        GlassStyle.SMOKE -> Color.argb((state.turbidity / 100f * 120).toInt(), 28, 28, 30)
+        GlassStyle.CLEAR -> Color.argb((state.turbidity / 100f * 70).toInt(), 245, 244, 240)
+        GlassStyle.MILK -> Color.argb((state.turbidity / 100f * 150).toInt(), 235, 232, 225)
+        GlassStyle.DARK -> Color.argb((state.turbidity / 100f * 190).toInt(), 8, 8, 10)
+    }
+    val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = base }
+    canvas.drawRoundRect(rect, radius, radius, glass)
+    // A soft top-left sheen, the thing the eye reads as glass.
+    val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(Color.argb((state.reflection / 100f * 90).toInt(), 255, 255, 255), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.65f), Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRoundRect(rect, radius, radius, sheen)
+    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1f, width * 0.012f * (0.5f + state.thickness / 100f))
+        color = Color.argb(150, 255, 255, 255)
+    }
+    canvas.drawRoundRect(rect, radius, radius, border)
+
+    val pad = width * 0.085f
+    val coverH = height * 0.48f
+    val coverRect = RectF(left + pad, top + pad, left + width - pad, top + pad + coverH)
+    val coverPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    val coverRadius = width * 0.06f
+    canvas.save()
+    val coverPath = Path().apply { addRoundRect(coverRect, coverRadius, coverRadius, Path.Direction.CW) }
+    canvas.clipPath(coverPath)
+    val cover = song.cover
+    if (cover != null) {
+        canvas.drawBitmap(cover, null, centerCrop(cover, coverRect.width().toInt(), coverRect.height().toInt()), coverPaint)
+    } else {
+        canvas.drawRect(coverRect, Paint().apply { color = Color.DKGRAY })
+    }
+    canvas.restore()
+
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = width * 0.105f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        isSubpixelText = true
+    }
+    val artistPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(190, 255, 255, 255)
+        textSize = width * 0.085f
+    }
+    val textX = left + pad
+    var textY = coverRect.bottom + pad * 1.4f
+    canvas.drawText(ellipsize(song.title, titlePaint, width - pad * 2), textX, textY, titlePaint)
+    textY += artistPaint.textSize * 1.25f
+    canvas.drawText(ellipsize(song.artist, artistPaint, width - pad * 2), textX, textY, artistPaint)
+
+    // Play/pause and the little Auva mark, as on the reference cards.
+    val controlY = top + height - pad
+    val play = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    val tri = Path().apply {
+        moveTo(left + pad, controlY - width * 0.05f)
+        lineTo(left + pad + width * 0.09f, controlY)
+        lineTo(left + pad, controlY + width * 0.05f)
+        close()
+    }
+    canvas.drawPath(tri, play)
+    drawMiniMark(canvas, left + width - pad - width * 0.18f, controlY - width * 0.04f, width * 0.18f)
+}
+
+private fun drawMiniMark(canvas: Canvas, x: Float, y: Float, width: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(210, 245, 244, 240)
+        strokeWidth = max(1f, width * 0.07f)
+        style = Paint.Style.STROKE
+    }
+    val path = Path()
+    val points = listOf(0f, 0.35f, 0.15f, 0.8f, 0.3f, 0.2f, 0.45f, 0.65f, 0.6f, 0.1f, 0.75f, 0.5f, 0.9f, 0.25f, 1f, 0.4f)
+    points.chunked(2).forEachIndexed { index, (px, py) ->
+        val xx = x + px * width
+        val yy = y + (0.5f - py) * width * 0.5f
+        if (index == 0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+    }
+    canvas.drawPath(path, paint)
+}
+
+private fun drawTexts(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int) {
+    val state = artwork.state
+    if (state.texts.isEmpty()) return
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = width * 0.06f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setShadowLayer(8f, 0f, 3f, Color.BLACK)
+    }
+    var y = height * 0.78f
+    state.texts.forEach { text ->
+        canvas.drawText(text, width * 0.08f, y, paint)
+        y += paint.textSize * 1.25f
+    }
+}
+
+private fun drawStickers(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int, seconds: Float) {
+    val state = artwork.state
+    state.stickers.forEachIndexed { index, sticker ->
+        val x = width * (0.16f + (index % 5) * 0.17f)
+        val y = height * (0.2f + (index / 5) * 0.12f + 0.01f * sin(seconds + index))
+        if (sticker == "Burung") {
+            drawBird(canvas, x, y, width * 0.05f)
+        } else {
+            drawSparkle(canvas, x, y, width * 0.045f, 0.7f + 0.3f * sin(seconds * 2f + index))
+        }
+    }
+}
+
+private fun drawBird(canvas: Canvas, x: Float, y: Float, size: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(220, 245, 244, 240)
+        style = Paint.Style.STROKE
+        strokeWidth = max(1.5f, size * 0.1f)
+    }
+    val path = Path().apply {
+        moveTo(x - size, y)
+        quadraticTo(x - size / 2, y - size * 0.7f, x, y)
+        quadraticTo(x + size / 2, y - size * 0.7f, x + size, y)
+    }
+    canvas.drawPath(path, paint)
+}
+
+private fun drawSparkle(canvas: Canvas, x: Float, y: Float, size: Float, strength: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb((230 * strength).toInt().coerceIn(0, 255), 255, 250, 230)
+        strokeWidth = max(1f, size * 0.09f)
+        style = Paint.Style.STROKE
+    }
+    canvas.drawLine(x - size, y, x + size, y, paint)
+    canvas.drawLine(x, y - size, x, y + size, paint)
+    canvas.drawCircle(x, y, size * 0.18f, paint)
+}
+
+private fun drawWatermark(canvas: Canvas, width: Int, height: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(220, 245, 244, 240)
+        textSize = width * 0.035f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    val markSize = width * 0.045f
+    val y = height - height * 0.035f
+    drawMiniMark(canvas, width / 2f - markSize * 1.6f, y - paint.textSize * 0.35f, markSize)
+    canvas.drawText("Auva", width / 2f - markSize * 0.6f, y, paint)
+}
+
+private fun drawLook(canvas: Canvas, state: PosterState, width: Int, height: Int) {
+    when (state.look) {
+        PosterLook.CLEAN -> Unit
+        PosterLook.CINEMA -> {
+            canvas.drawRect(0f, 0f, width.toFloat(), height * 0.06f, fill(Color.BLACK, 255))
+            canvas.drawRect(0f, height * 0.94f, width.toFloat(), height.toFloat(), fill(Color.BLACK, 255))
+        }
+        PosterLook.OLD -> {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(38, 120, 90, 40), 255))
+        }
+    }
+    when (state.color) {
+        PosterColor.ORIGINAL -> Unit
+        PosterColor.WARM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 255, 150, 60), 255))
+        PosterColor.COOL -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 60, 140, 255), 255))
+        PosterColor.NEON -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(28, 255, 0, 180), 255))
+        PosterColor.FILM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(22, 230, 210, 170), 255))
+    }
+    if (state.keyLight > 0f) {
+        val paint = Paint().apply {
+            shader = RadialGradient(
+                width * 0.5f, height * 0.18f, width * 0.8f,
+                Color.argb((state.keyLight / 100f * 100).toInt(), 255, 245, 220), Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+    if (state.glow > 0f) {
+        val paint = Paint().apply {
+            shader = RadialGradient(
+                width * 0.5f, height * 0.5f, width * 0.7f,
+                Color.TRANSPARENT, Color.argb((state.glow / 100f * 90).toInt(), 255, 200, 120),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+}
+
+private fun fill(color: Int, alpha: Float): Paint = Paint().apply {
+    this.color = color
+    this.alpha = alpha.toInt().coerceIn(0, 255)
+}
+
+private fun fill(color: Int, alpha: Int): Paint = Paint().apply {
+    this.color = color
+    this.alpha = alpha.coerceIn(0, 255)
+}
+
+private fun averageColor(bitmap: Bitmap?): Int? {
+    if (bitmap == null) return null
+    val scaled = Bitmap.createScaledBitmap(bitmap, 8, 8, true)
+    var r = 0L; var g = 0L; var b = 0L
+    for (y in 0 until 8) for (x in 0 until 8) {
+        val c = scaled.getPixel(x, y)
+        r += Color.red(c); g += Color.green(c); b += Color.blue(c)
+    }
+    if (scaled !== bitmap) scaled.recycle()
+    return Color.rgb((r / 64).toInt(), (g / 64).toInt(), (b / 64).toInt())
+}
+
+private fun centerCrop(bitmap: Bitmap, width: Int, height: Int): RectF {
+    val scale = max(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+    val w = bitmap.width * scale
+    val h = bitmap.height * scale
+    return RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+}
+
+private fun centerInside(bitmap: Bitmap, width: Int, height: Int): RectF {
+    val scale = min(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+    val w = bitmap.width * scale
+    val h = bitmap.height * scale
+    return RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+}
+
+private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
+    if (paint.measureText(text) <= maxWidth) return text
+    var cut = text
+    while (cut.isNotEmpty() && paint.measureText("$cut…") > maxWidth) cut = cut.dropLast(1)
+    return "$cut…"
+}

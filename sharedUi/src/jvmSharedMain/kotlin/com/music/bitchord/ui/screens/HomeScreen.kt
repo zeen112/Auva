@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Cached
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
@@ -184,6 +185,8 @@ fun HomeScreen(
     onOpenMemoryCards: (() -> Unit)? = null,
     /** Opens Auva Mix. Null hides the Auva feature row's mix card. */
     onOpenMix: (() -> Unit)? = null,
+    /** Opens Poster lagu. Null hides its card. */
+    onOpenPoster: (() -> Unit)? = null,
     /** How many memory cards have their anniversary today; shown as a badge on the memory card. */
     memoryDueCount: Int = 0,
     /** Whether a Suasana session is running; the Suasana card says so. */
@@ -235,6 +238,9 @@ fun HomeScreen(
                         suasanaActive = suasanaActive,
                     )
                 }
+            }
+            if (onOpenPoster != null) {
+                item(key = "poster-lagu") { PosterLaguEntry(onOpenPoster) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -695,6 +701,51 @@ private fun AuvaFeatureRow(
 private const val LOGO_TO_FONT = 0.9f
 /** ic_logo's viewport, 730 x 484. */
 private const val LOGO_ASPECT = 730f / 484f
+
+/** The Poster lagu entry: one wide card, since the feature is a small studio of its own. */
+@Composable
+private fun PosterLaguEntry(onOpen: () -> Unit) {
+    Card(
+        onClick = onOpen,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PhotoAlbum,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Poster lagu",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Buat poster dari foto dan kartu lagu kamu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 /**
  * Shared by the home feed, Explore and Library so headings line up across tabs.

@@ -2,6 +2,10 @@ package com.music.bitchord.island
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -176,91 +181,53 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            AnimatedContent(
+            val opening = updateTransition(
                 targetState = expanded && song != null,
+                label = "islandOpening",
+            )
+            val openFraction by opening.animateFloat(
                 transitionSpec = {
                     if (targetState) {
-                        // Opening: one spring for both the card and the chip
-                        // around it, damped just enough to settle without a
-                        // bounce that reads as a jump.
-                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = spring(stiffness = 350f, dampingRatio = 0.8f),
-                            )) togetherWith
-                            (fadeOut(tween(140, easing = FastOutSlowInEasing)) +
-                                scaleOut(
-                                    targetScale = 0.99f,
-                                    animationSpec = tween(140, easing = FastOutSlowInEasing),
-                                )) using
-                            SizeTransform(clip = true) { _, _ ->
-                                spring(stiffness = 350f, dampingRatio = 0.8f)
-                            }
+                        spring(dampingRatio = 0.8f, stiffness = 350f)
                     } else {
-                        // Closing is quicker: there is less to look at, and
-                        // lingering over an empty pill feels sluggish.
-                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                initialScale = 0.98f,
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                            )) togetherWith
-                            (fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                                scaleOut(
-                                    targetScale = 0.98f,
-                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                )) using
-                            SizeTransform(clip = true) { _, _ ->
-                                tween(180, easing = FastOutSlowInEasing)
-                            }
+                        tween(180, easing = FastOutSlowInEasing)
                     }
                 },
-                label = "islandMorph",
-            ) { showExpanded ->
-                if (showExpanded) {
-                    ExpandedIsland(
-                        player = player,
-                        controller = controller,
-                        artwork = artwork,
-                        accent = accent,
-                        shape = RoundedCornerShape((28f * size).dp),
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
-                        onCollapse = { expanded = false },
-                        onDrag = host::onDrag,
-                    )
-                } else if (song == null) {
-                    IdleIsland(
-                        accent = accent,
-                        shape = shape,
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        height = compactHeight,
-                        onDrag = host::onDrag,
-                        onOpen = host::openApp,
-                    )
-                } else {
-                    MiniIsland(
-                        player = player,
-                        controller = controller,
-                        artwork = artwork,
-                        accent = accent,
-                        shape = shape,
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        height = compactHeight,
-                        eqLevels = (host as? DynamicIslandService)?.eqLevels,
-                        visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
-                        onExpand = {
-                            expanded = true
-                            interactionTick = SystemClock.elapsedRealtime()
-                        },
-                        onDrag = host::onDrag,
-                    )
-                }
+                label = "islandOpenFraction",
+            ) { if (it) 1f else 0f }
+            if (song == null) {
+                IdleIsland(
+                    accent = accent,
+                    shape = shape,
+                    background = background,
+                    rim = rim,
+                    size = size,
+                    height = compactHeight,
+                    onDrag = host::onDrag,
+                    onOpen = host::openApp,
+                )
+            } else {
+                SessionIsland(
+                    player = player,
+                    controller = controller,
+                    artwork = artwork,
+                    accent = accent,
+                    shape = shape,
+                    background = background,
+                    rim = rim,
+                    size = size,
+                    openFraction = openFraction,
+                    expanded = expanded,
+                    eqLevels = (host as? DynamicIslandService)?.eqLevels,
+                    visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
+                    onExpand = {
+                        expanded = true
+                        interactionTick = SystemClock.elapsedRealtime()
+                    },
+                    onCollapse = { expanded = false },
+                    onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
+                    onDrag = host::onDrag,
+                )
             }
         }
     }
@@ -358,6 +325,344 @@ private fun StaticEqBars(accent: Color, size: Float) {
                 label = "idleEq$index",
             )
             EqBar(0.35f + phase * 0.55f, accent, size)
+        }
+    }
+}
+
+private fun lerp(start: Float, end: Float, fraction: Float): Float = start + (end - start) * fraction
+
+/**
+ * The playing island at any point between the pill and the card.
+ *
+ * One tree, not two swapped ones: the artwork, title and controls stay the
+ * same composables while their size and the extra rows grow in, so nothing is
+ * torn down halfway through the gesture.
+ */
+@Composable
+private fun SessionIsland(
+    player: PlayerState,
+    controller: androidx.media3.session.MediaController?,
+    artwork: String?,
+    accent: Color,
+    shape: Shape,
+    background: Color,
+    rim: Color,
+    size: Float,
+    openFraction: Float,
+    expanded: Boolean,
+    eqLevels: StateFlow<FloatArray>?,
+    visualizerLive: StateFlow<Boolean>?,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
+    onInteraction: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+) {
+    val song = player.song ?: return
+    val active = player.isPlaying
+    val width = (lerp(if (active) 225f else 126f, 320f, openFraction) * size).dp
+    val artSize = (lerp(if (active) 28f else 20f, 52f, openFraction) * size).dp
+    val artRadius = (lerp(if (active) 8f else 6f, 14f, openFraction)).dp
+    val pad = lerp(8f, 12f, openFraction).dp
+    val positionMs = player.position.positionMs
+    val durationMs = player.durationMs
+    var sliderValue by remember { mutableStateOf<Float?>(null) }
+    var lyricSubtitle by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val songId = remember(song) { song.videoId.ifBlank { song.title } }
+    var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
+    val dismissThreshold = with(LocalDensity.current) { 90.dp.toPx() }
+    var dragDown by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(controller) {
+        val c = controller ?: return@DisposableEffect onDispose {}
+        fun sync() { lyricSubtitle = c.playlistMetadata?.subtitle?.toString() }
+        sync()
+        val listener = object : Player.Listener {
+            override fun onPlaylistMetadataChanged(metadata: MediaMetadata) = sync()
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = sync()
+        }
+        c.addListener(listener)
+        onDispose { c.removeListener(listener) }
+    }
+
+    val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
+    val smoothProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 500, easing = androidx.compose.animation.core.LinearEasing),
+        label = "islandProgress",
+    )
+
+    Column(
+        modifier = Modifier
+            .width(width)
+            .background(background, shape)
+            .border(1.dp, rim, shape)
+            .clip(shape)
+            .pointerInput(expanded) {
+                detectTapGestures(
+                    onTap = { if (expanded) onInteraction() else onExpand() },
+                    onDoubleTap = { if (expanded) onCollapse() else onExpand() },
+                )
+            }
+            .pointerInput(expanded) {
+                detectDragGestures(
+                    onDragStart = { dragDown = 0f },
+                    onDragEnd = { if (expanded && dragDown > dismissThreshold) onCollapse() },
+                    onDrag = { change, amount ->
+                        if (expanded) {
+                            dragDown += amount.y
+                            if (dragDown <= dismissThreshold) onDrag(amount.x, minOf(amount.y, 0f))
+                        } else {
+                            onDrag(amount.x, amount.y)
+                        }
+                        onInteraction()
+                        change.consume()
+                    },
+                )
+            }
+            .animateContentSize(
+                animationSpec = spring(stiffness = 350f, dampingRatio = 0.8f),
+            )
+            .padding(horizontal = pad, vertical = lerp(5f, 10f, openFraction).dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = artwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(artSize)
+                    .clip(RoundedCornerShape(artRadius)),
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = lerp(8f, 10f, openFraction).dp),
+            ) {
+                Text(
+                    text = song.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = IslandCream,
+                    modifier = Modifier.basicMarquee(),
+                )
+                if (openFraction > 0.18f) {
+                    Text(
+                        text = song.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = IslandCream.copy(alpha = openFraction.coerceIn(0f, 0.72f)),
+                    )
+                }
+            }
+            if (openFraction < 0.55f) {
+                if (eqLevels != null && visualizerLive != null) {
+                    EqBars(
+                        isPlaying = active,
+                        levels = eqLevels,
+                        visualizerLive = visualizerLive,
+                        accent = accent,
+                        size = size * 0.9f,
+                    )
+                } else {
+                    StaticEqBars(accent = accent, size = size * 0.9f)
+                }
+            } else {
+                IconButton(onClick = onCollapse, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = IslandCream.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                expandVertically(spring(stiffness = 350f, dampingRatio = 0.8f)),
+            exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                shrinkVertically(tween(160, easing = FastOutSlowInEasing)),
+        ) {
+            Column {
+                Slider(
+                    value = sliderValue ?: smoothProgress,
+                    onValueChange = {
+                        sliderValue = it
+                        onInteraction()
+                    },
+                    onValueChangeFinished = {
+                        controller?.seekTo(((sliderValue ?: smoothProgress) * durationMs).toLong())
+                        sliderValue = null
+                        onInteraction()
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = accent,
+                        activeTrackColor = accent,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                    ),
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .height(22.dp),
+                )
+                Row(
+                    modifier = Modifier.padding(top = 0.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatIslandMs(((sliderValue ?: smoothProgress) * durationMs).toLong()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IslandCream.copy(alpha = 0.62f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = formatIslandMs(durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IslandCream.copy(alpha = 0.62f),
+                    )
+                }
+                Text(
+                    text = lyricSubtitle?.takeIf { it.startsWith("♪") }?.removePrefix("♪ ") ?: song.artist,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = accent,
+                    modifier = Modifier
+                        .padding(top = 2.dp, bottom = 4.dp)
+                        .basicMarquee(),
+                )
+                if (markers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        markers.takeLast(3).forEach { marker ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(accent.copy(alpha = 0.16f))
+                                    .clickable {
+                                        controller?.seekTo(marker)
+                                        onInteraction()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = formatIslandMs(marker),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = { onInteraction(); controller?.toggleShuffle() },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shuffle,
+                            contentDescription = null,
+                            tint = IslandCream.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { onInteraction(); controller?.seekToPreviousMediaItem() },
+                        enabled = player.hasPrevious,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = null,
+                            tint = IslandCream,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onInteraction()
+                            if (player.isPlaying) controller?.pause() else controller?.play()
+                        },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .background(accent, RoundedCornerShape(23.dp)),
+                    ) {
+                        Icon(
+                            imageVector = if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = IslandBackground,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { onInteraction(); controller?.seekToNextMediaItem() },
+                        enabled = player.hasNext,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = null,
+                            tint = IslandCream,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onInteraction()
+                            MomentMarkers.add(context, songId, positionMs)
+                            markers = MomentMarkers.list(context, songId)
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onInteraction()
+                            controller?.repeatMode = when (player.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                                Icons.Rounded.RepeatOne
+                            } else {
+                                Icons.Rounded.Repeat
+                            },
+                            contentDescription = null,
+                            tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) {
+                                IslandCream.copy(alpha = 0.6f)
+                            } else {
+                                accent
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
