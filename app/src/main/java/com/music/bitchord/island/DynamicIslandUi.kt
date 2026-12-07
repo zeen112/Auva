@@ -140,8 +140,12 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
 
     SideEffect { host.onVisibilityChanged(enabled) }
     if (!enabled) return
-    LaunchedEffect(expanded && song != null) { host.onExpandedChanged(expanded && song != null) }
-    LaunchedEffect(song == null) { if (song == null) expanded = false }
+    LaunchedEffect(song == null) {
+        if (song == null) {
+            expanded = false
+            host.onExpandedChanged(false)
+        }
+    }
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
             delay(IDLE_COLLAPSE_MS)
@@ -224,10 +228,15 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                     eqLevels = (host as? DynamicIslandService)?.eqLevels,
                     visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
                     onExpand = {
+                        // Grow the window first, then animate inside it.
+                        host.onExpandedChanged(true)
                         expanded = true
                         interactionTick = SystemClock.elapsedRealtime()
                     },
-                    onCollapse = { expanded = false },
+                    onCollapse = {
+                        expanded = false
+                        host.onExpandedChanged(false)
+                    },
                     onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
                     onDrag = host::onDrag,
                 )

@@ -305,9 +305,6 @@ private fun SheetError(message: String?) {
  */
 @Composable
 internal fun CreatePartySheet(
-    avatarUrl: String?,
-    nickname: String,
-    onNicknameChange: (String) -> Unit,
     partyName: String,
     onPartyNameChange: (String) -> Unit,
     maxMembers: Int,
@@ -326,18 +323,6 @@ internal fun CreatePartySheet(
             subtitle = stringResource(R.string.listen_together_create_sheet_subtitle),
         )
         Spacer(Modifier.height(22.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PartySheetAvatar(url = avatarUrl)
-            Spacer(Modifier.width(ICON_GAP))
-            PillTextField(
-                value = nickname,
-                onValueChange = onNicknameChange,
-                placeholder = stringResource(R.string.listen_together_nickname_hint),
-                container = MaterialTheme.colorScheme.surfaceVariant,
-                enabled = enabled,
-                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            )
-        }
         Spacer(Modifier.height(14.dp))
         PillTextField(
             value = partyName,

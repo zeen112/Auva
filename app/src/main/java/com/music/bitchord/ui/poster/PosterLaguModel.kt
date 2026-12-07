@@ -50,7 +50,10 @@ enum class PosterColor(val label: String) {
 
 enum class PosterFormat(val label: String) { PNG("PNG"), JPEG("JPEG") }
 
-enum class PosterArrangement(val label: String) { ORBIT("Orbit") }
+enum class PosterArrangement(val label: String) {
+    ORBIT("Orbit"), FAN("Kipas"), ROWS("Baris"), COLUMNS("Kolom"),
+    COLLAGE("Kolase"), HERO("Satu besar"),
+}
 
 enum class ShareFormat(val label: String) { VIDEO("Video"), MOTION("Foto bergerak"), IMAGE("Gambar") }
 
@@ -65,26 +68,80 @@ data class CardPlacement(val x: Float, val y: Float, val rotation: Float, val sc
  * A soft orbit around the middle, deterministic per seed so "Acak desain"
  * changes the picture and a redraw does not.
  */
-fun posterCards(count: Int, seed: Int): List<CardPlacement> {
+fun posterCards(
+    count: Int,
+    seed: Int,
+    arrangement: PosterArrangement = PosterArrangement.ORBIT,
+): List<CardPlacement> {
     if (count <= 0) return emptyList()
     val random = Random(seed)
-    return List(count) { index ->
-        val angle = (index.toFloat() / count) * 6.2831855f + random.nextFloat() * 0.5f
-        val radius = 0.26f + random.nextFloat() * 0.12f
-        CardPlacement(
-            x = 0.5f + cos(angle) * radius,
-            y = 0.5f + sin(angle) * radius * 0.9f,
-            rotation = (random.nextFloat() * 22f - 11f),
-            scale = 0.86f + random.nextFloat() * 0.26f,
-        )
+    return when (arrangement) {
+        PosterArrangement.ORBIT -> List(count) { index ->
+            val angle = (index.toFloat() / count) * 6.2831855f + random.nextFloat() * 0.5f
+            val radius = 0.26f + random.nextFloat() * 0.12f
+            CardPlacement(
+                x = 0.5f + cos(angle) * radius,
+                y = 0.5f + sin(angle) * radius * 0.9f,
+                rotation = random.nextFloat() * 22f - 11f,
+                scale = 0.86f + random.nextFloat() * 0.26f,
+            )
+        }
+        PosterArrangement.FAN -> List(count) { index ->
+            val t = if (count == 1) 0.5f else index / (count - 1f)
+            val angle = (-58f + t * 116f) * (Math.PI / 180f).toFloat()
+            CardPlacement(
+                x = 0.5f + sin(angle) * 0.34f,
+                y = 0.64f - cos(angle) * 0.16f,
+                rotation = -26f + t * 52f,
+                scale = 0.88f + random.nextFloat() * 0.12f,
+            )
+        }
+        PosterArrangement.ROWS -> List(count) { index ->
+            CardPlacement(
+                x = 0.32f + (index % 2) * 0.36f,
+                y = 0.30f + (index / 2) * 0.24f,
+                rotation = random.nextFloat() * 10f - 5f,
+                scale = 0.9f,
+            )
+        }
+        PosterArrangement.COLUMNS -> List(count) { index ->
+            CardPlacement(
+                x = 0.26f + (index % 3) * 0.24f,
+                y = 0.34f + (index / 3) * 0.30f,
+                rotation = random.nextFloat() * 8f - 4f,
+                scale = 0.88f,
+            )
+        }
+        PosterArrangement.COLLAGE -> List(count) { index ->
+            CardPlacement(
+                x = 0.24f + random.nextFloat() * 0.52f,
+                y = 0.22f + random.nextFloat() * 0.52f,
+                rotation = random.nextFloat() * 28f - 14f,
+                scale = 0.78f + random.nextFloat() * 0.3f,
+            )
+        }
+        PosterArrangement.HERO -> List(count) { index ->
+            if (index == 0) {
+                CardPlacement(0.5f, 0.40f, 0f, 1.28f)
+            } else {
+                val n = (count - 1).coerceAtLeast(1)
+                CardPlacement(
+                    x = 0.18f + (index - 1) * (0.64f / n),
+                    y = 0.74f,
+                    rotation = random.nextFloat() * 8f - 4f,
+                    scale = 0.62f,
+                )
+            }
+        }
     }
 }
 
 /** The orbit added on top of [posterCards] at [timeSeconds]. */
 fun orbitOffset(index: Int, timeSeconds: Float): Pair<Float, Float> {
     val phase = index * 1.7f
+    val bounce = kotlin.math.abs(sin(timeSeconds * 1.6f + phase)) * 0.008f
     return (sin(timeSeconds * 0.55f + phase) * 0.012f) to
-        (cos(timeSeconds * 0.42f + phase) * 0.018f)
+        (cos(timeSeconds * 0.42f + phase) * 0.018f - bounce)
 }
 
 /** Everything the poster studio edits. One value so a randomiser is a copy. */
@@ -104,6 +161,8 @@ data class PosterState(
     val light: PosterLight = PosterLight.AUTO,
     val arrangement: PosterArrangement = PosterArrangement.ORBIT,
     val cardSeed: Int = 7,
+    /** Where the user dragged each card, as fractions of the poster. */
+    val cardOffsets: Map<Int, Pair<Float, Float>> = emptyMap(),
     val glass: GlassStyle = GlassStyle.SMOKE,
     val perspective: Float = 50f,
     val thickness: Float = 40f,

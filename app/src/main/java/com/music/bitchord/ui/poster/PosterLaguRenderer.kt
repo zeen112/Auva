@@ -214,15 +214,16 @@ private fun drawCards(
     val state = artwork.state
     val songs = artwork.songs
     if (songs.isEmpty()) return
-    val placements = posterCards(songs.size, state.cardSeed)
+    val placements = posterCards(songs.size, state.cardSeed, state.arrangement)
     val cardW = width * 0.27f
     val cardH = cardW * 1.36f
     songs.forEachIndexed { index, song ->
         val place = placements.getOrNull(index) ?: return@forEachIndexed
         val (dx, dy) = if (moving) orbitOffset(index, seconds) else 0f to 0f
-        val cx = (place.x + dx) * width
-        val cy = (place.y + dy) * height
-        val scale = place.scale
+        val manual = state.cardOffsets[index] ?: (0f to 0f)
+        val cx = (place.x + dx + manual.first) * width
+        val cy = (place.y + dy + manual.second) * height
+        val scale = place.scale * (0.9f + state.perspective / 100f * 0.2f)
         canvas.save()
         canvas.rotate(place.rotation, cx, cy)
         canvas.scale(scale, scale, cx, cy)
@@ -249,7 +250,7 @@ private fun drawGlassCard(
         color = Color.BLACK
         alpha = (state.shadowStrength / 100f * 150).toInt()
         setShadowLayer(
-            width * 0.12f * (state.shadowBlur / 100f),
+            width * 0.12f * (state.shadowBlur / 100f) * (0.6f + state.focusDepth / 100f),
             (cos(angle) * shadowShift).toFloat(),
             (sin(angle) * shadowShift).toFloat(),
             Color.BLACK,
@@ -257,19 +258,29 @@ private fun drawGlassCard(
     }
     canvas.drawRoundRect(rect, radius, radius, shadow)
 
+    val lightBoost = 0.55f + state.cardLight / 100f * 0.9f
     val base = when (state.glass) {
-        GlassStyle.SMOKE -> Color.argb((state.turbidity / 100f * 120).toInt(), 28, 28, 30)
-        GlassStyle.CLEAR -> Color.argb((state.turbidity / 100f * 70).toInt(), 245, 244, 240)
-        GlassStyle.MILK -> Color.argb((state.turbidity / 100f * 150).toInt(), 235, 232, 225)
-        GlassStyle.DARK -> Color.argb((state.turbidity / 100f * 190).toInt(), 8, 8, 10)
+        GlassStyle.SMOKE -> Color.argb((state.turbidity / 100f * 120 * lightBoost).toInt(), 28, 28, 30)
+        GlassStyle.CLEAR -> Color.argb((state.turbidity / 100f * 70 * lightBoost).toInt(), 245, 244, 240)
+        GlassStyle.MILK -> Color.argb((state.turbidity / 100f * 150 * lightBoost).toInt(), 235, 232, 225)
+        GlassStyle.DARK -> Color.argb((state.turbidity / 100f * 190 * lightBoost).toInt(), 8, 8, 10)
     }
     val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = base }
     canvas.drawRoundRect(rect, radius, radius, glass)
     // A soft top-left sheen, the thing the eye reads as glass.
+    val sheenColor = when (state.light) {
+        PosterLight.AUTO -> Color.WHITE
+        PosterLight.CREAM -> Color(0xFFFFF3D6)
+        PosterLight.YELLOW -> Color(0xFFFFD54F)
+        PosterLight.ORANGE -> Color(0xFFFF9800)
+        PosterLight.PINK -> Color(0xFFFF80AB)
+        PosterLight.GREY -> Color(0xFFE0E0E0)
+    }
+    val sheenAlpha = (state.reflection / 100f * 90 * (0.5f + state.glassBlur / 100f)).toInt().coerceIn(0, 255)
     val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(Color.argb((state.reflection / 100f * 90).toInt(), 255, 255, 255), Color.TRANSPARENT),
+            intArrayOf(Color.argb(sheenAlpha, Color.red(sheenColor), Color.green(sheenColor), Color.blue(sheenColor)), Color.TRANSPARENT),
             floatArrayOf(0f, 0.65f), Shader.TileMode.CLAMP,
         )
     }

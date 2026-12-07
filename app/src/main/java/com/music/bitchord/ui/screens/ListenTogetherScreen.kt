@@ -357,12 +357,6 @@ fun ListenTogetherScreen(
         ) {
             when (open) {
                 PartySheet.Create -> CreatePartySheet(
-                    avatarUrl = ListenTogether.myAvatarUrl(),
-                    nickname = nickname,
-                    onNicknameChange = {
-                        nickname = it.take(80)
-                        ListenTogether.setNickname(nickname)
-                    },
                     partyName = partyName,
                     onPartyNameChange = { partyName = it.take(40) },
                     maxMembers = maxMembers,

@@ -15,7 +15,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +69,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +84,7 @@ import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.poster.BackgroundMode
 import com.music.bitchord.ui.poster.PosterArtwork
 import com.music.bitchord.ui.poster.GlassStyle
+import com.music.bitchord.ui.poster.PosterArrangement
 import com.music.bitchord.ui.poster.PosterAspect
 import com.music.bitchord.ui.poster.PosterColor
 import com.music.bitchord.ui.poster.PosterFormat
@@ -90,6 +96,7 @@ import com.music.bitchord.ui.poster.PosterState
 import com.music.bitchord.ui.poster.ShareAudio
 import com.music.bitchord.ui.poster.ShareFormat
 import com.music.bitchord.ui.poster.ShareQuality
+import com.music.bitchord.ui.poster.posterCards
 import com.music.bitchord.ui.poster.preparePosterArtwork
 import com.music.bitchord.ui.poster.renderPosterFrame
 import com.music.bitchord.ui.player.exportPosterVideo
@@ -131,6 +138,14 @@ fun PosterLaguScreen(
     var previewRunning by remember { mutableStateOf(true) }
     var shareOpen by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var previewTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewRunning) {
+        if (!previewRunning) return@LaunchedEffect
+        while (true) {
+            delay(160)
+            previewTick++
+        }
+    }
 
     val chosen = remember(songs) { songs.take(PosterState.MAX_SONGS) }
     val chosenIds = remember(chosen) { chosen.map { it.videoId }.toSet() }
@@ -156,16 +171,16 @@ fun PosterLaguScreen(
     }
     val artwork = loaded?.copy(state = state)
 
-    val preview by produceState<Bitmap?>(null, artwork, state.aspect) {
-        delay(90)
+    val preview by produceState<Bitmap?>(null, artwork, state.aspect, previewTick) {
         value = withContext(Dispatchers.Default) {
             artwork?.let {
                 val width = 540
                 val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                renderPosterFrame(it, width, height, 0L)
+                renderPosterFrame(it, width, height, previewTick * 160L)
             }
         }
     }
+    val cardPlacements = posterCards(posterSongs.size, state.cardSeed, state.arrangement)
 
     fun snapshot(full: Boolean): Bitmap? {
         val art = artwork ?: return null
@@ -204,7 +219,8 @@ fun PosterLaguScreen(
         )
 
         val image = preview
-        Box(
+        val density = LocalDensity.current
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
@@ -240,6 +256,28 @@ fun PosterLaguScreen(
                     contentDescription = if (previewRunning) "Jeda" else "Putar",
                     tint = androidx.compose.ui.graphics.Color.White,
                 )
+            }
+            if (tab == PosterTab.CARD) {
+                cardPlacements.forEachIndexed { index, place ->
+                    val manual = state.cardOffsets[index] ?: (0f to 0f)
+                    Box(
+                        Modifier
+                            .offset(
+                                x = ((place.x + manual.first) * maxWidth.value - 24f).dp,
+                                y = ((place.y + manual.second) * maxHeight.value - 24f).dp,
+                            )
+                            .size(48.dp)
+                            .pointerInput(index, state.arrangement, state.cardSeed) {
+                                detectDragGestures { change, drag ->
+                                    change.consume()
+                                    val old = state.cardOffsets[index] ?: (0f to 0f)
+                                    val next = (old.first + drag.x / density.density / maxWidth.value) to
+                                        (old.second + drag.y / density.density / maxHeight.value)
+                                    state = state.copy(cardOffsets = state.cardOffsets + (index to next))
+                                }
+                            },
+                    )
+                }
             }
         }
 
@@ -617,12 +655,25 @@ private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: 
     Spacer(Modifier.height(12.dp))
     Text("Susunan", style = MaterialTheme.typography.titleSmall)
     Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PosterChip("Orbit", true, {})
-        PosterChip("Susun ulang", false, { onChange(state.copy(cardSeed = state.cardSeed + 1)) }, icon = {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PosterArrangement.entries.forEach { preset ->
+            PosterChip(preset.label, state.arrangement == preset, onClick = {
+                onChange(state.copy(arrangement = preset, cardOffsets = emptyMap()))
+            })
+        }
+        PosterChip("Susun ulang", false, { onChange(state.copy(cardSeed = state.cardSeed + 1, cardOffsets = emptyMap())) }, icon = {
             Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
         })
     }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "Geser kartu di pratinjau untuk memindahkannya.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(Modifier.height(14.dp))
     songs.forEachIndexed { index, song ->
         Row(
