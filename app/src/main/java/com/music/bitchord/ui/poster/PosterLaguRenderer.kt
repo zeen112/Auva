@@ -270,11 +270,11 @@ private fun drawGlassCard(
     // A soft top-left sheen, the thing the eye reads as glass.
     val sheenColor = when (state.light) {
         PosterLight.AUTO -> Color.WHITE
-        PosterLight.CREAM -> Color(0xFFFFF3D6)
-        PosterLight.YELLOW -> Color(0xFFFFD54F)
-        PosterLight.ORANGE -> Color(0xFFFF9800)
-        PosterLight.PINK -> Color(0xFFFF80AB)
-        PosterLight.GREY -> Color(0xFFE0E0E0)
+        PosterLight.CREAM -> 0xFFFFF3D6.toInt()
+        PosterLight.YELLOW -> 0xFFFFD54F.toInt()
+        PosterLight.ORANGE -> 0xFFFF9800.toInt()
+        PosterLight.PINK -> 0xFFFF80AB.toInt()
+        PosterLight.GREY -> 0xFFE0E0E0.toInt()
     }
     val sheenAlpha = (state.reflection / 100f * 90 * (0.5f + state.glassBlur / 100f)).toInt().coerceIn(0, 255)
     val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
