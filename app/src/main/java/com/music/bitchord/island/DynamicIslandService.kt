@@ -404,7 +404,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             // keep falling through to the app underneath.
             WindowManager.LayoutParams.MATCH_PARENT,
             if (expanded) {
-                (EXPANDED_WINDOW_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+                (EXPANDED_WINDOW_HEIGHT_DP * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
             } else {
                 WindowManager.LayoutParams.WRAP_CONTENT
             },

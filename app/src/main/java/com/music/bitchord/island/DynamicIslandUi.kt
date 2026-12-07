@@ -1,5 +1,6 @@
 package com.music.bitchord.island
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -156,6 +157,26 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     val shapeMode by AppSettings.islandShapeMode.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
+    // Nothing playing (or paused): after a short grace the island tucks
+    // itself into the camera hole. Settled-open gates the expanded card's
+    // buttons so they only separate once the morph has finished.
+    var tucked by remember { mutableStateOf(false) }
+    var settledOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(song?.videoId, player.isPlaying, expanded) {
+        if (expanded) {
+            tucked = false
+            settledOpen = false
+            delay(ISLAND_OPEN_MS.toLong())
+            settledOpen = true
+        } else {
+            settledOpen = false
+            tucked = false
+            if (song == null || !player.isPlaying) {
+                delay(1500)
+                tucked = true
+            }
+        }
+    }
 
     SideEffect { host.onVisibilityChanged(enabled) }
     if (!enabled) return
@@ -213,16 +234,35 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             DynamicIslandPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.28f)
             DynamicIslandPreset.FROSTED_GLASS -> Color.White.copy(alpha = 0.16f)
         }
-        // Nothing playing (or paused) is a glanceable pill, not a player: it
-        // shrinks instead of keeping the row's full height.
-        val compactHeight by animateDpAsState(
-            targetValue = ((when {
-                song == null -> 28f
-                !player.isPlaying -> 30f
-                else -> 40f
-            }) * size).dp,
-            animationSpec = tween(300, easing = IslandMorphEasing),
-            label = "islandHeight",
+        // One surface sized by two animated values, like the reference:
+        // the capsule is 170x37 at any state (playing or paused alike), the
+        // card opens to nearly the screen width, and an idle island with
+        // nothing playing tucks until only the pill over the camera is left.
+        // Content crossfades inside that surface, so opening and closing
+        // travel the same path and neither steps through layout changes.
+        val screenWidthDp = LocalConfiguration.current.screenWidthDp
+        val expandedWidth = ((screenWidthDp - 44).coerceAtMost(460) * size).dp
+        val morphSpec = tween<androidx.compose.ui.unit.Dp>(
+            durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
+            easing = IslandMorphEasing,
+        )
+        val targetWidth = when {
+            tucked && !expanded -> (30 * size).dp
+            expanded && song != null -> expandedWidth
+            song != null -> (170 * size).dp
+            else -> (136 * size).dp
+        }
+        val targetHeight = when {
+            expanded && song != null -> (256 * size).dp
+            song != null -> (37 * size).dp
+            else -> (28 * size).dp
+        }
+        val surfaceWidth by animateDpAsState(targetWidth, morphSpec, "islandWidth")
+        val surfaceHeight by animateDpAsState(targetHeight, morphSpec, "islandHeight")
+        val contentAlpha by animateFloatAsState(
+            targetValue = if (tucked && !expanded) 0f else 1f,
+            animationSpec = tween(400, easing = IslandMorphEasing),
+            label = "islandContentAlpha",
         )
         Box(
             Modifier
@@ -231,99 +271,89 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
-            // Scene-based, like the reference: idle, capsule and card are
-            // three frames of the same island, so a song arriving morphs
-            // too instead of swapping layouts in place.
             val scene = when {
                 expanded && song != null -> 2
                 song != null -> 1
                 else -> 0
             }
-            AnimatedContent(
-                targetState = scene,
-                transitionSpec = {
-                    // The reference's soft morph: the incoming content only
-                    // drifts in by a twentieth of its height while fading,
-                    // and the size itself is interpolated by SizeTransform.
-                    // Nothing scales from the middle, nothing drops in.
-                    if (targetState == 2) {
-                        (fadeIn(tween(200, easing = IslandMorphEasing)) +
-                            slideInVertically(
-                                animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
-                            ) { it / 18 }) togetherWith
-                            fadeOut(tween(200)) using
-                            SizeTransform(clip = true) { _, _ ->
-                                tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)
-                            }
-                    } else if (initialState == 2) {
-                        fadeIn(tween(200, easing = IslandMorphEasing)) togetherWith
-                            (fadeOut(tween(150)) +
-                                slideOutVertically(
-                                    animationSpec = tween(ISLAND_CLOSE_MS, easing = IslandMorphEasing),
-                                ) { -it / 18 }) using
-                            SizeTransform(clip = true) { _, _ ->
-                                tween(ISLAND_CLOSE_MS, easing = IslandMorphEasing)
-                            }
-                    } else {
-                        (fadeIn(tween(200, easing = IslandMorphEasing)) +
-                            slideInVertically(
-                                animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
-                            ) { it / 18 }) togetherWith
-                            fadeOut(tween(160)) using
-                            SizeTransform(clip = true) { _, _ ->
-                                tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)
-                            }
+            Box(
+                Modifier
+                    .width(surfaceWidth)
+                    .height(surfaceHeight)
+                    .background(background, shape)
+                    .border(1.dp, rim, shape)
+                    .clip(shape),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                AnimatedContent(
+                    targetState = scene,
+                    transitionSpec = {
+                        if (targetState == 2) {
+                            (fadeIn(tween(200, easing = IslandMorphEasing)) +
+                                slideInVertically(
+                                    animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
+                                ) { it / 18 }) togetherWith
+                                fadeOut(tween(200)) using
+                                SizeTransform(clip = false) { _, _ -> snap() }
+                        } else if (initialState == 2) {
+                            fadeIn(tween(200, easing = IslandMorphEasing)) togetherWith
+                                (fadeOut(tween(150)) +
+                                    slideOutVertically(
+                                        animationSpec = tween(ISLAND_CLOSE_MS, easing = IslandMorphEasing),
+                                    ) { -it / 18 }) using
+                                SizeTransform(clip = false) { _, _ -> snap() }
+                        } else {
+                            (fadeIn(tween(200, easing = IslandMorphEasing)) +
+                                slideInVertically(
+                                    animationSpec = tween(ISLAND_OPEN_MS, easing = IslandMorphEasing),
+                                ) { it / 18 }) togetherWith
+                                fadeOut(tween(160)) using
+                                SizeTransform(clip = false) { _, _ -> snap() }
+                        }
+                    },
+                    label = "islandMorph",
+                ) { showScene ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(alpha = contentAlpha),
+                    ) {
+                        when (showScene) {
+                            0 -> IdleIsland(
+                                accent = accent,
+                                size = size,
+                                onOpen = host::openApp,
+                            )
+                            2 -> ExpandedIsland(
+                                player = player,
+                                controller = controller,
+                                artwork = artwork,
+                                accent = accent,
+                                size = size,
+                                settledOpen = settledOpen,
+                                onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
+                                onCollapse = {
+                                    expanded = false
+                                    host.onExpandedChanged(false)
+                                },
+                                onOpenApp = host::openApp,
+                            )
+                            else -> MiniIsland(
+                                player = player,
+                                artwork = artwork,
+                                accent = accent,
+                                size = size,
+                                eqLevels = (host as? DynamicIslandService)?.eqLevels,
+                                visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
+                                onExpand = {
+                                    // Grow the window first, then animate inside it.
+                                    host.onExpandedChanged(true)
+                                    expanded = true
+                                    interactionTick = SystemClock.elapsedRealtime()
+                                },
+                            )
+                        }
                     }
-                },
-                label = "islandMorph",
-            ) { showScene ->
-                if (showScene == 0) {
-                    IdleIsland(
-                        accent = accent,
-                        shape = shape,
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        height = compactHeight,
-                        onOpen = host::openApp,
-                    )
-                } else if (showScene == 2) {
-                    ExpandedIsland(
-                        player = player,
-                        controller = controller,
-                        artwork = artwork,
-                        accent = accent,
-                        shape = shape,
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        onInteraction = { interactionTick = SystemClock.elapsedRealtime() },
-                        onCollapse = {
-                            expanded = false
-                            host.onExpandedChanged(false)
-                        },
-                        onOpenApp = host::openApp,
-                    )
-                } else {
-                    MiniIsland(
-                        player = player,
-                        controller = controller,
-                        artwork = artwork,
-                        accent = accent,
-                        shape = shape,
-                        background = background,
-                        rim = rim,
-                        size = size,
-                        height = compactHeight,
-                        eqLevels = (host as? DynamicIslandService)?.eqLevels,
-                        visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
-                        onExpand = {
-                            // Grow the window first, then animate inside it.
-                            host.onExpandedChanged(true)
-                            expanded = true
-                            interactionTick = SystemClock.elapsedRealtime()
-                        },
-                    )
                 }
             }
         }
@@ -333,11 +363,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
 @Composable
 private fun IdleIsland(
     accent: Color,
-    shape: Shape,
-    background: Color,
-    rim: Color,
     size: Float,
-    height: Dp,
     onOpen: () -> Unit,
 ) {
     val widget by IslandWidgets.active.collectAsState()
@@ -359,30 +385,9 @@ private fun IdleIsland(
         IslandWidget.STOPWATCH -> formatIslandMs(IslandWidgets.stopwatchMs())
         IslandWidget.BATTERY -> "$battery%"
     }
-    // Nothing playing: show the widget briefly, then shrink into the camera
-    // hole until only the pill over the lens remains.
-    var tucked by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(1500)
-        tucked = true
-    }
-    val idleWidth by animateDpAsState(
-        targetValue = if (tucked) (30 * size).dp else (136 * size).dp,
-        animationSpec = tween(600, easing = IslandMorphEasing),
-        label = "idleWidth",
-    )
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (tucked) 0f else 1f,
-        animationSpec = tween(400, easing = IslandMorphEasing),
-        label = "idleAlpha",
-    )
     Row(
         modifier = Modifier
-            .width(idleWidth)
-            .height(height)
-            .background(background, shape)
-            .border(1.dp, rim, shape)
-            .clip(shape)
+            .fillMaxSize()
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onOpen() },
@@ -392,31 +397,26 @@ private fun IdleIsland(
                     },
                 )
             }
-            .padding(horizontal = if (tucked) 0.dp else 10.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.graphicsLayer(alpha = contentAlpha),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size((18 * size).dp),
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = IslandCream,
-                modifier = Modifier.weight(1f),
-            )
-            StaticEqBars(accent = accent, size = size)
-        }
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size((18 * size).dp),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = IslandCream,
+            modifier = Modifier.weight(1f),
+        )
+        StaticEqBars(accent = accent, size = size)
     }
 }
 
@@ -447,14 +447,9 @@ private fun StaticEqBars(accent: Color, size: Float) {
 @Composable
 private fun MiniIsland(
     player: PlayerState,
-    controller: androidx.media3.session.MediaController?,
     artwork: String?,
     accent: Color,
-    shape: Shape,
-    background: Color,
-    rim: Color,
     size: Float,
-    height: Dp,
     eqLevels: StateFlow<FloatArray>?,
     visualizerLive: StateFlow<Boolean>?,
     onExpand: () -> Unit,
@@ -463,16 +458,9 @@ private fun MiniIsland(
     val active = player.isPlaying
     Row(
         modifier = Modifier
-            .widthIn(
-                min = ((if (active) 150 else 92) * size).dp,
-                max = ((if (active) 225 else 126) * size).dp,
-            )
-            .height(height)
-            .background(background, shape)
-            .border(1.dp, rim, shape)
-            .clip(shape)
+            .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures(onTap = { onExpand() }) }
-            .padding(horizontal = if (active) 8.dp else 6.dp, vertical = 4.dp),
+            .padding(horizontal = (if (active) 8f else 6f).dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
@@ -481,21 +469,36 @@ private fun MiniIsland(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(((if (active) 23 else 20) * size).dp)
-                .clip(RoundedCornerShape(((if (active) 6 else 6) * size).dp)),
+                .clip(RoundedCornerShape((6 * size).dp)),
         )
-        // The capsule is artwork on the left and the wave on the right;
-        // the title lives in the expanded card, as on the reference.
-        Spacer(Modifier.weight(1f))
+        if (active) {
+            // The title rides in the capsule while it plays, marqueeing when
+            // it is too long for the space the wave leaves it.
+            Text(
+                text = song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = IslandCream,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+                    .basicMarquee(),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
-                isPlaying = player.isPlaying,
+                isPlaying = active,
                 levels = eqLevels,
                 visualizerLive = visualizerLive,
                 accent = accent,
                 size = size * 0.9f,
             )
         } else {
-            StaticEqBars(accent = accent, size = size * 0.9f)
+            PlayerWave(color = accent, playing = active, size = size * 0.9f)
         }
     }
 }
@@ -506,10 +509,8 @@ private fun ExpandedIsland(
     controller: androidx.media3.session.MediaController?,
     artwork: String?,
     accent: Color,
-    shape: Shape,
-    background: Color,
-    rim: Color,
     size: Float,
+    settledOpen: Boolean,
     onInteraction: () -> Unit,
     onCollapse: () -> Unit,
     onOpenApp: () -> Unit,
@@ -567,10 +568,7 @@ private fun ExpandedIsland(
 
     Column(
         modifier = Modifier
-            .widthIn(max = (320 * size).dp)
-            .background(background, shape)
-            .border(1.dp, rim, shape)
-            .clip(shape)
+            .fillMaxSize()
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },
@@ -705,6 +703,18 @@ private fun ExpandedIsland(
                 }
             }
         }
+        if (!settledOpen) {
+            // One piece while the card is still opening; the buttons only
+            // separate once the morph has settled, so nothing chases.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .padding(top = 2.dp)
+                    .clip(RoundedCornerShape(23.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
+            )
+        } else {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -827,6 +837,7 @@ private fun ExpandedIsland(
                     )
                 }
             }
+        }
         }
     }
 }

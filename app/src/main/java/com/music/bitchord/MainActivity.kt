@@ -205,6 +205,7 @@ import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MemoryCardsScreen
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
+import com.music.bitchord.ui.screens.AboutScreen
 import com.music.bitchord.ui.screens.MixScreen
 import com.music.bitchord.ui.screens.PosterLaguScreen
 import com.music.bitchord.ui.screens.SettingsScreen
@@ -610,7 +611,7 @@ private fun BitChordApp(
      * stays full-screen behind a mini player rather than losing a lane to a
      * permanent pane.
      */
-    var showNowPlaying by remember { mutableStateOf(false) }
+    var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     // The Top Picks and mood artwork loop forever; nobody sees it with the
     // app in the background or Now Playing pulled up over the page.
     val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -3363,6 +3364,22 @@ private fun BitChordApp(
                 onClick = playMood,
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.About) {
+            AboutScreen(
+                version = BuildConfig.VERSION_NAME,
+                onCheckUpdate = {
+                    scope.launch {
+                        AppUpdateChecker.check()
+                        if (AppUpdateChecker.available.value != null) {
+                            showUpdateDialog = true
+                        } else {
+                            Toast.makeText(context, "Auva sudah versi terbaru", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                contentPadding = listPadding,
+                onBack = { navigator.pop() },
+            )
         } else if (pageRoute == AppRoute.PosterLagu) {
             PosterLaguScreen(
                 songs = (listOfNotNull(posterSeed, player.song) + player.queue).distinctBy { it.videoId },
@@ -3538,6 +3555,7 @@ private fun BitChordApp(
                 onTranslationLanguage = { showTranslationLanguage = true },
                 onSources = { navigator.push(AppRoute.Sources) },
                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
+                onOpenAbout = { navigator.push(AppRoute.About) },
                 onWearOs = { navigator.push(AppRoute.WearOs) },
                 onAppLanguage = { showAppLanguage = true },
                 onEditSignatureApi = { editingSignatureApi = true },
@@ -4397,6 +4415,7 @@ private fun BitChordApp(
                         AppRoute.Streak -> "Statistik"
                         AppRoute.Mix -> "Auva Mix"
                         AppRoute.PosterLagu -> "Poster lagu"
+                        AppRoute.About -> "Tentang Auva"
                         AppRoute.Suasana -> stringResource(R.string.suasana)
                         AppRoute.MemoryCards -> stringResource(R.string.memory_cards)
                         null -> when {
@@ -5171,6 +5190,7 @@ private fun BitChordApp(
                 onOpenSuasana = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null
+                        dismissPlayer()
                         navigator.push(AppRoute.Suasana)
                     }
                 } else {
@@ -5178,6 +5198,7 @@ private fun BitChordApp(
                 },
                 onCreateMemoryCard = {
                     songActions = null
+                    dismissPlayer()
                     memoryCardDraftSong = song
                     navigator.push(AppRoute.MemoryCards)
                 },
@@ -5289,6 +5310,7 @@ private fun BitChordApp(
                 },
                 onOpenPoster = {
                     songActions = null
+                    dismissPlayer()
                     posterSeed = song
                     navigator.push(AppRoute.PosterLagu)
                 },

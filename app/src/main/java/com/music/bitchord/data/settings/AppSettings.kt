@@ -209,13 +209,13 @@ enum class DynamicIslandPreset(
     val accentArgb: Int,
 ) {
     /** Standar / compact: a solid pill that stays out of the way. */
-    COMPACT(0.90f, 28, 0.96f, 0),
+    COMPACT(0.95f, 28, 0.96f, 0),
 
     /** iPhone / liquid glass: translucent, with a bright rim and a soft sheen. */
-    LIQUID_GLASS(0.90f, 28, 0.78f, 0),
+    LIQUID_GLASS(0.95f, 28, 0.78f, 0),
 
     /** Frosted glass: a lighter, milky blur that lets the wallpaper through. */
-    FROSTED_GLASS(0.90f, 24, 0.68f, 0),
+    FROSTED_GLASS(0.95f, 24, 0.68f, 0),
 }
 
 /** Which overlay hosts the island: the plain app overlay, or accessibility above the shade. */
@@ -671,7 +671,7 @@ object AppSettings {
     val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)
 
     /** The island's size as a scale of its default, 0.8–1.3. */
-    val dynamicIslandSize = MutableStateFlow(0.9f)
+    val dynamicIslandSize = MutableStateFlow(0.95f)
 
     /** The island's corner radius in dp, 0–32. */
     val dynamicIslandCornerRadius = MutableStateFlow(28)
@@ -1281,7 +1281,7 @@ object AppSettings {
                 prefs.getString(KEY_DYNAMIC_ISLAND_POSITION, null) ?: DynamicIslandPosition.TOP_CENTER.name,
             )
         }.getOrDefault(DynamicIslandPosition.TOP_CENTER)
-        dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.9f).coerceIn(0.8f, 1.3f)
+        dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.95f).coerceIn(0.8f, 1.3f)
         dynamicIslandCornerRadius.value =
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
@@ -1877,7 +1877,7 @@ object AppSettings {
         dynamicIslandPreset.value = DynamicIslandPreset.COMPACT
         islandHost.value = IslandHost.OVERLAY
         dynamicIslandPosition.value = DynamicIslandPosition.TOP_CENTER
-        dynamicIslandSize.value = 0.9f
+        dynamicIslandSize.value = 0.95f
         dynamicIslandCornerRadius.value = 28
         dynamicIslandOpacity.value = 0.96f
         dynamicIslandAccent.value = 0
@@ -1888,7 +1888,7 @@ object AppSettings {
             .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.COMPACT.name)
             .putString(KEY_ISLAND_HOST, IslandHost.OVERLAY.name)
             .putString(KEY_DYNAMIC_ISLAND_POSITION, DynamicIslandPosition.TOP_CENTER.name)
-            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.9f)
+            .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.95f)
             .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28)
             .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, 0.96f)
             .putInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)

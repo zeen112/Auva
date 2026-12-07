@@ -200,20 +200,12 @@ data class PosterState(
         stickers = stickers.take(MAX_STICKERS),
     )
 
-    /** "Acak desain": a new orbit and a few tasteful changes, nothing destructive. */
-    fun randomized(random: Random = Random.Default): PosterState {
-        val next = random.nextInt(1, Int.MAX_VALUE)
-        return sanitized().copy(
-            cardSeed = next,
-            glass = GlassStyle.entries[random.nextInt(GlassStyle.entries.size)],
-            look = PosterLook.entries[random.nextInt(PosterLook.entries.size)],
-            color = PosterColor.entries[random.nextInt(PosterColor.entries.size)],
-            background = BackgroundMode.entries[random.nextInt(BackgroundMode.entries.size)],
-            corner = 30f + random.nextFloat() * 60f,
-            reflection = 25f + random.nextFloat() * 60f,
-            perspective = 35f + random.nextFloat() * 40f,
+    /** "Acak desain": only the arrangement of the cards changes. */
+    fun randomized(random: Random = Random.Default): PosterState =
+        sanitized().copy(
+            cardSeed = random.nextInt(1, Int.MAX_VALUE),
+            cardOffsets = emptyMap(),
         )
-    }
 
     companion object {
         const val MAX_STICKERS = 30

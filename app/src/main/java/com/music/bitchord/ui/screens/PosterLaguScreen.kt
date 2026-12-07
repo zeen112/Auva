@@ -262,13 +262,15 @@ fun PosterLaguScreen(
             if (tab == PosterTab.CARD) {
                 cardPlacements.forEachIndexed { index, place ->
                     val manual = state.cardOffsets[index] ?: (0f to 0f)
+                    val cardW = maxWidth * 0.27f * place.scale
+                    val cardH = cardW * 1.36f
                     Box(
                         Modifier
                             .offset(
-                                x = ((place.x + manual.first) * maxWidth.value - 24f).dp,
-                                y = ((place.y + manual.second) * maxHeight.value - 24f).dp,
+                                x = maxWidth * (place.x + manual.first) - cardW / 2,
+                                y = maxHeight * (place.y + manual.second) - cardH / 2,
                             )
-                            .size(48.dp)
+                            .size(cardW, cardH)
                             .pointerInput(index, state.arrangement, state.cardSeed) {
                                 detectDragGestures { change, drag ->
                                     change.consume()

@@ -221,6 +221,7 @@ fun SettingsScreen(
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
+    onOpenAbout: () -> Unit,
     onWearOs: () -> Unit,
     onAppLanguage: () -> Unit,
     onEditSignatureApi: () -> Unit,
@@ -2073,32 +2074,15 @@ fun SettingsScreen(
             MessageState(stringResource(R.string.settings_search_empty, searchQuery))
         }
 
-        // The version line is the page's colophon, not a setting: it belongs to
-        // the whole list, so it goes when the list is narrowed to a few rows.
         if (section == null && searchQuery.isBlank()) {
-        Text(
-            text = buildAnnotatedString {
-                append("auva $version  ")
-                val linkStyles = TextLinkStyles(
-                    style = SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ),
+            SettingsGroup {
+                SettingsRow(
+                    icon = SfIcons.LibraryMusic,
+                    title = "Tentang Auva",
+                    subtitle = "Versi dan periksa pembaruan",
+                    onClick = onOpenAbout,
                 )
-                withLink(LinkAnnotation.Url("https://github.com/zeen112/Auva", linkStyles)) {
-                    append("GitHub")
-                }
-                // TODO(Auva): add Auva support / community links here once the owner decides them.
-                // No upstream attribution line in the footer; the GPLv3 licence lives in LICENSE.
-                append("\n~YouTube Music & Listen Together Backend")
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp, bottom = 4.dp),
-        )
+            }
         }
     }
 

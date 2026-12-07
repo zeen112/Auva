@@ -27,8 +27,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** One song as the poster draws it: its words and its sleeve, already decoded. */
-data class PosterSong(val title: String, val artist: String, val cover: Bitmap?)
+/** One song as the poster draws it: its words, its sleeve, and how long it runs. */
+data class PosterSong(val title: String, val artist: String, val cover: Bitmap?, val durationMs: Long)
 
 /** Everything a frame needs, with the expensive decoding already done. */
 data class PosterArtwork(
@@ -57,7 +57,12 @@ suspend fun preparePosterArtwork(
         else -> null
     }
     val posters = songs.take(PosterState.MAX_SONGS).map { song ->
-        PosterSong(song.title, song.artist, loadBitmap(context, song.thumbnailUrl))
+        PosterSong(
+            song.title,
+            song.artist,
+            loadBitmap(context, song.thumbnailUrl),
+            parseDurationMs(song.durationText) ?: 210_000L,
+        )
     }
     val person = photo?.let { PersonSegmenter.cutout(context, it) }
     val appIcon = ContextCompat.getDrawable(context, R.drawable.ic_notification_logo)
@@ -261,7 +266,7 @@ private fun drawCards(
         canvas.save()
         canvas.rotate(place.rotation, cx, cy)
         canvas.scale(scale, scale, cx, cy)
-        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index)
+        drawGlassCard(canvas, song, artwork.appIcon, state, cx - cardW / 2f, cy - cardH / 2f, cardW, cardH, index, timeMs = seconds * 1000L)
         canvas.restore()
     }
 }
@@ -276,6 +281,7 @@ private fun drawGlassCard(
     width: Float,
     height: Float,
     index: Int,
+    timeMs: Long,
 ) {
     val rect = RectF(left, top, left + width, top + height)
     val radius = width * (0.07f + state.corner / 100f * 0.12f)
@@ -358,6 +364,25 @@ private fun drawGlassCard(
     canvas.drawText(ellipsize(song.title, titlePaint, width - pad * 2), textX, textY, titlePaint)
     textY += artistPaint.textSize * 1.25f
     canvas.drawText(ellipsize(song.artist, artistPaint, width - pad * 2), textX, textY, artistPaint)
+
+    // The card's own progress: it fills as the frame's moment advances
+    // through the song, with the elapsed and remaining times at its ends.
+    val duration = song.durationMs.coerceAtLeast(30_000L)
+    val position = ((index * 37_000L + timeMs) % duration)
+    val fraction = position.toFloat() / duration
+    val progressY = top + height - pad * 2.1f
+    val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(200, 255, 255, 255)
+        textSize = width * 0.075f
+    }
+    canvas.drawText(formatPosterClock(position), left + pad, progressY - pad * 0.3f, timePaint)
+    val remaining = "-" + formatPosterClock(duration - position)
+    canvas.drawText(remaining, left + width - pad - timePaint.measureText(remaining), progressY - pad * 0.3f, timePaint)
+    val trackHeight = max(2f, width * 0.012f)
+    val trackRect = RectF(left + pad, progressY, left + width - pad, progressY + trackHeight)
+    canvas.drawRoundRect(trackRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(80, 255, 255, 255) })
+    val fillRect = RectF(left + pad, progressY, left + pad + (width - pad * 2) * fraction, progressY + trackHeight)
+    canvas.drawRoundRect(fillRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = IslandCreamArgb })
 
     // Play/pause and the little Auva mark, as on the reference cards.
     val controlY = top + height - pad
@@ -535,6 +560,20 @@ private fun centerInside(bitmap: Bitmap, width: Int, height: Int): RectF {
     val w = bitmap.width * scale
     val h = bitmap.height * scale
     return RectF((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+}
+
+private val IslandCreamArgb = Color.rgb(245, 244, 240)
+
+private fun formatPosterClock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+private fun parseDurationMs(text: String?): Long? {
+    if (text.isNullOrBlank()) return null
+    val parts = text.trim().split(":").mapNotNull { it.trim().toLongOrNull() }
+    if (parts.isEmpty() || parts.size > 3) return null
+    return parts.fold(0L) { acc, part -> acc * 60 + part } * 1000L
 }
 
 private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
