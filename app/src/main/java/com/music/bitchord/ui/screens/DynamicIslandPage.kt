@@ -46,6 +46,7 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DynamicIslandPosition
 import com.music.bitchord.data.settings.DynamicIslandPreset
+import com.music.bitchord.island.DynamicIsland
 import com.music.bitchord.island.IslandAccessibilityService
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
@@ -286,6 +287,15 @@ private fun PermissionWidget() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val host by AppSettings.islandHost.collectAsState()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.music.bitchord.data.settings.IslandHost.entries.forEach { option ->
+                ChoiceChip(option.label, host == option) {
+                    AppSettings.setIslandHost(option)
+                    DynamicIsland.sync(context)
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChoiceChip("Izin aksesibilitas", false) {
                 IslandAccessibilityService.openAccessibilitySettings(context)

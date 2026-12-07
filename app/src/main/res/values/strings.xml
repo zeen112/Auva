@@ -1058,6 +1058,7 @@
     <string name="profile_unavailable">No signed-in profile is available on this page yet.</string>
 
     <!-- Listen together -->
+    <string name="poster_lagu">Poster lagu</string>
     <string name="listen_together">Listen together</string>
     <string name="listen_together_subtitle">Share a code and play the same music, in time</string>
     <string name="listen_together_in_party">In a party · %1$s</string>

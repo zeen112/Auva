@@ -46,10 +46,19 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
             notificationTimeout = 100
         }
         windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager
-        // One island only: the accessibility overlay replaces the foreground
-        // service's window while it is enabled.
-        runCatching { stopService(Intent(this, DynamicIslandService::class.java)) }
-        attachOverlay()
+        scope.launch {
+            AppSettings.islandHost.collect { host ->
+                if (host == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY) {
+                    // One island only: the accessibility overlay replaces the
+                    // foreground service's window while it is chosen.
+                    runCatching { stopService(Intent(this@IslandAccessibilityService, DynamicIslandService::class.java)) }
+                    attachOverlay()
+                } else {
+                    detachOverlay()
+                    DynamicIsland.sync(this@IslandAccessibilityService)
+                }
+            }
+        }
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 AppSettings.dynamicIslandEnabled,
@@ -77,6 +86,11 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
                 AppSettings.dynamicIslandOffsetY,
             ) { _, _ -> Unit }.collect { applyParams() }
         }
+    }
+
+    private fun detachOverlay() {
+        overlayView?.let { runCatching { windowManager?.removeViewImmediate(it) } }
+        overlayView = null
     }
 
     private fun attachOverlay() {

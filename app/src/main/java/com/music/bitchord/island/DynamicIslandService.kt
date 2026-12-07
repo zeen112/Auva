@@ -58,7 +58,9 @@ object DynamicIsland {
         val intent = Intent(context, DynamicIslandService::class.java)
         // With the accessibility service on, it owns the overlay: it can draw
         // above the notification shade, which a plain app overlay cannot.
-        if (IslandAccessibilityService.isEnabled(context)) {
+        if (AppSettings.islandHost.value == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY &&
+            IslandAccessibilityService.isEnabled(context)
+        ) {
             runCatching { context.stopService(intent) }
             return
         }

@@ -26,6 +26,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -89,6 +90,8 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DynamicIslandPreset
 import com.music.bitchord.playback.PlayerState
@@ -370,6 +373,25 @@ private fun SessionIsland(
     val context = LocalContext.current
     val songId = remember(song) { song.videoId.ifBlank { song.title } }
     var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
+    // The player's one-line subtitle is only there once the player itself has
+    // lyrics. If it does not, ask every enabled provider once, in the user's
+    // own order, so the island still has something to show.
+    var fallbackLines by remember(song.videoId) { mutableStateOf<List<LyricLine>>(emptyList()) }
+    LaunchedEffect(song.videoId, lyricSubtitle) {
+        if (lyricSubtitle != null) return@LaunchedEffect
+        fallbackLines = runCatching {
+            LyricsRepository.lyrics(
+                videoId = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                durationMs = durationMs,
+                sources = AppSettings.lyricsSources.value,
+                order = AppSettings.lyricsSourceOrder.value,
+                prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+            )?.lines.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+    val fallbackLine = fallbackLines.lastOrNull { it.timeMs <= positionMs }?.text
     val dismissThreshold = with(LocalDensity.current) { 90.dp.toPx() }
     var dragDown by remember { mutableFloatStateOf(0f) }
 
@@ -434,42 +456,42 @@ private fun SessionIsland(
                     .size(artSize)
                     .clip(RoundedCornerShape(artRadius)),
             )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = lerp(8f, 10f, openFraction).dp),
-            ) {
-                Text(
-                    text = song.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = IslandCream,
-                    modifier = Modifier.basicMarquee(),
-                )
-                if (openFraction > 0.18f) {
+            if (openFraction > 0.35f) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = lerp(8f, 10f, openFraction).dp),
+                ) {
                     Text(
-                        text = song.artist,
+                        text = song.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = IslandCream.copy(alpha = openFraction.coerceIn(0f, 0.72f)),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = IslandCream,
+                        modifier = Modifier.basicMarquee(),
                     )
+                    if (openFraction > 0.18f) {
+                        Text(
+                            text = song.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = IslandCream.copy(alpha = openFraction.coerceIn(0f, 0.72f)),
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             if (openFraction < 0.55f) {
-                if (eqLevels != null && visualizerLive != null) {
-                    EqBars(
-                        isPlaying = active,
-                        levels = eqLevels,
-                        visualizerLive = visualizerLive,
-                        accent = accent,
-                        size = size * 0.9f,
-                    )
-                } else {
-                    StaticEqBars(accent = accent, size = size * 0.9f)
-                }
+                // The capsule is artwork on the left, a wave in its colour on
+                // the right, exactly as the reference does it.
+                PlayerWave(
+                    color = accent,
+                    playing = active,
+                    size = size,
+                )
             } else {
                 IconButton(onClick = onCollapse, modifier = Modifier.size(30.dp)) {
                     Icon(
@@ -527,7 +549,9 @@ private fun SessionIsland(
                     )
                 }
                 Text(
-                    text = lyricSubtitle?.takeIf { it.startsWith("♪") }?.removePrefix("♪ ") ?: song.artist,
+                    text = lyricSubtitle?.takeIf { it.startsWith("♪") }?.removePrefix("♪ ")
+                        ?: fallbackLine
+                        ?: song.artist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
@@ -561,6 +585,20 @@ private fun SessionIsland(
                             }
                         }
                     }
+                }
+                val nextTitle = controller?.let { c ->
+                    val index = c.nextMediaItemIndex
+                    if (index >= 0) c.getMediaItemAt(index).mediaMetadata.title?.toString() else null
+                }
+                if (!nextTitle.isNullOrBlank()) {
+                    Text(
+                        text = "Berikutnya: $nextTitle",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IslandCream.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
                 }
                 Row(
                     modifier = Modifier
@@ -762,6 +800,25 @@ private fun ExpandedIsland(
     val context = LocalContext.current
     val songId = remember(song) { song.videoId.ifBlank { song.title } }
     var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
+    // The player's one-line subtitle is only there once the player itself has
+    // lyrics. If it does not, ask every enabled provider once, in the user's
+    // own order, so the island still has something to show.
+    var fallbackLines by remember(song.videoId) { mutableStateOf<List<LyricLine>>(emptyList()) }
+    LaunchedEffect(song.videoId, lyricSubtitle) {
+        if (lyricSubtitle != null) return@LaunchedEffect
+        fallbackLines = runCatching {
+            LyricsRepository.lyrics(
+                videoId = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                durationMs = durationMs,
+                sources = AppSettings.lyricsSources.value,
+                order = AppSettings.lyricsSourceOrder.value,
+                prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+            )?.lines.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+    val fallbackLine = fallbackLines.lastOrNull { it.timeMs <= positionMs }?.text
     val dismissThreshold = with(LocalDensity.current) { 90.dp.toPx() }
     var dragDown by remember { mutableFloatStateOf(0f) }
 
@@ -1042,6 +1099,46 @@ private fun ExpandedIsland(
                 )
             }
         }
+    }
+}
+
+/** A small travelling sine wave, the capsule's "sound wave". */
+@Composable
+private fun PlayerWave(color: Color, playing: Boolean, size: Float) {
+    val transition = rememberInfiniteTransition(label = "playerWave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "playerWavePhase",
+    )
+    Canvas(
+        Modifier
+            .width((30 * size).dp)
+            .height((18 * size).dp),
+    ) {
+        val path = androidx.compose.ui.graphics.Path()
+        val amplitude = if (playing) this.size.height * 0.30f else this.size.height * 0.10f
+        val period = this.size.width / 2.2f
+        val segments = 40
+        for (i in 0..segments) {
+            val x = this.size.width * i / segments
+            val taper = (minOf(x, this.size.width - x) / (period / 4f)).coerceIn(0f, 1f)
+            val y = this.size.height / 2f +
+                kotlin.math.sin((x / period + if (playing) phase else 0f) * 2f * Math.PI.toFloat()) * amplitude * taper
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path,
+            color = color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = (2 * size).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
+        )
     }
 }
 

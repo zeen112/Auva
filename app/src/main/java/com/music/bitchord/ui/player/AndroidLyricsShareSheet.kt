@@ -401,8 +401,8 @@ private enum class ShareBackground(
     val ground: Pair<Int, Int>? = null,
 ) {
     GRADIENT(R.string.lyrics_share_gradient, null, 0xFF2A2118.toInt() to 0xFF0B0907.toInt()),
-    APPLE(R.string.lyrics_share_apple_canvas, CanvasSource.APPLE, 0xFF3A1C1C.toInt() to 0xFF120A0A.toInt()),
-    SPOTIFY(R.string.lyrics_share_spotify_canvas, CanvasSource.SPOTIFY, 0xFF0B2A1A.toInt() to 0xFF050505.toInt()),
+    APPLE(R.string.lyrics_share_apple_canvas, CanvasSource.APPLE, 0xFF2A0A10.toInt() to 0xFF0A0506.toInt()),
+    SPOTIFY(R.string.lyrics_share_spotify_canvas, CanvasSource.SPOTIFY, 0xFF0A2E1B.toInt() to 0xFF021008.toInt()),
 
     /** The player's clip when it came from Tidal or the community index: offered only then. */
     OTHER(R.string.lyrics_share_canvas, CanvasSource.OTHER, 0xFF1C2436.toInt() to 0xFF080A10.toInt()),

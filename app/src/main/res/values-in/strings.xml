@@ -728,6 +728,7 @@
     <string name="all_time">Sepanjang waktu</string>
 
     <!-- Listen together -->
+    <string name="poster_lagu">Poster lagu</string>
     <string name="listen_together">Dengar bersama</string>
     <string name="listen_together_subtitle">Bagikan kode dan putar musik yang sama, serempak</string>
     <string name="listen_together_in_party">Dalam pesta · %1$s</string>

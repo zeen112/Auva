@@ -702,6 +702,7 @@ private fun BitChordApp(
     var addonLeftOutOfDownload by remember {
         mutableStateOf<Pair<String, SourceRegistry.DownloadExclusion>?>(null)
     }
+    var posterSeed by remember { mutableStateOf<Song?>(null) }
     var editingPartyServer by remember { mutableStateOf(false) }
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
@@ -3364,7 +3365,7 @@ private fun BitChordApp(
             )
         } else if (pageRoute == AppRoute.PosterLagu) {
             PosterLaguScreen(
-                songs = (listOfNotNull(player.song) + player.queue).distinctBy { it.videoId },
+                songs = (listOfNotNull(posterSeed, player.song) + player.queue).distinctBy { it.videoId },
                 contentPadding = listPadding,
                 onBack = { navigator.pop() },
             )
@@ -3866,7 +3867,6 @@ private fun BitChordApp(
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
                 onOpenSuasana = { navigator.push(AppRoute.Suasana) },
                 onOpenMix = { navigator.push(AppRoute.Mix) },
-                onOpenPoster = { navigator.push(AppRoute.PosterLagu) },
                 onOpenMemoryCards = {
                     memoryCardDraftSong = null
                     navigator.push(AppRoute.MemoryCards)
@@ -5291,6 +5291,11 @@ private fun BitChordApp(
                     }
                 } else {
                     null
+                },
+                onOpenPoster = {
+                    songActions = null
+                    posterSeed = song
+                    navigator.push(AppRoute.PosterLagu)
                 },
             )
         }

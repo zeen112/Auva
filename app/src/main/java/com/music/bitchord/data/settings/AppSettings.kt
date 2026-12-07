@@ -218,6 +218,12 @@ enum class DynamicIslandPreset(
     FROSTED_GLASS(0.95f, 24, 0.68f, 0),
 }
 
+/** Which overlay hosts the island: the plain app overlay, or accessibility above the shade. */
+enum class IslandHost(val label: String) {
+    OVERLAY("Overlay"),
+    ACCESSIBILITY("Aksesibilitas"),
+}
+
 /** Where the Dynamic Island sits along the top edge. */
 enum class DynamicIslandPosition {
     TOP_LEFT,
@@ -522,7 +528,7 @@ object AppSettings {
     val showBestPart = MutableStateFlow(true)
 
     /** Show the output / Listen Together pill under the player's transport. */
-    val showListenTogetherButton = MutableStateFlow(false)
+    val showListenTogetherButton = MutableStateFlow(true)
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
@@ -645,6 +651,9 @@ object AppSettings {
 
     /** Which of the three island looks was applied last; the four values below are what it wrote. */
     val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.COMPACT)
+
+    /** Which host draws the island. Overlay by default; accessibility is opt-in. */
+    val islandHost = MutableStateFlow(IslandHost.OVERLAY)
 
     /** Where the island sits: the top edge's left, centre or right. */
     val dynamicIslandPosition = MutableStateFlow(DynamicIslandPosition.TOP_CENTER)
@@ -1205,7 +1214,7 @@ object AppSettings {
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
-        showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
+        showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, true)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -1237,6 +1246,9 @@ object AppSettings {
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         miniPlayerVinyl.value = prefs.getBoolean(KEY_MINI_PLAYER_VINYL, false)
         dynamicIslandEnabled.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, false)
+        islandHost.value = runCatching {
+            IslandHost.valueOf(prefs.getString(KEY_ISLAND_HOST, null) ?: IslandHost.OVERLAY.name)
+        }.getOrDefault(IslandHost.OVERLAY)
         dynamicIslandPreset.value = runCatching {
             when (val stored = prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null)) {
                 null -> DynamicIslandPreset.COMPACT
@@ -1821,6 +1833,11 @@ object AppSettings {
      * Applies a preset: writes its four values into the matching settings as
      * well as recording the preset itself, so the sliders show what it did.
      */
+    fun setIslandHost(host: IslandHost) {
+        islandHost.value = host
+        prefs.edit().putString(KEY_ISLAND_HOST, host.name).apply()
+    }
+
     fun setDynamicIslandPreset(preset: DynamicIslandPreset) {
         dynamicIslandPreset.value = preset
         dynamicIslandSize.value = preset.size
@@ -2625,6 +2642,7 @@ object AppSettings {
     private const val KEY_MINI_PLAYER_VINYL = "mini_player_vinyl"
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
     private const val KEY_DYNAMIC_ISLAND_PRESET = "dynamic_island_preset"
+    private const val KEY_ISLAND_HOST = "island_host"
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_X = "dynamic_island_offset_x"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_Y = "dynamic_island_offset_y"
