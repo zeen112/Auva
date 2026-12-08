@@ -254,8 +254,16 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         )
         Box(
             Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .graphicsLayer(alpha = opacity)
+                .pointerInput(expanded) {
+                    detectTapGestures(onTap = {
+                        if (expanded) {
+                            expanded = false
+                            host.onExpandedChanged(false)
+                        }
+                    })
+                }
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -505,6 +513,7 @@ private fun ExpandedIsland(
     val context = LocalContext.current
     val songId = remember(song) { song.videoId.ifBlank { song.title } }
     var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
+    var lyricShown by remember(songId) { mutableStateOf(true) }
     // The player's one-line subtitle is only there once the player itself has
     // lyrics. If it does not, ask every enabled provider once, in the user's
     // own order, so the island still has something to show.
@@ -536,16 +545,6 @@ private fun ExpandedIsland(
         }
         c.addListener(listener)
         onDispose { c.removeListener(listener) }
-    }
-
-    fun openOutput() {
-        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            Intent(Settings.Panel.ACTION_VOLUME)
-        } else {
-            Intent(Settings.ACTION_SOUND_SETTINGS)
-        }
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        onCollapse()
     }
 
     Column(
@@ -591,6 +590,14 @@ private fun ExpandedIsland(
                 )
             }
             FrequencyBars(color = accent, playing = player.isPlaying, size = size)
+            IconButton(onClick = onCollapse, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Tutup",
+                    tint = IslandCream.copy(alpha = 0.85f),
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
         val progress = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
         // Position arrives in coarse updates; animate between them so the
@@ -641,6 +648,11 @@ private fun ExpandedIsland(
         val lyricText = lyricSubtitle?.takeIf { it.startsWith("♪") }?.removePrefix("♪ ")
             ?: fallbackLine
             ?: song.artist
+        AnimatedVisibility(
+            visible = lyricShown,
+            enter = fadeIn(tween(200, easing = IslandMorphEasing)),
+            exit = fadeOut(tween(160)),
+        ) {
         AnimatedContent(
             targetState = lyricText,
             transitionSpec = {
@@ -659,6 +671,7 @@ private fun ExpandedIsland(
                 color = accent,
                 modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
             )
+        }
         }
         if (markers.isNotEmpty()) {
             Row(
@@ -809,13 +822,16 @@ private fun ExpandedIsland(
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 IconButton(
-                    onClick = { onInteraction(); openOutput() },
+                    onClick = {
+                        lyricShown = !lyricShown
+                        onInteraction()
+                    },
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "Keluaran audio",
-                        tint = IslandCream.copy(alpha = 0.7f),
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = "Tampilkan/sembunyikan lirik",
+                        tint = if (lyricShown) accent else IslandCream.copy(alpha = 0.5f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -918,29 +934,12 @@ private fun PlayerWaveSeek(
                 androidx.compose.ui.graphics.StrokeCap.Round,
             )
             if (end > 0f) {
-                val amplitude = (if (dragging != null) 1.5f else 3f).dp.toPx() * scale
-                val period = 16.dp.toPx() * scale
-                val segments = (end / (2.dp.toPx() * scale)).toInt().coerceIn(2, 160)
-                val wavePhase = if (playing) phase else 0f
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(0f, centerY)
-                    for (i in 1..segments) {
-                        val x = i * end / segments
-                        val taper = (minOf(x, end - x) / (period / 4f)).coerceIn(0f, 1f)
-                        lineTo(
-                            x,
-                            centerY + kotlin.math.sin((x / period + wavePhase) * (2f * Math.PI.toFloat())) *
-                                amplitude * taper,
-                        )
-                    }
-                }
-                drawPath(
-                    path,
+                drawLine(
                     waveColor,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        thickness,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                    ),
+                    androidx.compose.ui.geometry.Offset(0f, centerY),
+                    androidx.compose.ui.geometry.Offset(end, centerY),
+                    thickness,
+                    androidx.compose.ui.graphics.StrokeCap.Round,
                 )
                 drawCircle(
                     waveColor,

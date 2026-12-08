@@ -370,6 +370,10 @@ fun SettingsScreen(
     var confirmImport by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
+    var perfResult by remember { mutableStateOf<Triple<String, Boolean, Boolean>?>(null) }
+    var perfRunning by remember { mutableStateOf(false) }
+    val perfScope = rememberCoroutineScope()
+    val perfContext = LocalContext.current
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
@@ -878,102 +882,6 @@ fun SettingsScreen(
                         },
                         onClick = { AppSettings.setSmartFadeEnabled(!smartFade) },
                     )
-                    if (smartFade) {
-                        val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
-                        SettingsSubRow(
-                            title = artTransitionTitle,
-                            subtitle = stringResource(R.string.automix_art_transition_subtitle),
-                            checked = artwork.artTransition,
-                            onCheckedChange = AppSettings::setAutoMixArtTransition,
-                            enabled = !bitPerfectReady,
-                            subtitleEndPadding = 12.dp,
-                        )
-                        SettingsSubRow(
-                            title = miniArtTransitionTitle,
-                            subtitle = stringResource(R.string.automix_mini_art_transition_subtitle),
-                            checked = artwork.miniPlayerTransition,
-                            onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
-                            enabled = !bitPerfectReady,
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                        SettingsSubRow(
-                            title = stringResource(R.string.advanced_automix),
-                            subtitle = stringResource(R.string.advanced_automix_subtitle),
-                            checked = advancedAutomix,
-                            onCheckedChange = AppSettings::setAdvancedAutomix,
-                            enabled = !bitPerfectReady,
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                        SettingsSubRow(
-                            title = stringResource(R.string.smart_version_alignment),
-                            subtitle = stringResource(R.string.smart_version_alignment_subtitle),
-                            checked = smartVersionAlignment,
-                            onCheckedChange = AppSettings::setSmartVersionAlignment,
-                            enabled = !bitPerfectReady,
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                    }
-                }
-            }
-            // The weights Automix analyses with ride in the APK and are
-            // unpacked on first use (see AutomixModels). This row shows that
-            // unpacking, retries it after a failure, or removes the copy to
-            // free the space.
-            val automixModelTitle = stringResource(R.string.automix_model)
-            row(automixModelTitle, "automix", "model", "download", "storage", "free space") {
-                val modelMb = (AutomixModels.totalBytes / 1_000_000).toInt()
-                when (val model = automixModels) {
-                    is AutomixModels.State.Downloading -> SettingsRow(
-                        icon = SfIcons.Download,
-                        title = automixModelTitle,
-                        subtitle = stringResource(
-                            R.string.automix_models_downloading,
-                            modelMb,
-                            (model.fraction * 100).toInt(),
-                        ),
-                    )
-                    // The action sits under the description rather than on the
-                    // right, where it squeezed the title and the text.
-                    AutomixModels.State.Failed -> SettingsRow(
-                        icon = SfIcons.Download,
-                        title = automixModelTitle,
-                        subtitleContent = {
-                            SubtitleWithAction(
-                                stringResource(R.string.automix_models_failed),
-                                stringResource(R.string.retry),
-                            )
-                        },
-                        onClick = AutomixModels::download,
-                        trailing = {},
-                    )
-                    AutomixModels.State.Ready -> SettingsRow(
-                        icon = SfIcons.Downloaded,
-                        title = automixModelTitle,
-                        subtitleContent = {
-                            SubtitleWithAction(
-                                stringResource(R.string.automix_model_ready, modelMb),
-                                stringResource(R.string.delete),
-                                actionColor = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = { confirmDeleteAutomixModel = true },
-                        trailing = {},
-                    )
-                    AutomixModels.State.Missing -> SettingsRow(
-                        icon = SfIcons.Download,
-                        title = automixModelTitle,
-                        subtitleContent = {
-                            SubtitleWithAction(
-                                stringResource(R.string.automix_model_missing),
-                                stringResource(R.string.automix_model_download, modelMb),
-                            )
-                        },
-                        onClick = AutomixModels::download,
-                        trailing = {},
-                    )
                 }
             }
             val automixPerformanceTitle = stringResource(R.string.automix_performance)
@@ -1395,45 +1303,6 @@ fun SettingsScreen(
                     )
                 }
             }
-            val artistSignaturesTitle = stringResource(R.string.artist_signatures)
-            row(artistSignaturesTitle, "signature", "artist", "logo") {
-                SettingsRow(
-                    icon = SfIcons.Draw,
-                    title = artistSignaturesTitle,
-                    subtitle = stringResource(R.string.artist_signatures_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = signatureApiEnabled,
-                            onCheckedChange = AppSettings::setSignatureApiEnabled,
-                        )
-                    },
-                    onClick = { AppSettings.setSignatureApiEnabled(!signatureApiEnabled) },
-                )
-            }
-            if (signatureApiEnabled) {
-                val signatureUrlTitle = stringResource(R.string.artist_signatures_url)
-                row(signatureUrlTitle, "signature", "api", "url", divided = false) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onEditSignatureApi)
-                            .padding(start = ROW_INSET, end = ROW_INSET, top = 4.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = signatureApiUrl.ifBlank {
-                                stringResource(R.string.artist_signatures_unconfigured)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Chevron()
-                    }
-                }
-            }
             // This row replaced the old "Synced lyrics" switch, which is still
             // the setting that turns the lookup itself off. Someone who switched
             // that off before the change would be left without lyrics and no
@@ -1516,6 +1385,22 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
+            val perfTestTitle = "Tes performa otomatis"
+            row(perfTestTitle, "performance", "test", "benchmark", "tes", "hp") {
+                SettingsRow(
+                    icon = SfIcons.Performance,
+                    title = perfTestTitle,
+                    subtitle = if (perfRunning) "Menguji ponselmu…" else "Cek settingan yang cocok untuk HP ini",
+                    onClick = {
+                        if (perfRunning) return@SettingsRow
+                        perfRunning = true
+                        perfScope.launch {
+                            perfResult = runPerformanceProbe(perfContext)
+                            perfRunning = false
+                        }
+                    },
+                )
+            }
             val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
             row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
                 SettingsRow(
@@ -2106,6 +1991,26 @@ fun SettingsScreen(
 
     // Deleting also turns Automix off: left on, its next analysis pass would
     // simply download the model again.
+    perfResult?.let { (text, slowDevice, _) ->
+        AlertDialog(
+            onDismissRequest = { perfResult = null },
+            title = { Text("Hasil tes performa") },
+            text = { Text(text) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        AppSettings.setGlassPerformance(slowDevice)
+                        AppSettings.setHighPerformanceMode(!slowDevice)
+                        perfResult = null
+                    },
+                ) { Text("Terapkan saran") }
+            },
+            dismissButton = {
+                TextButton(onClick = { perfResult = null }) { Text("Tutup") }
+            },
+        )
+    }
+
     if (confirmDeleteAutomixModel) {
         AlertDialog(
             onDismissRequest = { confirmDeleteAutomixModel = false },
@@ -3441,3 +3346,40 @@ internal fun <T> ChoiceGroup(
         }
     }
 }
+
+
+/**
+ * A short, honest probe: how much arithmetic this phone chews through in
+ * most of a second, plus its core count and RAM class. The verdict maps to
+ * the two settings that actually change how heavy the UI feels.
+ */
+private suspend fun runPerformanceProbe(context: android.content.Context): Triple<String, Boolean, Boolean> =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val totalRamGb = runCatching {
+            val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo()
+            manager.getMemoryInfo(info)
+            info.totalMem / 1_000_000_000.0
+        }.getOrDefault(0.0)
+        var acc = 0.001f
+        var ops = 0L
+        val deadline = System.nanoTime() + 800_000_000L
+        while (System.nanoTime() < deadline) {
+            acc += kotlin.math.sqrt(acc + ops * 0.001f)
+            acc %= 360f
+            ops++
+        }
+        val opsPerMs = (ops / 800.0).toLong()
+        val slow = opsPerMs < 9000 || (totalRamGb in 0.1..2.5)
+        val text = buildString {
+            append("Skor komputasi: $opsPerMs ops/ms\n")
+            append("CPU: $cores inti · RAM: ${"%.1f".format(totalRamGb)} GB\n\n")
+            if (slow) {
+                append("HP ini lebih cocok mode hemat: efek kaca dimatikan dan mode performa tinggi mati agar aplikasi tetap mulus.")
+            } else {
+                append("HP ini kuat: efek penuh dan mode performa tinggi cocok dipakai.")
+            }
+        }
+        Triple(text, slow, !slow)
+    }

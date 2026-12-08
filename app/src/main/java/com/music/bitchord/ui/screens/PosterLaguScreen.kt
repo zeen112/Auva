@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.YtMusicRepository
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import android.content.ContentValues
@@ -155,12 +158,19 @@ fun PosterLaguScreen(
     }
 
     val chosen = remember(songs) { songs.take(PosterState.MAX_SONGS) }
-    val chosenIds = remember(chosen) { chosen.map { it.videoId }.toSet() }
-    var selected by remember(chosen) {
-        mutableStateOf(chosen.firstOrNull()?.videoId?.let { setOf(it) } ?: emptySet())
+    var picked by remember { mutableStateOf(listOfNotNull(chosen.firstOrNull())) }
+    val selected: Set<String> = picked.map { it.videoId }.toSet()
+    fun togglePick(song: Song) {
+        picked = if (picked.any { it.videoId == song.videoId }) {
+            picked.filterNot { it.videoId == song.videoId }
+        } else if (picked.size < PosterState.MAX_SONGS) {
+            picked + song
+        } else {
+            picked
+        }
     }
     var picking by remember { mutableStateOf(true) }
-    val posterSongs = chosen.filter { it.videoId in selected }
+    val posterSongs = picked
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -251,17 +261,37 @@ fun PosterLaguScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(14.dp))
-                SongTab(
-                    songs = chosen,
-                    selected = selected,
-                    onToggle = { id ->
-                        selected = if (id in selected) {
-                            selected - id
-                        } else {
-                            (selected + id).take(PosterState.MAX_SONGS).toSet()
-                        }
-                    },
+                var query by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Cari lagu di internet…") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(12.dp))
+                val searchResults by produceState(initialValue = emptyList<Song>(), query) {
+                    value = if (query.isBlank()) {
+                        emptyList()
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                YtMusicRepository.search(query.trim(), SearchFilter.SONGS)
+                                    .getOrNull()
+                                    ?.filterIsInstance<SearchResult.Track>()
+                                    ?.map { it.song }
+                                    .orEmpty()
+                            }.getOrDefault(emptyList())
+                        }
+                    }
+                }
+                (chosen + searchResults).distinctBy { it.videoId }.forEach { song ->
+                    PosterPickRow(
+                        song = song,
+                        picked = song.videoId in selected,
+                        onClick = { togglePick(song) },
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
             }
             Button(
@@ -481,10 +511,10 @@ fun PosterLaguScreen(
                 PosterTab.TEXT -> TextTab(state) { state = it }
                 PosterTab.STICKER -> StickerTab(state) { state = it }
                 PosterTab.SONG -> SongTab(
-                    songs = chosen,
+                    songs = posterSongs,
                     selected = selected,
                     onToggle = { id ->
-                        selected = if (id in selected) selected - id else (selected + id).take(PosterState.MAX_SONGS).toSet()
+                        posterSongs.firstOrNull { it.videoId == id }?.let { togglePick(it) }
                     },
                 )
                 PosterTab.EXPORT -> ExportTab(state) { state = it }
@@ -958,6 +988,59 @@ private fun StickerTab(state: PosterState, onChange: (PosterState) -> Unit) {
                 PosterChip(sticker, false, {
                     onChange(state.copy(stickers = state.stickers.filterIndexed { i, _ -> i != index }))
                 })
+            }
+        }
+    }
+}
+
+@Composable
+private fun PosterPickRow(song: Song, picked: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = song.artist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(
+                    if (picked) MaterialTheme.colorScheme.onBackground
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (picked) {
+                Icon(
+                    Icons.Rounded.Check,
+                    null,
+                    tint = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
