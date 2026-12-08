@@ -169,9 +169,11 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             settledOpen = true
         }
     }
-    // Nothing playing (no song, or paused): the island is gone entirely,
-    // and it morphs back the moment playback resumes.
-    val gone = song == null || !player.isPlaying
+    // Gone entirely while Auva itself is open, or when playback has truly
+    // stopped (no song loaded). Paused-but-loaded still shows the capsule,
+    // and changing tracks never closes it: the song simply swaps inside.
+    val appOpen by IslandAppState.appOpen.collectAsState()
+    val gone = appOpen || song == null
 
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
