@@ -79,7 +79,7 @@ private object PosterBitmapCache {
         // low-resolution uploads don't have (maxresdefault answers 404 for
         // those), so fall back to the copy every video has, then to the URL
         // exactly as it came before giving up.
-        val sized = url.artworkAt(CARD_ART_PX)
+        val sized = url.artworkAt(CARD_ART_PX) ?: url
         val loaded = loadBitmap(context, sized)
             ?: youTubeThumbnailFallback(sized)?.let { loadBitmap(context, it) }
             ?: if (sized != url) loadBitmap(context, url) else null
