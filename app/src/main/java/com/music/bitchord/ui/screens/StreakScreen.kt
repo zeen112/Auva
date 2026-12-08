@@ -215,27 +215,27 @@ fun StreakScreen(
         if (stats == null) {
             Text("Memuat kebiasaan dengar…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (stats.topTracks.isNotEmpty()) {
+            if (stats.songs.isNotEmpty()) {
                 Text("Lagu yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(10.dp))
-                stats.topTracks.take(8).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.track.title, item.track.artist, item.track.thumbnailUrl, item.playCount)
+                stats.songs.take(8).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.song.title, item.song.artist, item.song.thumbnailUrl, item.plays)
                 }
                 Spacer(Modifier.height(18.dp))
             }
-            if (stats.topPlaylists.isNotEmpty()) {
-                Text("Playlist yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(10.dp))
-                stats.topPlaylists.take(6).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.playlist.name, "${item.playCount}x diputar", null, item.playCount)
-                }
-                Spacer(Modifier.height(18.dp))
-            }
-            if (stats.topArtists.isNotEmpty()) {
+            if (stats.artists.isNotEmpty()) {
                 Text("Artis yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(10.dp))
-                stats.topArtists.take(8).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.artist.name, "${item.playCount}x diputar", item.artist.thumbnailUrl, item.playCount)
+                stats.artists.take(8).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.title, "${item.plays}x diputar", item.artworkUrl, item.plays)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            if (stats.albums.isNotEmpty()) {
+                Text("Album yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(10.dp))
+                stats.albums.take(6).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.title, item.subtitle ?: "${item.plays}x diputar", item.artworkUrl, item.plays)
                 }
             }
         }

@@ -1545,11 +1545,12 @@ fun SettingsScreen(
                             AppSettings.setHighPerformanceMode(profile.highRefreshSupported && !low)
                             AppSettings.setProgressiveBlur(profile.blurSupported && !low)
                             AppSettings.setDisableBlendEffects(low)
-                            perfResult = if (low) {
-                                "Mode hemat diterapkan otomatis untuk perangkat ini."
-                            } else {
-                                "Efek yang didukung perangkat ini diaktifkan."
-                            }
+                            perfResult = Triple(
+                                if (low) "Mode hemat diterapkan otomatis untuk perangkat ini."
+                                else "Efek yang didukung perangkat ini diaktifkan.",
+                                low,
+                                !low,
+                            )
                         },
                     )
                 }
