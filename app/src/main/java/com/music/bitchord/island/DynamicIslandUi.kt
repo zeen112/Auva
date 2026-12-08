@@ -230,7 +230,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // Content crossfades inside that surface, so opening and closing
         // travel the same path and neither steps through layout changes.
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
-        val expandedWidth = ((screenWidthDp - 44).coerceAtMost(460) * size).dp
+        val expandedWidth = ((screenWidthDp - 16).coerceAtMost(520) * size).dp
         val morphSpec = tween<androidx.compose.ui.unit.Dp>(
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
@@ -281,6 +281,24 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 expanded && song != null -> 2
                 song != null -> 1
                 else -> 0
+            }
+            if (expanded && song != null) {
+                // The expanded window is a fixed strip (see the service);
+                // this transparent catcher fills it so a tap beside the
+                // card collapses it instead of dying on the overlay. It
+                // exists only while expanded, so the collapsed window keeps
+                // wrapping the pill and never blocks the screen.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height((300 * size).dp)
+                        .pointerInput(expanded) {
+                            detectTapGestures(onTap = {
+                                expanded = false
+                                host.onExpandedChanged(false)
+                            })
+                        },
+                )
             }
             Box(
                 Modifier

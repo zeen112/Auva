@@ -259,22 +259,22 @@ private fun drawPhoto(canvas: Canvas, artwork: PosterArtwork, width: Int, height
     if (state.background != BackgroundMode.ORIGINAL) return
     val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
     val target = if (state.fillScreen) centerCrop(photo, width, height) else centerInside(photo, width, height)
+    // Buram is a real downscale-and-back-up blur, not a scrim: the small
+    // copy is filtered back up by the same matrix, so the whole photo
+    // softens together instead of just getting darker.
+    val source = if (state.blur > 0f) blurredCopy(photo, state.blur) else photo
     val matrix = Matrix().apply {
         postScale(
-            target.width() / photo.width * (state.scale / 100f) * zoom,
-            target.height() / photo.height * (state.scale / 100f) * zoom,
+            target.width() / source.width * (state.scale / 100f) * zoom,
+            target.height() / source.height * (state.scale / 100f) * zoom,
             width / 2f, height / 2f,
         )
         postTranslate(state.offsetX / 100f * width, state.offsetY / 100f * height)
         if (state.rotation != 0f) postRotate(state.rotation, width / 2f, height / 2f)
         if (state.mirror) postScale(-1f, 1f, width / 2f, height / 2f)
     }
-    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    if (state.blur > 0f && android.os.Build.VERSION.SDK_INT >= 31) {
-        // The Compose preview blurs for real; the bitmap path keeps a soft
-        // scrim instead of pretending the pixels were blurred.
-    }
-    canvas.drawBitmap(photo, matrix, paint)
+    canvas.drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+    if (source !== photo) source.recycle()
 }
 
 /**
@@ -638,6 +638,14 @@ private fun parseDurationMs(text: String?): Long? {
     val parts = text.trim().split(":").mapNotNull { it.trim().toLongOrNull() }
     if (parts.isEmpty() || parts.size > 3) return null
     return parts.fold(0L) { acc, part -> acc * 60 + part } * 1000L
+}
+
+/** A soft copy of [bitmap] at a fraction of its size; drawn filtered, it reads as blur. */
+private fun blurredCopy(bitmap: Bitmap, blurAmount: Float): Bitmap {
+    val down = (8f + blurAmount.coerceIn(0f, 100f) / 100f * 24f).toInt().coerceAtLeast(4)
+    val w = (bitmap.width / down).coerceAtLeast(1)
+    val h = (bitmap.height / down).coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(bitmap, w, h, true)
 }
 
 private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {

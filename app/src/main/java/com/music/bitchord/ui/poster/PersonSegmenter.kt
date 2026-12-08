@@ -21,6 +21,15 @@ import java.nio.FloatBuffer
  * draws the photo as it is.
  */
 object PersonSegmenter {
+
+    /** Recent cutouts by source URI, so layout edits never re-segment. */
+    private val cache = object : LinkedHashMap<String, Bitmap>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
+            val evict = size > 2
+            if (evict) eldest?.value?.recycle()
+            return evict
+        }
+    }
     private const val MODEL_ASSET = "u2netp.onnx"
     private const val RESOLUTION = 320
 
@@ -33,10 +42,18 @@ object PersonSegmenter {
                 .also { modelBytes = it }
         }
 
-    suspend fun cutout(context: Context, photo: Bitmap): Bitmap? =
-        withContext(Dispatchers.Default) {
+    suspend fun cutout(context: Context, photo: Bitmap, cacheKey: String? = null): Bitmap? {
+        if (cacheKey != null) {
+            synchronized(cache) { cache[cacheKey]?.let { return it } }
+        }
+        val cut = withContext(Dispatchers.Default) {
             runCatching { segment(context, photo) }.getOrNull()
         }
+        if (cut != null && cacheKey != null) {
+            synchronized(cache) { cache[cacheKey] = cut }
+        }
+        return cut
+    }
 
     private fun segment(context: Context, photo: Bitmap): Bitmap? {
         val env = OrtEnvironment.getEnvironment()
@@ -44,7 +61,19 @@ object PersonSegmenter {
         val session = env.createSession(bytes(context), options)
         try {
             val inputName = session.inputNames.first()
-            val resized = Bitmap.createScaledBitmap(photo, RESOLUTION, RESOLUTION, true)
+            val inferSource = if (maxOf(photo.width, photo.height) > 1080) {
+                val scale = 1080f / maxOf(photo.width, photo.height)
+                Bitmap.createScaledBitmap(
+                    photo,
+                    (photo.width * scale).toInt().coerceAtLeast(1),
+                    (photo.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else {
+                photo
+            }
+            val resized = Bitmap.createScaledBitmap(inferSource, RESOLUTION, RESOLUTION, true)
+            if (inferSource !== photo) inferSource.recycle()
             val pixels = IntArray(RESOLUTION * RESOLUTION)
             resized.getPixels(pixels, 0, RESOLUTION, 0, 0, RESOLUTION, RESOLUTION)
             val stride = RESOLUTION * RESOLUTION
@@ -64,9 +93,17 @@ object PersonSegmenter {
             )
             val mask = try {
                 session.run(mapOf(inputName to tensor)).use { result ->
-                    val out = result.get(0) as OnnxTensor
+                    // U2NetP returns the main mask plus six side outputs;
+                    // index 0 is not guaranteed to be the main one, so take
+                    // the largest tensor instead of trusting the order.
+                    val out = session.outputNames
+                        .map { name -> result.get(name) as OnnxTensor }
+                        .maxByOrNull { tensorOut -> tensorOut.info.shape.fold(1L) { acc, d -> acc * d } }
+                        ?: return@use null
                     val buffer = out.floatBuffer
                     buffer.rewind()
+                    val count = minOf(stride, buffer.remaining())
+                    if (count < stride) return@use null
                     val values = FloatArray(stride)
                     buffer.get(values)
                     normalisedMask(values)
