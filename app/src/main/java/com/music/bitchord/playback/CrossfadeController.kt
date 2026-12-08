@@ -1547,6 +1547,8 @@ class CrossfadeController(
         rampStep = 0
         render = renderStyle
         planInFlight = plan
+        outgoingAnalysis = out.currentMediaItem?.let(analysisFor) ?: TrackAnalysis()
+        incomingAnalysis = into.currentMediaItem?.let(analysisFor) ?: TrackAnalysis()
         armDeadline = SystemClock.elapsedRealtime() + ARM_TIMEOUT_MS + rampSteps * beatMs
         handedOff = false
         outgoing = out
@@ -1610,6 +1612,7 @@ class CrossfadeController(
                 prefetchMixWaves(
                     outItem, inItem, outDuration, queuedDurationMs(inItem),
                     geometry.outStart, geometry.outEnd, geometry.inStart, geometry.ratio,
+                    live = true,
                 )
             }
         }
@@ -2199,10 +2202,12 @@ class CrossfadeController(
                     val bands = runCatching { mixWaveform(item, durationMs, from, to, bins) }
                         .onFailure { Log.w(TAG, "mix waveform failed for ${item.mediaId}", it) }
                         .getOrNull()
-                        // A decoder that ignored the seek reads from the top of
-                        // the file; drawing that under this window would be a
-                        // picture of the wrong minute.
-                        ?.takeIf { kotlin.math.abs(it.decodedFrom - from) <= 1.0 }
+                        // Starting *early* is fine: the extractor seeks to
+                        // the sync point before the ask, and the bins are
+                        // placed by absolute timestamp, so the pre-window
+                        // samples are skipped. Only a late start (the head
+                        // of the window missing) is the wrong minute.
+                        ?.takeIf { it.decodedFrom <= from + 1.0 }
                         .also { if (it == null) Log.w(TAG, "mix waveform rejected for ${item.mediaId}: seek missed", null) }
                     Log.d(
                         TAG,
@@ -2216,16 +2221,24 @@ class CrossfadeController(
             // second decode deep into the next file would even finish.
             val outDeferred = if (!outReady) async { wave(outItem, outDurationMs, outFrom, outTo) } else null
             val inDeferred = if (!inReady) async { wave(inItem, inDurationMs, inFrom, inTo) } else null
-            if (outDeferred != null) {
-                outgoingWave = outDeferred.await()
-                if (outgoingWave == null) failedWaveAt[outItem.mediaId] = SystemClock.elapsedRealtime()
-                pendingWaveIds -= outItem.mediaId
-                republishWaves()
-            }
-            if (inDeferred != null) {
-                incomingWave = inDeferred.await()
-                if (incomingWave == null) failedWaveAt[inItem.mediaId] = SystemClock.elapsedRealtime()
-                pendingWaveIds -= inItem.mediaId
+            try {
+                if (outDeferred != null) {
+                    // A failed re-decode keeps the wave already on screen:
+                    // nulling it would blank a deck that was readable.
+                    outDeferred.await()?.let { outgoingWave = it }
+                        ?: run { failedWaveAt[outItem.mediaId] = SystemClock.elapsedRealtime() }
+                    republishWaves()
+                }
+                if (inDeferred != null) {
+                    inDeferred.await()?.let { incomingWave = it }
+                        ?: run { failedWaveAt[inItem.mediaId] = SystemClock.elapsedRealtime() }
+                    republishWaves()
+                }
+            } finally {
+                // Whatever happened (including a cancelled await), neither
+                // deck may stay "decoding" forever.
+                if (!outReady) pendingWaveIds -= outItem.mediaId
+                if (!inReady) pendingWaveIds -= inItem.mediaId
                 republishWaves()
             }
         }
@@ -2240,7 +2253,12 @@ class CrossfadeController(
     /** [view] with the decoded waveforms of [ids] in, and each deck marked while its own is still coming. */
     private fun withWaves(view: MixTransitionView, ids: Pair<String, String>?): MixTransitionView {
         fun MixDeck.with(wave: DeckWave?, id: String?): MixDeck {
-            val decoded = if (wave != null && wave.mediaId == id) {
+            // By media id alone a stale wave from an earlier plan (its
+            // window since shifted) would be pasted under this one and
+            // draw nothing inside the frame. Attach only waves that
+            // overlap the window this deck is actually showing.
+            val overlaps = wave != null && wave.to > waveStart && wave.from < waveEnd
+            val decoded = if (wave != null && wave.mediaId == id && overlaps) {
                 withWave(wave.bands.low, wave.bands.mid, wave.bands.high, wave.from, wave.to)
             } else {
                 this
@@ -2292,7 +2310,12 @@ class CrossfadeController(
         val outStart = plan.transitionStart
         val outEnd = maxOf(plan.transitionEnd, outStart + 0.5)
         val inStart = plan.incomingCueTime
-        val ratio = plan.incomingPlaybackRate / plan.outgoingPlaybackRate.coerceAtLeast(0.01)
+        // Same clamps the live blend rides ([begin] clamps the incoming
+        // rate to 0.97..1.06 and only stretches when advanced), so the
+        // incoming deck does not jump sideways when the blend starts.
+        val rawRatio = plan.incomingPlaybackRate.coerceIn(0.97, 1.06) /
+            plan.outgoingPlaybackRate.coerceIn(1.0, 1.05)
+        val ratio = if (advanced) rawRatio else 1.0
         val geometry = MixGeometry(outStart, outEnd, inStart, inStart + (outEnd - outStart) * ratio, ratio)
         val currentAnalysing = state.current == TrackAnalysisState.WAITING || state.current == TrackAnalysisState.ANALYSING
         val nextAnalysing = state.next == TrackAnalysisState.WAITING || state.next == TrackAnalysisState.ANALYSING
@@ -2310,7 +2333,8 @@ class CrossfadeController(
         val ids = currentItem.mediaId to nextItem.mediaId
         val key = "${ids.first}|${ids.second}|${round(outStart * 20)}|${round(outEnd * 20)}|${round(inStart * 20)}|" +
             "$beats|$currentAnalysing|$nextAnalysing|${currentAnalysis.bpm}|${nextAnalysis.bpm}|" +
-            "${currentAnalysis.key}|${nextAnalysis.key}|${plan.transitionStyle}|${plan.bassSwap}"
+            "${currentAnalysis.key}|${nextAnalysis.key}|${plan.transitionStyle}|${plan.bassSwap}|" +
+            "${round(ratio * 100)}|$advanced|${plan.filterVariant}"
         if (key == mixPreviewKey && mixPreviewIds == ids && AppSettings.smartMixPreview.value != null) return
         mixPreviewKey = key
 
@@ -2413,8 +2437,12 @@ class CrossfadeController(
     private fun ensureLiveMixWaves() {
         val out = outgoing ?: return
         val into = incoming ?: return
+        if (phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) {
+            ensureLiveLoopWaves(out, into)
+            return
+        }
         if (AppSettings.smartMixView.value == null &&
-            (phase == Phase.FADING || phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) &&
+            (phase == Phase.ARMING || phase == Phase.FADING) &&
             (isRealMix() || AppSettings.mixViewOpen.value)
         ) {
             publishMixView(out, into)
@@ -2430,6 +2458,82 @@ class CrossfadeController(
             geometry.outStart, geometry.outEnd, geometry.inStart, geometry.ratio,
             live = true,
         )
+    }
+
+    /** The loop mix's own popup feed: geometry from the loop plan and clock. */
+    private fun ensureLiveLoopWaves(out: ExoPlayer, into: ExoPlayer) {
+        val session = loopSession ?: return
+        if (AppSettings.smartMixView.value == null && AppSettings.mixViewOpen.value) {
+            publishLoopMixView(session, out, into)
+        }
+        if (AppSettings.smartMixView.value == null) return
+        val outItem = out.currentMediaItem ?: return
+        val inItem = into.currentMediaItem ?: return
+        val plan = session.plan
+        val span = session.clock.elementAt.coerceAtLeast(0.5)
+        val ratio = plan.fold.coerceIn(0.5, 2.0)
+        val inStart = (session.handoverTrack - span * ratio).coerceAtLeast(0.0)
+        prefetchMixWaves(
+            outItem, inItem,
+            out.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+            queuedDurationMs(inItem),
+            plan.out.loopStart, plan.out.loopStart + span,
+            inStart, ratio,
+            live = true,
+        )
+    }
+
+    private fun publishLoopMixView(session: LoopMixSession, out: ExoPlayer, into: ExoPlayer) {
+        val outItem = out.currentMediaItem ?: return
+        val inItem = into.currentMediaItem ?: return
+        val plan = session.plan
+        val span = session.clock.elementAt.coerceAtLeast(0.5)
+        val ratio = plan.fold.coerceIn(0.5, 2.0)
+        val outStart = plan.out.loopStart
+        val outEnd = outStart + span
+        val inStart = (session.handoverTrack - span * ratio).coerceAtLeast(0.0)
+        val geometry = MixGeometry(outStart, outEnd, inStart, inStart + span * ratio, ratio)
+        outgoingAnalysis = outItem.let(analysisFor) ?: TrackAnalysis()
+        incomingAnalysis = inItem.let(analysisFor) ?: TrackAnalysis()
+        val beatSeconds = plan.out.beatSec
+        val beats = if (beatSeconds > 0) (span / beatSeconds).roundToInt() else 0
+        val marks = beatMarks(outgoingAnalysis, outStart, outEnd, beatSeconds)
+        val wallSpan = (span * 1000.0).toFloat()
+        val samples = MIX_VIEW_FADER_POINTS
+        val fadeOut = FloatArray(samples) { outgoingLevel(it / (samples - 1f), wallSpan).coerceIn(0f, 1f) }
+        val fadeIn = FloatArray(samples) { mixRise(it / (samples - 1f)).coerceIn(0f, 1f) }
+
+        fun deck(item: MediaItem, player: ExoPlayer, analysis: TrackAnalysis, from: Double, to: Double) = MixDeck(
+            title = item.mediaMetadata.title?.toString().orEmpty(),
+            artist = item.mediaMetadata.artist?.toString().orEmpty(),
+            artworkUrl = item.mediaMetadata.artworkUri?.toString(),
+            bpm = analysis.bpm,
+            key = analysis.key,
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+                ?: (analysis.duration * 1000).roundToLong(),
+            waveStart = from,
+            waveEnd = to,
+        )
+
+        AppSettings.smartMixProgress.value = 0f
+        mixViewIds = outItem.mediaId to inItem.mediaId
+        AppSettings.smartMixPreview.value = null
+        mixPreviewIds = null
+        mixPreviewKey = ""
+        AppSettings.smartMixView.value = MixTransitionView(
+            outgoing = deck(outItem, out, outgoingAnalysis, geometry.outFrom, geometry.outTo),
+            incoming = deck(inItem, into, incomingAnalysis, geometry.inFrom, geometry.inTo),
+            outStart = outStart,
+            outEnd = outEnd,
+            inStart = geometry.inStart,
+            inEnd = geometry.inEnd,
+            beats = beats,
+            beatMarks = marks,
+            fadeOut = fadeOut,
+            fadeIn = fadeIn,
+            bassSwapAt = -1f,
+        )
+        republishWaves()
     }
 
     private fun publishMixView(out: ExoPlayer, into: ExoPlayer) {
@@ -2461,7 +2565,13 @@ class CrossfadeController(
             waveEnd = to,
         )
 
-        AppSettings.smartMixProgress.value = 0f
+        // A view published mid-blend (popup opened late) starts the
+        // playhead where the incoming track actually is, not at zero.
+        AppSettings.smartMixProgress.value = if (fadeMs > 0L) {
+            ((into.currentPosition - incomingCueTimeMs).toFloat() / fadeMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
         mixViewIds = outItem.mediaId to inItem.mediaId
         // The blend is the picture from here; a popup opened on the plan moves onto it.
         AppSettings.smartMixPreview.value = null
@@ -2479,8 +2589,9 @@ class CrossfadeController(
             fadeOut = fadeOut,
             fadeIn = fadeIn,
             bassSwapAt = when {
-                render.style == TransitionStyle.DJ_FILTER && render.filterVariant == FilterTransitionVariant.BASS_HANDOFF ->
-                    render.filterSwapAtF
+                // The filter ride hands the bass over at filterSwapAt for
+                // every variant, not only the dedicated handoff one.
+                render.style == TransitionStyle.DJ_FILTER -> render.filterSwapAtF
                 render.bassSwap -> render.swapAtF
                 else -> -1f
             },
@@ -2758,6 +2869,9 @@ class CrossfadeController(
         val inPort = loopPortOf(into) ?: return
         endEase(clickless = false)
         phase = Phase.LOOP_ARMING
+        // A loop is not planned by [publishMixView]'s geometry: clear any
+        // previous blend's plan so nothing publishes its stale frame here.
+        planInFlight = null
         smartFadeActive = true
         handedOff = false
         outgoing = out
@@ -3214,6 +3328,9 @@ class CrossfadeController(
         filters.parkEchoes()
         onBlendHeadroom(1f)
         render = Render()
+        // Nothing is in flight any more: a later loop (or a late popup
+        // publish) must never resurrect this blend's geometry.
+        planInFlight = null
         nudgeUntil = 0L
 
         if (handedOff) {

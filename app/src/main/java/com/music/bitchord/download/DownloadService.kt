@@ -227,7 +227,7 @@ class DownloadService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(com.music.bitchord.AppIcon.notificationSmallIcon(this))
             .setContentTitle(title)
             .setContentText(text)
             // Indeterminate until something has a length to measure against.

@@ -3,8 +3,10 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.ui.components.floatingBarInsets
 import com.music.bitchord.data.settings.AppSettings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import android.content.ContentValues
@@ -157,6 +159,16 @@ fun PosterLaguScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    // The host's list padding reserves 210dp at the bottom for the floating
+    // bars; inside this studio that read as a dead black block under the
+    // controls. Keep only the bars' own height (+ the mini player when one
+    // is loaded) so the studio runs down to the bars instead of stopping
+    // a screenful above them.
+    val posterPadding = PaddingValues(
+        top = contentPadding.calculateTopPadding(),
+        bottom = floatingBarInsets.asPaddingValues().calculateBottomPadding() +
+            if (songs.isNotEmpty()) 84.dp else 0.dp,
+    )
     val imageQualityTier by AppSettings.imageQuality.collectAsStateWithLifecycle()
     val shareVideoQuality by AppSettings.shareVideoQuality.collectAsStateWithLifecycle()
     val previewWidthPx = when (imageQualityTier) {
@@ -201,10 +213,16 @@ fun PosterLaguScreen(
     var picking by remember { mutableStateOf(true) }
     val posterSongs = picked
 
+    // Set when a photo is picked: the subject cutout runs in preparePosterArtwork,
+    // and once it lands the poster moves off the raw photo onto a styled
+    // background so the cut-out subject is actually what you see (with the
+    // photo one tap away again through "Kembalikan latar").
+    var autoCutoutPending by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             photoUri = uri
             videoUri = null
+            autoCutoutPending = true
         }
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -232,6 +250,15 @@ fun PosterLaguScreen(
         value = preparePosterArtwork(context, photoUri, videoUri, artworkSongs, state)
     }
     val artwork = loaded?.copy(state = state)
+    LaunchedEffect(loaded, autoCutoutPending) {
+        val art = loaded
+        if (autoCutoutPending && art != null && art.photo != null) {
+            autoCutoutPending = false
+            if (art.person != null && state.background == BackgroundMode.ORIGINAL) {
+                state = state.copy(background = BackgroundMode.BLURRED_COVER)
+            }
+        }
+    }
 
     var reusablePreview by remember { mutableStateOf<Bitmap?>(null) }
     // One bitmap is reused across frames, so renders are serialised: a slider
@@ -285,7 +312,7 @@ fun PosterLaguScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(contentPadding)
+                .padding(posterPadding)
                 .imePadding(),
         ) {
             Column(
@@ -344,10 +371,13 @@ fun PosterLaguScreen(
                         }
                     }
                 }
+                val atLimit = selected.size >= PosterState.MAX_SONGS
                 (chosen + searchResults).distinctBy { it.videoId }.forEach { song ->
+                    val isPicked = song.videoId in selected
                     PosterPickRow(
                         song = song,
-                        picked = song.videoId in selected,
+                        picked = isPicked,
+                        dimmed = atLimit && !isPicked,
                         onClick = { togglePick(song) },
                     )
                 }
@@ -374,7 +404,7 @@ fun PosterLaguScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(contentPadding)
+            .padding(posterPadding)
             .imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -540,6 +570,12 @@ fun PosterLaguScreen(
                     onPickPhoto = { photoPicker.launch("image/*") },
                     onPickVideo = { videoPicker.launch("video/*") },
                     onClear = { photoUri = null; videoUri = null },
+                    subjectStatus = when {
+                        photoUri == null && videoUri == null -> null
+                        loaded == null -> "Memproses objek utama…"
+                        loaded?.person != null -> "Objek utama terdeteksi dan dipotong otomatis"
+                        else -> "Objek utama tidak terdeteksi — foto dipakai utuh"
+                    },
                 )
                 PosterTab.CARD -> CardTab(
                     state = state,
@@ -1166,7 +1202,16 @@ private fun PhotoTab(
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onClear: () -> Unit,
+    subjectStatus: String?,
 ) {
+    subjectStatus?.let {
+        Text(
+            text = it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         PosterChip("Ganti foto", false, onPickPhoto)
         PosterChip("Pilih video", false, onPickVideo)
@@ -1481,10 +1526,11 @@ private fun StickerTab(state: PosterState, onChange: (PosterState) -> Unit) {
 }
 
 @Composable
-private fun PosterPickRow(song: Song, picked: Boolean, onClick: () -> Unit) {
+private fun PosterPickRow(song: Song, picked: Boolean, dimmed: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (dimmed) 0.35f else 1f }
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

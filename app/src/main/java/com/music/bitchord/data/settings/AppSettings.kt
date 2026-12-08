@@ -704,6 +704,13 @@ object AppSettings {
     /** Which host draws the island. Overlay by default; accessibility is opt-in. */
     val islandHost = MutableStateFlow(IslandHost.OVERLAY)
 
+    /**
+     * Whether the expanded island shows the lyric line. Kept across closing
+     * and reopening the island (and across songs): the toggle is a preference,
+     * not a per-visit state.
+     */
+    val islandLyricsShown = MutableStateFlow(true)
+
     /** The island's outline. Shared by every theme; themes only change the material. */
     val islandShapeMode = MutableStateFlow(IslandShapeMode.PILL)
 
@@ -1377,6 +1384,7 @@ object AppSettings {
         } ?: "720p"
         lastPerfProbe.value = prefs.getString(KEY_LAST_PERF_PROBE, "").orEmpty()
         updateNotifications.value = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS, true)
+        islandLyricsShown.value = prefs.getBoolean(KEY_ISLAND_LYRICS_SHOWN, true)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
@@ -2097,6 +2105,11 @@ object AppSettings {
     fun setLastPerfProbe(value: String) {
         lastPerfProbe.value = value
         prefs.edit().putString(KEY_LAST_PERF_PROBE, value).apply()
+    }
+
+    fun setIslandLyricsShown(value: Boolean) {
+        islandLyricsShown.value = value
+        prefs.edit().putBoolean(KEY_ISLAND_LYRICS_SHOWN, value).apply()
     }
 
     fun setUpdateNotifications(value: Boolean) {
@@ -2847,6 +2860,7 @@ object AppSettings {
     private const val KEY_SHARE_VIDEO_QUALITY = "share_video_quality"
     private const val KEY_LAST_PERF_PROBE = "last_perf_probe"
     private const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
+    private const val KEY_ISLAND_LYRICS_SHOWN = "island_lyrics_shown"
     private const val KEY_STREAK_TOTAL_DAYS = "listening_streak_total_days"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"

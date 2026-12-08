@@ -565,7 +565,7 @@ private fun DrawScope.drawDeck(
                 outgoing -> blend < swap
                 else -> blend >= swap
             }
-            val width = column + 0.6f
+            val width = if (column < 1f) column else column + 0.6f
             // Three lanes rather than three heights from one centre: with all
             // of them stacked on the same line the loudest band hid the other
             // two. Lows at the bottom, mids in the middle, highs on top.
@@ -577,6 +577,32 @@ private fun DrawScope.drawDeck(
     } else if (deck.analysing || deck.decoding) {
         // Still being analysed or decoded: a skeleton of a waveform where this one will be.
         drawWaveSkeleton(centre, half, sweep.value)
+    } else if (fader.isNotEmpty()) {
+        // No waveform (decode failed or not available), but the fader curve
+        // is always known: draw it as a soft envelope instead of a cross, so
+        // the deck still reads as a mix graph rather than an error. Mirrored
+        // around the centre with the deck's own colour.
+        val envelope = Path()
+        val step = 2f
+        var x = 0f
+        while (x <= size.width) {
+            val blend = ((x - boxLeft) / boxWidth).coerceIn(0f, 1f)
+            val level = sample(fader, blend).coerceIn(0f, 1f)
+            val y = centre - (centre - top) * 0.9f * level
+            if (x == 0f) envelope.moveTo(x, y) else envelope.lineTo(x, y)
+            x += step
+        }
+        drawPath(envelope, colors.mid.copy(alpha = 0.5f), style = Stroke(1.5.dp.toPx()))
+        val mirror = Path()
+        x = 0f
+        while (x <= size.width) {
+            val blend = ((x - boxLeft) / boxWidth).coerceIn(0f, 1f)
+            val level = sample(fader, blend).coerceIn(0f, 1f)
+            val y = centre + (floor - centre) * 0.9f * level
+            if (x == 0f) mirror.moveTo(x, y) else mirror.lineTo(x, y)
+            x += step
+        }
+        drawPath(mirror, colors.mid.copy(alpha = 0.25f), style = Stroke(1.5.dp.toPx()))
     } else {
         // Nothing coming: the decode failed. Dashed, with a cross, so it reads
         // as "unavailable" rather than as a track of silence.

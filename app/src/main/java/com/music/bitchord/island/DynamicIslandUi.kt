@@ -173,12 +173,33 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     // still show the idle pill (so the island is discoverable), and when a
     // song is loaded it stays visible across pauses/track changes.
     val appOpen by IslandAppState.appOpen.collectAsState()
-    val gone = appOpen
+    // Closed while the music is stopped or paused, back when it plays again:
+    // a short settle keeps a track change or a buffer from blinking it.
+    val playing = player.isPlaying
+    val wantsPlaying = player.playWhenReady
+    var playingSettled by remember { mutableStateOf(playing) }
+    LaunchedEffect(playing, wantsPlaying) {
+        when {
+            // Music stopped on purpose (pause, audio-focus loss): close at
+            // once, no settle — the island should not linger over the app
+            // that just took the audio.
+            !wantsPlaying -> playingSettled = false
+            playing -> playingSettled = true
+            // Still wants to play but not sounding yet (buffering, track
+            // change): settle briefly so the island does not blink.
+            else -> {
+                delay(600)
+                if (!playing) playingSettled = false
+            }
+        }
+    }
+    val gone = appOpen || !playingSettled
 
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {
             delay(IDLE_COLLAPSE_MS)
             expanded = false
+            host.onExpandedChanged(false)
         }
     }
 
@@ -230,7 +251,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // Content crossfades inside that surface, so opening and closing
         // travel the same path and neither steps through layout changes.
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
-        val expandedWidth = ((screenWidthDp - 16).coerceAtMost(520) * size).dp
+        val expandedWidth = (screenWidthDp - 8).coerceAtMost(600).dp
         val morphSpec = tween<androidx.compose.ui.unit.Dp>(
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
@@ -247,6 +268,12 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             expanded && song != null -> expandedHeightDp.dp
             else -> (37 * size).dp
         }
+        // Keep the host window exactly as tall as the settled card: when
+        // the lyric line is toggled off the card shrinks, and the window
+        // must shrink with it instead of leaving space under the controls.
+        LaunchedEffect(expandedHeightDp, expanded) {
+            if (expanded) host.onExpandedHeightChanged(expandedHeightDp)
+        }
         val surfaceWidth by animateDpAsState(targetWidth, morphSpec, "islandWidth")
         val surfaceHeight by animateDpAsState(targetHeight, morphSpec, "islandHeight")
         val contentAlpha by animateFloatAsState(
@@ -258,8 +285,8 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer(alpha = opacity)
-                .then(if (expanded) Modifier.height((300 * size).dp) else Modifier)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
             // While expanded, the window strip around the card is a tap
@@ -268,7 +295,8 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             if (expanded) {
                 Box(
                     Modifier
-                        .matchParentSize()
+                        .fillMaxWidth()
+                        .height(surfaceHeight)
                         .pointerInput(expanded) {
                             detectTapGestures(onTap = {
                                 expanded = false
@@ -334,7 +362,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 Modifier.onSizeChanged { measured ->
                                     if (settledOpen) {
                                         expandedHeightDp = (measured.height / islandDensity.density)
-                                            .coerceIn(180f, 340f)
+                                            .coerceIn(110f, 340f)
                                     }
                                 },
                             ) {
@@ -523,7 +551,7 @@ private fun ExpandedIsland(
     val context = LocalContext.current
     val songId = remember(song) { song.videoId.ifBlank { song.title } }
     var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
-    var lyricShown by remember(songId) { mutableStateOf(true) }
+    val lyricShown by AppSettings.islandLyricsShown.collectAsState()
     // The player's one-line subtitle is only there once the player itself has
     // lyrics. If it does not, ask every enabled provider once, in the user's
     // own order, so the island still has something to show.
@@ -833,7 +861,7 @@ private fun ExpandedIsland(
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 IconButton(
                     onClick = {
-                        lyricShown = !lyricShown
+                        AppSettings.setIslandLyricsShown(!lyricShown)
                         onInteraction()
                     },
                     modifier = Modifier.size(36.dp),

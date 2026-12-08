@@ -60,7 +60,7 @@ class DownloadRecoveryWorker(
             },
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(com.music.bitchord.AppIcon.notificationSmallIcon(applicationContext))
             .setContentTitle(applicationContext.getString(R.string.download_recovery_title))
             .setContentText(applicationContext.getString(R.string.download_recovery_text))
             .setOngoing(true)

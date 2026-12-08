@@ -65,6 +65,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Crash + anomaly reports to the developer's Telegram bot. Installed
+        // first so even early-init failures are caught and reported.
+        com.music.bitchord.data.ErrorReporter.install(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()

@@ -74,6 +74,13 @@ data class PlayerState(
     val song: Song? = null,
     val isPlaying: Boolean = false,
     /**
+     * Whether playback *wants* to be going, buffering included. Distinct
+     * from [isPlaying]: a buffering start has this true, an explicit pause
+     * or an audio-focus loss has it false — surfaces that must vanish the
+     * moment the music stops (the island) hang off this one.
+     */
+    val playWhenReady: Boolean = false,
+    /**
      * The playhead. A field rather than a value: its identity never changes, so
      * carrying it here costs no invalidation — see [PlaybackPosition].
      */
@@ -467,6 +474,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             state = state.copy(
                 song = item?.toSong(),
                 isPlaying = playing,
+                playWhenReady = player.playWhenReady,
                 durationMs = player.duration.coerceAtLeast(0L),
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,

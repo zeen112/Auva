@@ -255,7 +255,14 @@ private fun drawBackground(canvas: Canvas, artwork: PosterArtwork, width: Int, h
         BackgroundMode.ORIGINAL -> Unit
         BackgroundMode.BLURRED_COVER -> {
             val cover = firstCover ?: artwork.photo
-            if (cover != null) canvas.drawBitmap(cover, null, centerCrop(cover, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+            if (cover != null) {
+                // Blurred for real (downscale, drawn filtered back up), so
+                // the cut-out subject in front is what reads — a sharp
+                // cover behind it just doubled the photo.
+                val blurred = blurredCopy(cover, 75f)
+                canvas.drawBitmap(blurred, null, centerCrop(blurred, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+                if (blurred !== cover) blurred.recycle()
+            }
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.BLACK, 110))
         }
         BackgroundMode.GRADIENT -> {

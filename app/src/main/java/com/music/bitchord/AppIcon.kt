@@ -3,6 +3,15 @@ package com.music.bitchord
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.drawable.Icon
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 
 /**
  * The home-screen icon choices. Each is an `<activity-alias>` in the manifest
@@ -49,6 +58,44 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
                 pm.getComponentEnabledSetting(it.component(context)) ==
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             } ?: Default
+        }
+
+        @Volatile
+        private var cachedSmallIcon: Icon? = null
+
+        @Volatile
+        private var cachedSmallIconVariant: AppIcon? = null
+
+        /**
+         * The notification small icon, following the launcher variant the
+         * user picked: notification chrome tints by alpha, so each glass/
+         * neon variant's glyph (its adaptive foreground) is rendered as a
+         * white-on-transparent mask. Variants without a foreground keep
+         * the shipped notification mark. Cached per variant — the media
+         * notification is rebuilt on every track change.
+         */
+        fun notificationSmallIcon(context: Context): Icon {
+            val variant = current(context)
+            val foreground = variant.previewRes
+                ?: return Icon.createWithResource(context, R.drawable.ic_notification_logo)
+            cachedSmallIcon?.takeIf { cachedSmallIconVariant == variant }?.let { return it }
+            val icon = runCatching {
+                val drawable = ContextCompat.getDrawable(context, foreground)
+                    ?: return Icon.createWithResource(context, R.drawable.ic_notification_logo)
+                val src = drawable.toBitmap(96, 96)
+                val out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                canvas.drawBitmap(src, 0f, 0f, null)
+                val paint = Paint().apply {
+                    color = Color.WHITE
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                }
+                canvas.drawRect(0f, 0f, 96f, 96f, paint)
+                Icon.createWithBitmap(out)
+            }.getOrElse { Icon.createWithResource(context, R.drawable.ic_notification_logo) }
+            cachedSmallIcon = icon
+            cachedSmallIconVariant = variant
+            return icon
         }
 
         /** Enables [icon] before disabling the rest so there is never a moment with no launcher entry. */

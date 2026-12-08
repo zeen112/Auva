@@ -93,12 +93,17 @@ object PersonSegmenter {
             )
             val mask = try {
                 session.run(mapOf(inputName to tensor)).use { result ->
-                    // U2NetP returns the main mask plus six side outputs;
-                    // index 0 is not guaranteed to be the main one, so take
-                    // the largest tensor instead of trusting the order.
-                    val out = session.outputNames
-                        .map { name -> result.get(name) as OnnxTensor }
-                        .maxByOrNull { tensorOut -> tensorOut.info.shape.fold(1L) { acc, d -> acc * d } }
+                    // U2NetP returns the main mask plus six side outputs, all
+                    // 320x320, so "the largest tensor" could not tell them
+                    // apart. The export puts the fused mask first (this is
+                    // what the reference remove-bg implementation reads), so
+                    // trust that order, and only fall back to any output of
+                    // the right size when the first is not one.
+                    val names = session.outputNames
+                    val preferred = names.firstOrNull()?.let { result.get(it) as OnnxTensor }
+                    val out = preferred?.takeIf { it.info.shape.fold(1L) { acc, d -> acc * d } == stride.toLong() }
+                        ?: names.map { name -> result.get(name) as OnnxTensor }
+                            .firstOrNull { it.info.shape.fold(1L) { acc, d -> acc * d } == stride.toLong() }
                         ?: return@use null
                     val buffer = out.floatBuffer
                     buffer.rewind()

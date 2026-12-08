@@ -71,7 +71,14 @@ object DynamicIsland {
             // down with it, so a refused start just leaves the island off
             // until the next sync.
             runCatching { ContextCompat.startForegroundService(context, intent) }
-                .onFailure { android.util.Log.w("DynamicIsland", "foreground-service start refused", it) }
+                .onFailure {
+                    android.util.Log.w("DynamicIsland", "foreground-service start refused", it)
+                    com.music.bitchord.data.ErrorReporter.report(
+                        "DynamicIsland",
+                        "startForegroundService ditolak di background",
+                        it,
+                    )
+                }
         } else {
             runCatching { context.stopService(intent) }
         }
@@ -312,6 +319,14 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         }
     }
 
+    private var expandedHeightDp = EXPANDED_WINDOW_HEIGHT_DP
+
+    override fun onExpandedHeightChanged(heightDp: Float) {
+        if (kotlin.math.abs(heightDp - expandedHeightDp) < 1f) return
+        expandedHeightDp = heightDp
+        if (expanded) applyParams()
+    }
+
     /** Called by the UI when the island expands or collapses. */
     override fun onExpandedChanged(expanded: Boolean) {
         this.expanded = expanded
@@ -407,7 +422,12 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             // keep falling through to the app underneath.
             WindowManager.LayoutParams.MATCH_PARENT,
             if (expanded) {
-                (EXPANDED_WINDOW_HEIGHT_DP * resources.displayMetrics.density * AppSettings.dynamicIslandSize.value).roundToInt()
+                // The card's own measured height (already scaled by the
+                // island size setting in the UI), so the reserved strip
+                // ends where the card ends — lyrics off included — instead
+                // of a fixed guess that left dead space below the controls.
+                (expandedHeightDp * resources.displayMetrics.density).roundToInt()
+                    .coerceAtLeast((110 * resources.displayMetrics.density).roundToInt())
             } else {
                 WindowManager.LayoutParams.WRAP_CONTENT
             },
@@ -490,7 +510,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_logo)
+            .setSmallIcon(com.music.bitchord.AppIcon.notificationSmallIcon(this))
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.dynamic_island_notification_text))
             .setContentIntent(openApp)
@@ -504,7 +524,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         private const val CHANNEL_ID = "dynamic_island"
         const val EQ_BARS = 5
 
-        /** Room the expanded card needs, reserved up front so the morph never resizes the window. */
+        /** Fallback room for the expanded card before the UI's first measurement lands. */
         private const val EXPANDED_WINDOW_HEIGHT_DP = 260f
 
         /** One animation's worth of slack before the collapsed window shrinks again. */
