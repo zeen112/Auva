@@ -1530,6 +1530,29 @@ fun SettingsScreen(
                         },
                     )
                 }
+                val autoPerfTitle = "Sesuaikan otomatis"
+                row(autoPerfTitle, "performance", "auto", "otomatis", "device") {
+                    SettingsRow(
+                        icon = SfIcons.Tune,
+                        title = autoPerfTitle,
+                        subtitle = "Aktif/nonaktifkan efek sesuai spesifikasi perangkat ini",
+                        onClick = {
+                            val low = profile.ramGb in 0.1..3.5 || profile.cores <= 4
+                            AppSettings.setReduceDynamicBlur(!profile.blurSupported || low)
+                            AppSettings.setLiquidGlass(profile.glassSupported && !low)
+                            AppSettings.setAnimatedCanvas(profile.canvasSupported && !low)
+                            AppSettings.setReduceAnimation(low)
+                            AppSettings.setHighPerformanceMode(profile.highRefreshSupported && !low)
+                            AppSettings.setProgressiveBlur(profile.blurSupported && !low)
+                            AppSettings.setDisableBlendEffects(low)
+                            perfResult = if (low) {
+                                "Mode hemat diterapkan otomatis untuk perangkat ini."
+                            } else {
+                                "Efek yang didukung perangkat ini diaktifkan."
+                            }
+                        },
+                    )
+                }
             }
             SearchableSettingsGroup(search, header = "Rincian") {
                 effects.forEach { effect ->

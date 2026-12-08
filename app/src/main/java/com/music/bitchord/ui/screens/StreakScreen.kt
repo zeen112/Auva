@@ -123,14 +123,6 @@ fun StreakScreen(
             .padding(contentPadding)
             .padding(horizontal = 20.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .drawWithContent {
-                    layer.record { this@drawWithContent.drawContent() }
-                    drawLayer(layer)
-                },
-        ) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             shape = RoundedCornerShape(24.dp),
@@ -217,10 +209,36 @@ fun StreakScreen(
                 }
             }
         }
-        }
 
         Spacer(Modifier.height(22.dp))
-        MostPlayed(summary)
+        val stats = summary
+        if (stats == null) {
+            Text("Memuat kebiasaan dengar…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            if (stats.topTracks.isNotEmpty()) {
+                Text("Lagu yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(10.dp))
+                stats.topTracks.take(8).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.track.title, item.track.artist, item.track.thumbnailUrl, item.playCount)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            if (stats.topPlaylists.isNotEmpty()) {
+                Text("Playlist yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(10.dp))
+                stats.topPlaylists.take(6).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.playlist.name, "${item.playCount}x diputar", null, item.playCount)
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            if (stats.topArtists.isNotEmpty()) {
+                Text("Artis yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(10.dp))
+                stats.topArtists.take(8).forEachIndexed { index, item ->
+                    StreakTrackRow(index + 1, item.artist.name, "${item.playCount}x diputar", item.artist.thumbnailUrl, item.playCount)
+                }
+            }
+        }
         Spacer(Modifier.height(36.dp))
     }
 
@@ -497,6 +515,37 @@ private fun StreakTierCard(
     }
 }
 
+
+@Composable
+private fun StreakTrackRow(rank: Int, title: String, subtitle: String, art: String?, plays: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = rank.toString(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(28.dp),
+        )
+        if (!art.isNullOrBlank()) {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("${plays}x", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 /** The shareable card: dark glow, one flame, one number, the tiers, Auva. */
 @Composable
 private fun StreakShareCard(streak: StreakStatus, tier: StreakTier, next: StreakTier?) {

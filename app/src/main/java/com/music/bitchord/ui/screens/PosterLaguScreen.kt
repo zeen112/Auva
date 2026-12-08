@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -510,8 +511,11 @@ fun PosterLaguScreen(
         Column(
             Modifier
                 .weight(1f)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
         ) {
             when (tab) {
                 PosterTab.PHOTO -> PhotoTab(
@@ -803,15 +807,21 @@ private fun PosterChip(
 }
 
 /** Explicit colours for the poster's text fields, in every focus state. */
+/** Explicit colours for the poster's text fields, in every focus state. */
 @Composable
 private fun posterFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = MaterialTheme.colorScheme.onSurface,
     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    cursorColor = MaterialTheme.colorScheme.onSurface,
-    focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+    disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
     unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 /**
@@ -885,19 +895,18 @@ private fun PosterCardDragTarget(
                 )
             },
     ) {
-        // Transparent until held: the rendered poster already draws the card,
-        // this only becomes the ghost that follows the finger.
-        if (dragging) {
-            if (cover != null) {
-                Image(
-                    bitmap = cover.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(Color.DarkGray))
-            }
+        // Always paint the sleeve so the card is visible and grabbable even
+        // when the rendered bitmap missed it (e.g. cover decode failed). This
+        // sits over the preview at the same position.
+        if (cover != null) {
+            Image(
+                bitmap = cover.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (dragging) 1f else 0.98f },
+            )
+        } else {
+            Box(Modifier.fillMaxSize().background(Color(0xFF3A3A3A)))
         }
     }
 }

@@ -169,11 +169,11 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             settledOpen = true
         }
     }
-    // Gone entirely while Auva itself is open, or when playback has truly
-    // stopped (no song loaded). Paused-but-loaded still shows the capsule,
-    // and changing tracks never closes it: the song simply swaps inside.
+    // Hidden only while Auva itself is on screen. When there's no song we
+    // still show the idle pill (so the island is discoverable), and when a
+    // song is loaded it stays visible across pauses/track changes.
     val appOpen by IslandAppState.appOpen.collectAsState()
-    val gone = appOpen || song == null
+    val gone = appOpen
 
     LaunchedEffect(expanded, interactionTick, song?.videoId, song?.title) {
         if (expanded && song != null) {

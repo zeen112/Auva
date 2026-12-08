@@ -569,6 +569,7 @@ class MainActivity : AppCompatActivity() {
         // the lifecycle rather than onDestroy, which never runs when the task
         // is merely backgrounded and left the island hidden everywhere.
         com.music.bitchord.island.IslandAppState.appOpen.value = false
+        com.music.bitchord.island.DynamicIsland.sync(this)
         super.onStop()
     }
 }
