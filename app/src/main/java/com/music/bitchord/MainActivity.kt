@@ -887,6 +887,7 @@ private fun BitChordApp(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val pinnedSongs by AppSettings.pinnedSongs.collectAsStateWithLifecycle()
+    val showStreakOnHome by AppSettings.showStreakOnHome.collectAsStateWithLifecycle()
     val mixVariation by AppSettings.mixVariation.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
@@ -3918,7 +3919,7 @@ private fun BitChordApp(
                 replayYear = replayYearBadge,
                 listeningStreak = listeningStreak.let {
                     com.music.bitchord.ui.components.ListeningStreak(it.current, it.longest)
-                }.takeIf { it.current > 0 },
+                }.takeIf { it.current > 0 && showStreakOnHome },
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
                 onOpenMix = { navigator.push(AppRoute.Mix) },
                 onPlayShelf = { items ->

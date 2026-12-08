@@ -942,6 +942,9 @@ object AppSettings {
     /** Songs pinned from the song menu, shown first in "Andalan kamu". */
     val pinnedSongs = MutableStateFlow<List<PinnedSong>>(emptyList())
 
+    /** The streak chip beside the wordmark on Home. */
+    val showStreakOnHome = MutableStateFlow(true)
+
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
@@ -1303,6 +1306,7 @@ object AppSettings {
             )
         }.getOrDefault(DynamicIslandPosition.TOP_CENTER)
         dynamicIslandSize.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.95f).coerceIn(0.8f, 1.3f)
+        showStreakOnHome.value = prefs.getBoolean(KEY_SHOW_STREAK_ON_HOME, true)
         pinnedSongs.value = runCatching {
             val raw = prefs.getString(KEY_PINNED_SONGS, null).orEmpty()
             if (raw.isBlank()) {
@@ -1897,6 +1901,11 @@ object AppSettings {
         prefs.edit()
             .putString(KEY_DYNAMIC_ISLAND_PRESET, preset.name)
             .apply()
+    }
+
+    fun setShowStreakOnHome(value: Boolean) {
+        showStreakOnHome.value = value
+        prefs.edit().putBoolean(KEY_SHOW_STREAK_ON_HOME, value).apply()
     }
 
     fun togglePinnedSong(song: Song) {
@@ -2747,6 +2756,7 @@ object AppSettings {
     private const val KEY_ISLAND_SHAPE_MODE = "island_shape_mode"
     private const val KEY_ISLAND_NOTCH_TOP_RADIUS = "island_notch_top_radius"
     private const val KEY_PINNED_SONGS = "pinned_songs"
+    private const val KEY_SHOW_STREAK_ON_HOME = "show_streak_on_home"
     private const val MAX_PINNED_SONGS = 20
     private const val KEY_DYNAMIC_ISLAND_POSITION = "dynamic_island_position"
     private const val KEY_DYNAMIC_ISLAND_OFFSET_X = "dynamic_island_offset_x"

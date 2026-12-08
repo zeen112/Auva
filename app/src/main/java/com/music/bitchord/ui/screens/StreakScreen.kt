@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +23,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -41,21 +59,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.stats.StreakStatus
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.ic_logo
+import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.StreakFlame
 import com.music.bitchord.ui.components.StreakTier
 import com.music.bitchord.ui.components.streakTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * The listening streak, kept plain: one flame, one number, one line about
- * the best run, and the share card below it. The tiers still run from a
- * spark to an eternal flame; they just stop shouting about it.
+ * The listening streak: the card from the statistics page, the flame tiers
+ * behind the info button, and the shareable card under it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StreakScreen(
     streak: StreakStatus,
@@ -68,121 +92,113 @@ fun StreakScreen(
     val tier = streakTier(streak.current)
     val next = StreakTier.entries.firstOrNull { it.minDays > streak.current }
     val progress = if (next == null) 1f else (streak.current.toFloat() / next.minDays).coerceIn(0f, 1f)
+    var showTiers by remember { mutableStateOf(false) }
+    val showOnHome by AppSettings.showStreakOnHome.collectAsStateWithLifecycle()
+
+    fun share() {
+        scope.launch {
+            runCatching {
+                val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                shareStreak(context, bitmap, streak.current)
+            }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = "Streak mendengarkan",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(20.dp))
-        StreakFlame(streakDays = streak.current, size = 132.dp)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = streak.current.toString(),
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            text = "hari berturut-turut",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = tier.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-        Box(
-            Modifier
-                .fillMaxWidth(0.72f)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(tier.outer),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (next == null) {
-                "Level tertinggi sudah terbuka"
-            } else {
-                "${next.minDays - streak.current} hari lagi ke ${next.label}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Terpanjang ${streak.longest} hari",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(26.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StreakTier.entries.forEach { option ->
-                val current = option == tier
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StreakFlame(streakDays = streak.current, size = 64.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = tier.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = streak.current.toString(),
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "hari berturut-turut",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 5.dp),
+                            )
+                        }
+                    }
+                    Column {
+                        IconButton(onClick = ::share) {
+                            Icon(Icons.Rounded.IosShare, contentDescription = "Bagikan")
+                        }
+                        IconButton(onClick = { showTiers = true }) {
+                            Icon(Icons.Rounded.Info, contentDescription = "Jenis api streak")
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = if (next == null) {
+                        "Level tertinggi sudah terbuka"
+                    } else {
+                        "${next.label} · ${next.minDays - streak.current} hari lagi"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
                     Box(
                         Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .then(
-                                if (current) {
-                                    Modifier.border(1.5.dp, tier.outer, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        StreakFlame(
-                            streakDays = option.minDays,
-                            size = if (current) 30.dp else 24.dp,
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
+                            .fillMaxWidth(progress)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(tier.outer),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StreakStat("Terpanjang", streak.longest, Modifier.weight(1f))
+                    StreakStat("Saat ini", streak.current, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (current) {
-                            MaterialTheme.colorScheme.onBackground
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
+                        text = "Streak di Beranda",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IosSwitch(
+                        checked = showOnHome,
+                        onCheckedChange = AppSettings::setShowStreakOnHome,
                     )
                 }
             }
         }
 
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(20.dp))
         Box(
             Modifier
                 .fillMaxWidth()
@@ -191,84 +207,318 @@ fun StreakScreen(
                     drawLayer(layer)
                 },
         ) {
-            StreakShareCard(streak = streak, tier = tier)
+            StreakShareCard(streak = streak, tier = tier, next = next)
         }
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = {
-                scope.launch {
-                    runCatching {
-                        val bitmap = layer.toImageBitmap().asAndroidBitmap()
-                        shareStreak(context, bitmap, streak.current)
-                    }
-                }
-            },
+            onClick = ::share,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Bagikan kartu streak")
         }
         Spacer(Modifier.height(36.dp))
     }
+
+    if (showTiers) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showTiers = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+            ) {
+                Text(
+                    text = "Gaya api",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Makin lama streak kamu, makin panas apinya.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                StreakTier.entries.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        pair.forEach { option ->
+                            StreakTierCard(
+                                option = option,
+                                currentDays = streak.current,
+                                currentTier = tier,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
 }
 
-/** The shareable card: one flame, one number, the app's name. Nothing else. */
 @Composable
-private fun StreakShareCard(streak: StreakStatus, tier: StreakTier) {
+private fun StreakStat(label: String, value: Int, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(9f / 16f)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF101012))
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "STREAK MENDENGARKAN",
-            color = Color(0xFF8E8E93),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 2.sp,
-        )
-        Spacer(Modifier.weight(1f))
-        StreakFlame(streakDays = streak.current, size = 96.dp)
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = streak.current.toString(),
-            color = Color(0xFFF5F4F0),
-            fontSize = 84.sp,
+            text = value.toString(),
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-            text = "hari berturut-turut",
-            color = Color(0xFF8E8E93),
-            fontSize = 16.sp,
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(18.dp))
-        Box(
+    }
+}
+
+@Composable
+private fun StreakTierCard(
+    option: StreakTier,
+    currentDays: Int,
+    currentTier: StreakTier,
+    modifier: Modifier = Modifier,
+) {
+    val unlocked = currentDays >= option.minDays
+    val isCurrent = option == currentTier
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(
+                if (isCurrent) {
+                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.onBackground, RoundedCornerShape(20.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        StreakFlame(streakDays = option.minDays, size = 62.dp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = option.label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "${option.minDays} hari",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when {
+                isCurrent -> {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Kamu di sini",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                unlocked -> {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Terbuka",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                else -> {
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "${option.minDays - currentDays} hari lagi",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The shareable card: dark glow, one flame, one number, the tiers, Auva. */
+@Composable
+private fun StreakShareCard(streak: StreakStatus, tier: StreakTier, next: StreakTier?) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(9f / 16f)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF3A1C08),
+                        Color(0xFF170C06),
+                        Color(0xFF0A0705),
+                    ),
+                    center = androidx.compose.ui.geometry.Offset(0.5f, 0.38f),
+                    radius = 900f,
+                ),
+            ),
+    ) {
+        Column(
             Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = tier.label,
-                color = Color(0xFFF5F4F0),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StreakFlame(streakDays = streak.current, size = 18.dp)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "Auva",
-                color = Color(0xFFF5F4F0),
-                fontSize = 16.sp,
+                text = "STREAK MENDENGARKAN",
+                color = Color(0xFFB8B0A8),
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = 3.sp,
             )
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, Color(0xFFFFB347), RoundedCornerShape(50))
+                    .background(Color(0xFF5A2E08).copy(alpha = 0.55f))
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = tier.label,
+                    color = Color(0xFFFFC766),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            StreakFlame(streakDays = streak.current, size = 150.dp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = streak.current.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 104.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0xFFFFF6DB), Color(0xFFFFB347)),
+                    ),
+                ),
+            )
+            Text(
+                text = "hari berturut-turut",
+                color = Color(0xFFD8CFC4),
+                fontSize = 18.sp,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShareStat("TERPANJANG", streak.longest, Modifier.weight(1f))
+                ShareStat("HARI MENDENGARKAN", streak.current, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StreakTier.entries.forEach { option ->
+                    val isCurrentTier = option == tier
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (isCurrentTier) {
+                                    Modifier.border(1.5.dp, Color.White, CircleShape)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        StreakFlame(
+                            streakDays = if (streak.current >= option.minDays) option.minDays else 0,
+                            size = if (isCurrentTier) 20.dp else 17.dp,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = if (next == null) {
+                    "Level tertinggi sudah terbuka"
+                } else {
+                    "${next.label} · ${next.minDays - streak.current} hari lagi"
+                },
+                color = Color(0xFFD8CFC4),
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Auva",
+                    color = Color(0xFFF5F4F0),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ShareStat(label: String, value: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = label,
+            color = Color(0xFFB8B0A8),
+            fontSize = 10.sp,
+            letterSpacing = 1.5.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value.toString(),
+            color = Color(0xFFF5F4F0),
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
