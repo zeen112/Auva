@@ -602,6 +602,7 @@ internal fun CurrentLyricStrip(
     lyricsUnavailable: Boolean,
     loadingText: String,
     onClick: () -> Unit,
+    onSearchUnavailable: () -> Unit = {},
 ) {
     // Compute the active lyric text so we can determine RTL direction at the
     // strip level.  This lets us override the parent Column's forced
@@ -654,6 +655,7 @@ internal fun CurrentLyricStrip(
             } else if (lyricsUnavailable) {
                 LyricsUnavailableLine(
                     trackKey = trackKey,
+                    onClick = onSearchUnavailable,
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(align),
@@ -3040,20 +3042,19 @@ private fun CurrentLyricLine(
 }
 
 /**
- * Stands in for [CurrentLyricLine] once a lookup has come back empty — shown
- * for a few seconds so it registers, then left to fade rather than snapping
- * out or lingering for the rest of the track.
+ * Stands in for [CurrentLyricLine] once a lookup has come back empty.
+ * Tapping it opens the lyrics providers, where the search can be run again
+ * by hand — an empty result is a lookup failing, not a verdict.
  */
 @Composable
-private fun LyricsUnavailableLine(trackKey: Any, modifier: Modifier = Modifier) {
-    var visible by remember(trackKey) { mutableStateOf(true) }
-    LaunchedEffect(trackKey) {
-        delay(LYRICS_UNAVAILABLE_HOLD_MS)
-        visible = false
-    }
+private fun LyricsUnavailableLine(
+    trackKey: Any,
+    onClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val alpha by animateFloatAsState(
-        targetValue = if (visible) 0.55f else 0f,
-        animationSpec = tween(durationMillis = LYRICS_UNAVAILABLE_FADE_MS),
+        targetValue = 0.85f,
+        animationSpec = tween(durationMillis = 300),
         label = "lyricsUnavailableAlpha",
     )
     Text(
@@ -3063,6 +3064,7 @@ private fun LyricsUnavailableLine(trackKey: Any, modifier: Modifier = Modifier) 
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
+            .clickable(onClick = onClick)
             .padding(vertical = 4.dp)
             .graphicsLayer { this.alpha = alpha },
     )

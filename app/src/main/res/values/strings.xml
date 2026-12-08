@@ -1567,14 +1567,14 @@
     <string name="settings_data">Data</string>
     <string name="settings_general">General</string>
     <string name="settings_general_detail">Language, content filters, start tab</string>
-    <string name="settings_playback_detail">Audio, equalizer, queue, timer</string>
+    <string name="settings_playback_detail">Audio quality, Automix, crossfade, sources</string>
     <string name="settings_appearance_detail">Theme, colours, icons, player</string>
     <string name="settings_performance_detail">Effects, animation, phone test</string>
     <string name="settings_lyrics">Lyrics</string>
     <string name="settings_lyrics_detail">Sources, display, translation</string>
     <string name="settings_island_widget">Dynamic Island &amp; widgets</string>
     <string name="settings_island_detail">Style, content, position, widgets</string>
-    <string name="settings_data_detail">Downloads, cache, backup, history</string>
+    <string name="settings_data_detail">Downloads, storage, your data</string>
     <string name="pin_song">Pin song</string>
     <string name="unpin_song">Unpin song</string>
 </resources>

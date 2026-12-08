@@ -2557,6 +2557,7 @@ fun NowPlayingScreen(
                                         lyricsUnavailable = lyricsUnavailable,
                                         loadingText = lyricsLoadingText,
                                         onClick = openLyrics,
+                                        onSearchUnavailable = { showLyricsProviders = true },
                                     )
                                 }
                             } else {
@@ -4589,6 +4590,7 @@ fun NowPlayingScreen(
                             // the queue behind it the same way the "Up next" glyph
                             // closes lyrics behind the queue.
                             onClick = openLyrics,
+                            onSearchUnavailable = { showLyricsProviders = true },
                         )
                     }
                     if (!lyricsOpen && !syncedLyricsEnabled) {

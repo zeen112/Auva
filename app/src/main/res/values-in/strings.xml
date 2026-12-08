@@ -1654,14 +1654,14 @@
     <string name="settings_data">Data</string>
     <string name="settings_general">Umum</string>
     <string name="settings_general_detail">Bahasa, filter konten, tab awal</string>
-    <string name="settings_playback_detail">Audio, ekualiser, antrian, timer</string>
+    <string name="settings_playback_detail">Kualitas audio, Automix, crossfade, sumber</string>
     <string name="settings_appearance_detail">Tema, warna, ikon, pemutar</string>
     <string name="settings_performance_detail">Efek, animasi, tes ponsel</string>
     <string name="settings_lyrics">Lirik</string>
     <string name="settings_lyrics_detail">Sumber, tampilan, terjemahan</string>
     <string name="settings_island_widget">Dynamic Island dan widget</string>
     <string name="settings_island_detail">Gaya, isi, posisi, widget</string>
-    <string name="settings_data_detail">Unduhan, cache, cadangan, riwayat</string>
+    <string name="settings_data_detail">Unduhan, penyimpanan, data kamu</string>
     <string name="pin_song">Pin lagu</string>
     <string name="unpin_song">Lepas pin</string>
 </resources>

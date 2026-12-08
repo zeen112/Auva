@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import android.content.ContentValues
 import android.content.Intent
@@ -278,7 +279,6 @@ fun PosterLaguScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
         PosterHeader(
@@ -296,7 +296,8 @@ fun PosterLaguScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
-                .aspectRatio(state.aspect.ratio)
+                .heightIn(max = 300.dp)
+                .aspectRatio(state.aspect.ratio, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
@@ -455,7 +456,12 @@ fun PosterLaguScreen(
             }
         }
 
-        Column(Modifier.padding(horizontal = 20.dp)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
             when (tab) {
                 PosterTab.PHOTO -> PhotoTab(
                     state = state,
