@@ -127,6 +127,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +153,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -352,6 +354,7 @@ fun SettingsScreen(
     // Scrobbling states
 
     val replayGenres by AppSettings.replayGenres.collectAsStateWithLifecycle()
+    val showStreakOnHome by AppSettings.showStreakOnHome.collectAsStateWithLifecycle()
 
     // Read here so the row can say "In a party · ABC123" rather than making
     // somebody open the screen to find out whether they are still in one.
@@ -1393,72 +1396,180 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
-            val perfTestTitle = "Tes performa otomatis"
-            row(perfTestTitle, "performance", "test", "benchmark", "tes", "hp") {
-                SettingsRow(
-                    icon = SfIcons.Performance,
-                    title = perfTestTitle,
-                    subtitle = if (perfRunning) "Menguji ponselmu…" else "Cek settingan yang cocok untuk HP ini",
-                    onClick = {
-                        if (perfRunning) return@SettingsRow
-                        perfRunning = true
-                        perfScope.launch {
-                            perfResult = runPerformanceProbe(perfContext)
-                            perfRunning = false
-                        }
-                    },
+        if (shows(SettingsCategory.PERFORMANCE)) {
+            // What this phone can actually run, read once: the toggles below
+            // are only offered where the hardware can keep them smooth, and
+            // the header card counts the ones that are on.
+            val profile = remember(supportedRefreshRates) {
+                val manager = perfContext.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                PerformanceProfile(
+                    ramGb = info.totalMem / 1_000_000_000.0,
+                    cores = Runtime.getRuntime().availableProcessors(),
+                    maxRefreshRate = supportedRefreshRates.maxOrNull() ?: 60,
+                    sdk = android.os.Build.VERSION.SDK_INT,
                 )
             }
-            val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
-            row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
-                SettingsRow(
-                    icon = SfIcons.Performance,
-                    title = highPerformanceModeTitle,
-                    subtitle = if (highPerformanceMode) {
-                        stringResource(R.string.high_performance_active, selectedPerformanceRefreshRate)
-                    } else {
-                        stringResource(R.string.high_performance_subtitle)
-                    },
-                    trailing = {
-                        IosSwitch(
-                            checked = highPerformanceMode,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    showPerformanceWarning = true
-                                } else {
-                                    AppSettings.setHighPerformanceMode(false)
-                                }
-                            },
-                        )
-                    },
-                    onClick = {
+            val effects = listOf(
+                PerfEffect(
+                    "Efek kaca (blur)", SfIcons.BlurOn,
+                    active = !reduceDynamicBlur,
+                    supported = profile.blurSupported,
+                    recommended = profile.blurSupported,
+                    onToggle = { AppSettings.setReduceDynamicBlur(!reduceDynamicBlur) },
+                ),
+                PerfEffect(
+                    "Lensa kaca", SfIcons.Gradient,
+                    active = liquidGlass,
+                    supported = profile.glassSupported,
+                    recommended = profile.glassSupported,
+                    onToggle = { AppSettings.setLiquidGlass(!liquidGlass) },
+                ),
+                PerfEffect(
+                    "Blur baris lirik", SfIcons.Font,
+                    active = lyricsBlur,
+                    supported = true,
+                    recommended = true,
+                    onToggle = { AppSettings.setLyricsBlur(!lyricsBlur) },
+                ),
+                PerfEffect(
+                    "Sampul animasi", SfIcons.PlayCircle,
+                    active = animatedCanvas,
+                    supported = profile.canvasSupported,
+                    recommended = profile.canvasSupported,
+                    onToggle = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
+                ),
+                PerfEffect(
+                    "Animasi halus", SfIcons.Animation,
+                    active = !reduceAnimation,
+                    supported = true,
+                    recommended = true,
+                    onToggle = { AppSettings.setReduceAnimation(!reduceAnimation) },
+                ),
+                PerfEffect(
+                    "Refresh rate tinggi", SfIcons.FrameRate,
+                    active = highPerformanceMode,
+                    supported = profile.highRefreshSupported,
+                    recommended = profile.highRefreshSupported,
+                    onToggle = {
                         if (highPerformanceMode) {
                             AppSettings.setHighPerformanceMode(false)
                         } else {
                             showPerformanceWarning = true
                         }
                     },
-                )
-            }
-            if (highPerformanceMode) {
-                val refreshRateTitle = stringResource(R.string.refresh_rate)
-                row(refreshRateTitle, "hz", "frame rate") {
-                    SettingsRow(
-                        icon = SfIcons.FrameRate,
-                        title = refreshRateTitle,
+                ),
+                PerfEffect(
+                    "Blur progresif", SfIcons.BlurOn,
+                    active = progressiveBlur,
+                    supported = profile.blurSupported,
+                    recommended = profile.blurSupported,
+                    onToggle = { AppSettings.setProgressiveBlur(!progressiveBlur) },
+                ),
+                PerfEffect(
+                    "Efek campur warna", SfIcons.AutoAwesome,
+                    active = !disableBlendEffects,
+                    supported = true,
+                    recommended = true,
+                    onToggle = { AppSettings.setDisableBlendEffects(!disableBlendEffects) },
+                ),
+                PerfEffect(
+                    "Kualitas gambar", SfIcons.Fullscreen,
+                    active = true,
+                    supported = true,
+                    recommended = true,
+                    value = profile.imageQuality,
+                ),
+            )
+            val activeEffects = effects.count { it.active }
+            val custom = effects.any { it.onToggle != null && it.active != it.recommended }
+
+            SearchableSettingsGroup(search) {
+                row("mode performa", "performance", "efek", divided = false) {
+                    PerformanceModeCard(
+                        level = profile.level,
+                        active = activeEffects,
+                        total = effects.size,
+                        effects = effects,
                     )
-                    SegmentedControl(
-                        options = supportedRefreshRates.map { "$it Hz" },
-                        selectedIndex = supportedRefreshRates.indexOf(selectedPerformanceRefreshRate),
-                        onSelect = { index ->
-                            AppSettings.setPerformanceRefreshRate(supportedRefreshRates[index])
+                }
+            }
+            SearchableSettingsGroup(search, header = "Mode") {
+                val modeTitle = "Mode performa"
+                row(modeTitle, "performance", "mode", "otomatis") {
+                    SettingsRow(
+                        icon = SfIcons.Performance,
+                        title = modeTitle,
+                        subtitle = if (custom) "Diatur manual" else "Mengikuti kemampuan ponsel ini",
+                        value = if (custom) "Kustom" else profile.level,
+                        onClick = {
+                            AppSettings.setReduceDynamicBlur(!profile.blurSupported)
+                            AppSettings.setLiquidGlass(profile.glassSupported)
+                            AppSettings.setLyricsBlur(true)
+                            AppSettings.setAnimatedCanvas(profile.canvasSupported)
+                            AppSettings.setReduceAnimation(false)
+                            AppSettings.setHighPerformanceMode(profile.highRefreshSupported)
+                            AppSettings.setProgressiveBlur(profile.blurSupported)
+                            AppSettings.setDisableBlendEffects(false)
                         },
-                        modifier = Modifier.padding(
-                            start = TEXT_INSET,
-                            end = ROW_INSET,
-                            bottom = 14.dp,
-                        ),
+                    )
+                }
+                val perfTestTitle = "Tes ponsel"
+                row(perfTestTitle, "performance", "test", "benchmark", "tes", "hp") {
+                    SettingsRow(
+                        icon = SfIcons.Performance,
+                        title = perfTestTitle,
+                        subtitle = if (perfRunning) "Menguji ponselmu…" else "Terakhir: cocok ${profile.level}, ${profile.maxRefreshRate} fps",
+                        onClick = {
+                            if (perfRunning) return@SettingsRow
+                            perfRunning = true
+                            perfScope.launch {
+                                perfResult = runPerformanceProbe(perfContext)
+                                perfRunning = false
+                            }
+                        },
+                    )
+                }
+            }
+            SearchableSettingsGroup(search, header = "Rincian") {
+                effects.forEach { effect ->
+                    row(effect.label, "performance", "efek") {
+                        SettingsRow(
+                            icon = effect.icon,
+                            title = effect.label,
+                            subtitle = when {
+                                !effect.supported -> "Tidak didukung perangkat ini"
+                                effect.value != null -> null
+                                else -> null
+                            },
+                            enabled = effect.supported,
+                            trailing = {
+                                if (effect.onToggle != null) {
+                                    IosSwitch(
+                                        checked = effect.active,
+                                        enabled = effect.supported,
+                                        onCheckedChange = { if (effect.supported) effect.onToggle() },
+                                    )
+                                } else if (effect.value != null) {
+                                    Text(
+                                        text = effect.value,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            onClick = effect.onToggle?.takeIf { effect.supported },
+                        )
+                    }
+                }
+            }
+            SearchableSettingsGroup(search) {
+                row("kustom", "performance", divided = false) {
+                    Text(
+                        text = "Pilih Kustom untuk mengubahnya.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp),
                     )
                 }
             }
@@ -1600,6 +1711,27 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setReplayGenres(!replayGenres) },
+                )
+            }
+            // The streak card can be hidden from Home, so the switch that
+            // brings it back lives here too: hidden must never mean lost.
+            val streakOnHomeTitle = "Streak di Beranda"
+            row(streakOnHomeTitle, "streak", "beranda", "home", "replay") {
+                SettingsRow(
+                    icon = SfIcons.Star,
+                    title = streakOnHomeTitle,
+                    subtitle = if (showStreakOnHome) {
+                        "Kartu streak tampil di halaman utama"
+                    } else {
+                        "Kartu streak disembunyikan dari halaman utama"
+                    },
+                    trailing = {
+                        IosSwitch(
+                            checked = showStreakOnHome,
+                            onCheckedChange = AppSettings::setShowStreakOnHome,
+                        )
+                    },
+                    onClick = { AppSettings.setShowStreakOnHome(!showStreakOnHome) },
                 )
             }
             val exportDataTitle = stringResource(R.string.export_data)
@@ -3347,6 +3479,143 @@ internal fun <T> ChoiceGroup(
     }
 }
 
+
+/** What this device can run, read from the specs it reports about itself. */
+private data class PerformanceProfile(
+    val ramGb: Double,
+    val cores: Int,
+    val maxRefreshRate: Int,
+    val sdk: Int,
+) {
+    val blurSupported: Boolean get() = ramGb >= 3.5
+    val glassSupported: Boolean get() = sdk >= 31 && ramGb >= 3.5
+    val canvasSupported: Boolean get() = ramGb >= 3.0
+    val highRefreshSupported: Boolean get() = maxRefreshRate > 60
+    val level: String
+        get() = when {
+            ramGb >= 6 && cores >= 6 -> "Maksimal"
+            ramGb >= 3.5 && cores >= 4 -> "Seimbang"
+            else -> "Hemat"
+        }
+    val imageQuality: String
+        get() = when {
+            ramGb >= 6 -> "Tinggi"
+            ramGb >= 3.5 -> "Normal"
+            else -> "Hemat"
+        }
+}
+
+/** One effect the performance page can show, with what it is at right now. */
+private data class PerfEffect(
+    val label: String,
+    val icon: ImageVector,
+    val active: Boolean,
+    val supported: Boolean,
+    val recommended: Boolean,
+    val value: String? = null,
+    val onToggle: (() -> Unit)? = null,
+)
+
+/**
+ * The summary card: the mode, how many effects are on, and one bar per effect.
+ * The bars are decorative but honest: a bar is lit only when its effect is both
+ * enabled and something this phone can run.
+ */
+@Composable
+private fun PerformanceModeCard(level: String, active: Int, total: Int, effects: List<PerfEffect>) {
+    val accent = listOf(Color(0xFFFFC46B), Color(0xFFFF7A59), Color(0xFFFF4D7A))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 8.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1C2024), Color(0xFF2A1B22), Color(0xFF1A1210)),
+                ),
+            )
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "MODE PERFORMA",
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 1.4.sp,
+                    color = Color.White.copy(alpha = 0.55f),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = level,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = if (active >= total) "Semua efek aktif." else "$active efek aktif.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.65f),
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "$active/$total",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = "efek",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.55f),
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            effects.forEachIndexed { index, effect ->
+                val barHeight = (24 + (index * 9) % 26).dp
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(barHeight)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (effect.active && effect.supported) {
+                                    Brush.verticalGradient(accent)
+                                } else {
+                                    Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f)),
+                                    )
+                                },
+                            ),
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Icon(
+                        imageVector = effect.icon,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (effect.active) 0.85f else 0.35f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "$active dari $total efek aktif",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.5f),
+        )
+    }
+}
 
 /**
  * A short, honest probe: how much arithmetic this phone chews through in

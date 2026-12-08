@@ -112,6 +112,14 @@ object PersonSegmenter {
                 tensor.close()
             } ?: return null
 
+            // A saliency map that keeps almost everything (a failed or
+            // near-uniform output) would cover the whole poster with an
+            // opaque copy of the photo and hide the cards under it. Reject
+            // it: no subject layer is drawn, and the plain photo stays.
+            var kept = 0
+            for (pixel in mask) if (Color.red(pixel) > 127) kept++
+            val coverage = kept.toFloat() / mask.size
+            if (coverage > 0.82f || coverage < 0.02f) return null
             val maskBitmap = Bitmap.createScaledBitmap(
                 Bitmap.createBitmap(mask, RESOLUTION, RESOLUTION, Bitmap.Config.ARGB_8888),
                 photo.width,

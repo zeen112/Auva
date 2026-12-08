@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,14 +59,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,20 +81,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.poster.BackgroundMode
+import com.music.bitchord.ui.poster.CardPlacement
 import com.music.bitchord.ui.poster.PosterArtwork
 import com.music.bitchord.ui.poster.GlassStyle
 import com.music.bitchord.ui.poster.PosterArrangement
@@ -100,6 +111,7 @@ import com.music.bitchord.ui.poster.PosterLook
 import com.music.bitchord.ui.poster.PosterMotion
 import com.music.bitchord.ui.poster.PosterQuality
 import com.music.bitchord.ui.poster.PosterState
+import com.music.bitchord.ui.poster.PosterText
 import com.music.bitchord.ui.poster.ShareAudio
 import com.music.bitchord.ui.poster.ShareFormat
 import com.music.bitchord.ui.poster.ShareQuality
@@ -113,6 +125,8 @@ import com.music.bitchord.ui.replay.sendIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -146,11 +160,14 @@ fun PosterLaguScreen(
     var shareOpen by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var previewTick by remember { mutableIntStateOf(0) }
-    // The card being dragged right now, shown as a ghost that follows the
-    // finger; the real offset is only committed when the finger lifts.
-    var dragLocal by remember { mutableStateOf<Pair<Int, Pair<Float, Float>>?>(null) }
-    LaunchedEffect(previewRunning, dragLocal == null) {
-        if (!previewRunning || dragLocal != null) return@LaunchedEffect
+    // True while a card or a text layer is being dragged, so the animated
+    // preview pauses and the gesture never competes with a bitmap redraw.
+    var interacting by remember { mutableStateOf(false) }
+    // Which text layer the text tab's controls act on. UI-only: the layer's
+    // position and rotation live in [PosterState].
+    var selectedTextId by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(previewRunning, interacting) {
+        if (!previewRunning || interacting) return@LaunchedEffect
         while (true) {
             delay(250)
             previewTick++
@@ -185,23 +202,46 @@ fun PosterLaguScreen(
         }
     }
 
+    // A row's own thumbnail is used as it is; remote-library tracks that have
+    // none resolve theirs through the app's existing artwork helper, so the
+    // poster never draws an empty sleeve for a song the rest of the app shows.
+    val resolvedArt = posterSongs.map { rememberRemoteArtworkUrl(it) }
+    val artworkSongs = remember(posterSongs, resolvedArt) {
+        posterSongs.mapIndexed { index, song ->
+            if (song.thumbnailUrl == null && resolvedArt[index] != null) {
+                song.copy(thumbnailUrl = resolvedArt[index])
+            } else {
+                song
+            }
+        }
+    }
     // Decode once per media choice; slider changes reuse these bitmaps.
-    val loaded by produceState<PosterArtwork?>(null, photoUri, videoUri, posterSongs) {
-        value = preparePosterArtwork(context, photoUri, videoUri, posterSongs, state)
+    val loaded by produceState<PosterArtwork?>(null, photoUri, videoUri, artworkSongs) {
+        value = preparePosterArtwork(context, photoUri, videoUri, artworkSongs, state)
     }
     val artwork = loaded?.copy(state = state)
 
     var reusablePreview by remember { mutableStateOf<Bitmap?>(null) }
-    val preview by produceState<Pair<Bitmap, Int>?>(null, artwork, state.aspect, previewTick) {
+    // One bitmap is reused across frames, so renders are serialised: a slider
+    // firing faster than the renderer would otherwise have two coroutines
+    // writing the same pixels at once.
+    val previewLock = remember { Mutex() }
+    // Text is drawn as Compose layers over the preview (so it can be
+    // dragged), never into the preview bitmap: two copies would show at
+    // once, and every text edit would re-render 540px of poster.
+    val previewArtwork = artwork?.copy(state = state.copy(texts = emptyList()))
+    val preview by produceState<Pair<Bitmap, Int>?>(null, previewArtwork, state.aspect, previewTick) {
         value = withContext(Dispatchers.Default) {
-            artwork?.let {
-                val width = 540
-                val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                val target = reusablePreview
-                    ?.takeIf { bmp -> bmp.width == width && bmp.height == height }
-                    ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        .also { bmp -> reusablePreview = bmp }
-                renderPosterFrame(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
+            previewLock.withLock {
+                previewArtwork?.let {
+                    val width = 540
+                    val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
+                    val target = reusablePreview
+                        ?.takeIf { bmp -> bmp.width == width && bmp.height == height }
+                        ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            .also { bmp -> reusablePreview = bmp }
+                    renderPosterFrame(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
+                }
             }
         }
     }
@@ -232,7 +272,8 @@ fun PosterLaguScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(contentPadding),
+                .padding(contentPadding)
+                .imePadding(),
         ) {
             Column(
                 Modifier
@@ -267,6 +308,7 @@ fun PosterLaguScreen(
                     onValueChange = { query = it },
                     placeholder = { Text("Cari lagu di internet…") },
                     singleLine = true,
+                    colors = posterFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -297,6 +339,12 @@ fun PosterLaguScreen(
             Button(
                 onClick = { picking = false },
                 enabled = selected.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.background,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -309,7 +357,8 @@ fun PosterLaguScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(contentPadding),
+            .padding(contentPadding)
+            .imePadding(),
     ) {
         PosterHeader(
             onBack = { picking = true },
@@ -321,10 +370,14 @@ fun PosterLaguScreen(
         )
 
         val image = preview?.first
-        val density = LocalDensity.current
+        val covers = artwork?.songs?.map { it.cover }.orEmpty()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
+                // Shared with the controls below rather than fixed: on a short
+                // screen a 300dp preview left the settings with no height at
+                // all, which is what read as a black block over them.
+                .weight(1f, fill = false)
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .heightIn(max = 300.dp)
                 .aspectRatio(state.aspect.ratio, matchHeightConstraintsFirst = true)
@@ -346,10 +399,45 @@ fun PosterLaguScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
+            // Cards stay grabbable over the preview whatever tab is open; the
+            // card itself follows the finger and the offset is committed on
+            // release.
+            PosterCardDragLayer(
+                songs = posterSongs,
+                covers = covers,
+                placements = cardPlacements,
+                offsets = state.cardOffsets,
+                onOffsetsChange = { state = state.copy(cardOffsets = it) },
+                onInteractingChange = { interacting = it },
+                perspective = state.perspective,
+                maxWidth = maxWidth,
+                maxHeight = maxHeight,
+            )
+            // Text layers are only interactive while their tab is open, so
+            // they can't steal a drag meant for a card.
+            run {
+                state.texts.forEach { layer ->
+                    PosterTextLayer(
+                        layer = layer,
+                        selected = selectedTextId == layer.id,
+                        maxWidth = maxWidth,
+                        maxHeight = maxHeight,
+                        onSelect = { selectedTextId = layer.id },
+                        onChange = { updated ->
+                            state = state.copy(
+                                texts = state.texts.map { if (it.id == updated.id) updated else it },
+                            )
+                        },
+                        onInteractingChange = { interacting = it },
+                    )
+                }
+            }
+            // Last, so it stays tappable above the drag layers.
             IconButton(
                 onClick = { previewRunning = !previewRunning },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
+                    .zIndex(3f)
                     .padding(10.dp)
                     .size(38.dp)
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape),
@@ -359,73 +447,6 @@ fun PosterLaguScreen(
                     contentDescription = if (previewRunning) "Jeda" else "Putar",
                     tint = androidx.compose.ui.graphics.Color.White,
                 )
-            }
-            if (tab == PosterTab.CARD) {
-                cardPlacements.forEachIndexed { index, place ->
-                    val manual = state.cardOffsets[index] ?: (0f to 0f)
-                    val cardW = maxWidth * 0.27f * place.scale
-                    val cardH = cardW * 1.36f
-                    Box(
-                        Modifier
-                            .offset(
-                                x = maxWidth * (place.x + manual.first) - cardW / 2,
-                                y = maxHeight * (place.y + manual.second) - cardH / 2,
-                            )
-                            .size(cardW, cardH)
-                            .pointerInput(index, state.arrangement, state.cardSeed) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        dragLocal = index to (state.cardOffsets[index] ?: (0f to 0f))
-                                    },
-                                    onDragCancel = { dragLocal = null },
-                                    onDragEnd = {
-                                        dragLocal?.let { (dragIndex, off) ->
-                                            state = state.copy(
-                                                cardOffsets = state.cardOffsets + (dragIndex to off),
-                                            )
-                                        }
-                                        dragLocal = null
-                                    },
-                                    onDrag = { change, drag ->
-                                        change.consume()
-                                        val base = dragLocal?.second
-                                            ?: (state.cardOffsets[index] ?: (0f to 0f))
-                                        dragLocal = index to (
-                                            (base.first + drag.x / density.density / maxWidth.value) to
-                                                (base.second + drag.y / density.density / maxHeight.value)
-                                            )
-                                    },
-                                )
-                            },
-                    )
-                }
-            }
-            // The dragged card, following the finger in real time.
-            dragLocal?.let { (dragIndex, off) ->
-                val place = cardPlacements.getOrNull(dragIndex)
-                val song = posterSongs.getOrNull(dragIndex)
-                if (place != null && song != null) {
-                    val cardW = maxWidth * 0.27f * place.scale
-                    val cardH = cardW * 1.36f
-                    Box(
-                        Modifier
-                            .offset(
-                                x = maxWidth * (place.x + off.first) - cardW / 2,
-                                y = maxHeight * (place.y + off.second) - cardH / 2,
-                            )
-                            .size(cardW, cardH)
-                            .rotate(place.rotation)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(2.dp, androidx.compose.ui.graphics.Color.White, RoundedCornerShape(16.dp)),
-                    ) {
-                        AsyncImage(
-                            model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
             }
         }
 
@@ -508,7 +529,12 @@ fun PosterLaguScreen(
                 PosterTab.CARD_STYLE -> CardStyleTab(state) { state = it }
                 PosterTab.BACKGROUND -> BackgroundTab(state) { state = it }
                 PosterTab.EFFECT -> EffectTab(state) { state = it }
-                PosterTab.TEXT -> TextTab(state) { state = it }
+                PosterTab.TEXT -> TextTab(
+                    state = state,
+                    onChange = { state = it },
+                    selectedTextId = selectedTextId,
+                    onSelect = { selectedTextId = it },
+                )
                 PosterTab.STICKER -> StickerTab(state) { state = it }
                 PosterTab.SONG -> SongTab(
                     songs = posterSongs,
@@ -519,7 +545,10 @@ fun PosterLaguScreen(
                 )
                 PosterTab.EXPORT -> ExportTab(state) { state = it }
             }
-            Spacer(Modifier.height(40.dp))
+            // The player bar and the fade under it are drawn over the page by
+            // the host, so the last control has to be able to scroll clear of
+            // them, not just to the padded edge of this list.
+            Spacer(Modifier.height(140.dp))
         }
     }
     }
@@ -735,30 +764,323 @@ private fun PosterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: (@Composable () -> Unit)? = null,
 ) {
+    // Every state names both colours explicitly. Leaving the label or an icon
+    // to LocalContentColor defaulted them to black, which vanished on the
+    // dark surfaces the poster studio is drawn on.
+    val container = if (selected) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val content = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        selected -> MaterialTheme.colorScheme.background
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MaterialTheme.colorScheme.onBackground
-                else MaterialTheme.colorScheme.surfaceVariant,
-            )
-            .clickable(onClick = onClick)
+            .background(container)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        icon?.invoke()
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.background
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        CompositionLocalProvider(LocalContentColor provides content) {
+            icon?.invoke()
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Explicit colours for the poster's text fields, in every focus state. */
+@Composable
+private fun posterFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+    cursorColor = MaterialTheme.colorScheme.onSurface,
+    focusedBorderColor = MaterialTheme.colorScheme.onSurface,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+)
+
+/**
+ * One card over the preview: the sleeve itself is the drag target, so the
+ * whole card area moves, and it follows the finger 1:1 while held. Position is
+ * committed to [PosterState] on release, keyed by the song's video id.
+ */
+@Composable
+private fun PosterCardDragTarget(
+    song: Song,
+    cover: Bitmap?,
+    place: CardPlacement,
+    visualScale: Float,
+    committed: Pair<Float, Float>,
+    onCommit: (Pair<Float, Float>) -> Unit,
+    onInteractingChange: (Boolean) -> Unit,
+    maxWidth: Dp,
+    maxHeight: Dp,
+) {
+    var dragOffset by remember(song.videoId) { mutableStateOf(0f to 0f) }
+    var dragging by remember(song.videoId) { mutableStateOf(false) }
+    val shown = if (dragging) {
+        (committed.first + dragOffset.first) to (committed.second + dragOffset.second)
+    } else {
+        committed
+    }
+    val cardW = maxWidth * 0.27f * visualScale
+    val cardH = cardW * 1.36f
+    Box(
+        Modifier
+            .offset(
+                x = maxWidth * (place.x + shown.first) - cardW / 2,
+                y = maxHeight * (place.y + shown.second) - cardH / 2,
+            )
+            .size(cardW, cardH)
+            .zIndex(if (dragging) 1f else 0f)
+            .rotate(place.rotation)
+            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(16.dp))
+                else Modifier,
+            )
+            .pointerInput(song.videoId, committed, maxWidth, maxHeight) {
+                detectDragGestures(
+                    onDragStart = {
+                        dragging = true
+                        dragOffset = 0f to 0f
+                        onInteractingChange(true)
+                    },
+                    onDrag = { change, amount ->
+                        // Consumed, so nothing behind the preview (a parent
+                        // scroll, a tap guard) can take the gesture over.
+                        change.consume()
+                        dragOffset = (dragOffset.first + amount.x / density / maxWidth.value) to
+                            (dragOffset.second + amount.y / density / maxHeight.value)
+                    },
+                    onDragEnd = {
+                        onCommit(
+                            (committed.first + dragOffset.first) to
+                                (committed.second + dragOffset.second),
+                        )
+                        dragging = false
+                        dragOffset = 0f to 0f
+                        onInteractingChange(false)
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragOffset = 0f to 0f
+                        onInteractingChange(false)
+                    },
+                )
+            },
+    ) {
+        // Transparent until held: the rendered poster already draws the card,
+        // this only becomes the ghost that follows the finger.
+        if (dragging) {
+            if (cover != null) {
+                Image(
+                    bitmap = cover.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(Color.DarkGray))
+            }
+        }
+    }
+}
+
+/** The drag targets for every card on the poster, drawn over the preview. */
+@Composable
+private fun PosterCardDragLayer(
+    songs: List<Song>,
+    covers: List<Bitmap?>,
+    placements: List<CardPlacement>,
+    offsets: Map<String, Pair<Float, Float>>,
+    onOffsetsChange: (Map<String, Pair<Float, Float>>) -> Unit,
+    onInteractingChange: (Boolean) -> Unit,
+    perspective: Float,
+    maxWidth: Dp,
+    maxHeight: Dp,
+) {
+    songs.forEachIndexed { index, song ->
+        val place = placements.getOrNull(index) ?: return@forEachIndexed
+        PosterCardDragTarget(
+            song = song,
+            cover = covers.getOrNull(index),
+            place = place,
+            // The renderer scales the card by the perspective too; matching it
+            // keeps the ghost exactly over the card it is dragging.
+            visualScale = place.scale * (0.9f + perspective / 100f * 0.2f),
+            committed = offsets[song.videoId] ?: (0f to 0f),
+            onCommit = { offset -> onOffsetsChange(offsets + (song.videoId to offset)) },
+            onInteractingChange = onInteractingChange,
+            maxWidth = maxWidth,
+            maxHeight = maxHeight,
         )
     }
+}
+
+/**
+ * One text layer over the preview: drag moves it, and the round handle above a
+ * selected layer rotates it. Both follow the finger and commit on release, so
+ * the bitmap preview is only re-rendered once per gesture.
+ */
+@Composable
+private fun PosterTextLayer(
+    layer: PosterText,
+    selected: Boolean,
+    maxWidth: Dp,
+    maxHeight: Dp,
+    onSelect: () -> Unit,
+    onChange: (PosterText) -> Unit,
+    onInteractingChange: (Boolean) -> Unit,
+) {
+    var dragOffset by remember(layer.id) { mutableStateOf(0f to 0f) }
+    var dragRotation by remember(layer.id) { mutableFloatStateOf(0f) }
+    var dragging by remember(layer.id) { mutableStateOf(false) }
+    val x = (layer.x + if (dragging) dragOffset.first / maxWidth.value else 0f).coerceIn(0f, 1f)
+    val y = (layer.y + if (dragging) dragOffset.second / maxHeight.value else 0f).coerceIn(0f, 1f)
+    val rotation = layer.rotation + if (dragging) dragRotation else 0f
+    val overlayWidth = (maxWidth.value * 0.55f).coerceIn(110f, 240f).dp
+    val textFrameHeight = 36.dp
+    // Room above the text for the rotation handle, so the handle stays inside
+    // the hit area's bounds and can actually receive touches.
+    val handleRoom = 30.dp
+    Box(
+        Modifier
+            .offset(
+                x = maxWidth * x - overlayWidth / 2,
+                y = maxHeight * y - textFrameHeight / 2 - handleRoom,
+            )
+            .size(overlayWidth, textFrameHeight + handleRoom)
+            .rotate(rotation)
+            // A tap selects the layer without starting a drag.
+            .pointerInput(layer.id) {
+                detectTapGestures(onPress = { onSelect() })
+            }
+            .pointerInput(layer.id, layer.x, layer.y, maxWidth, maxHeight) {
+                detectDragGestures(
+                    onDragStart = {
+                        dragging = true
+                        dragOffset = 0f to 0f
+                        onSelect()
+                        onInteractingChange(true)
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragOffset = (dragOffset.first + amount.x / density) to
+                            (dragOffset.second + amount.y / density)
+                    },
+                    onDragEnd = {
+                        onChange(
+                            layer.copy(
+                                x = (layer.x + dragOffset.first / maxWidth.value).coerceIn(0f, 1f),
+                                y = (layer.y + dragOffset.second / maxHeight.value).coerceIn(0f, 1f),
+                            ),
+                        )
+                        dragging = false
+                        dragOffset = 0f to 0f
+                        onInteractingChange(false)
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragOffset = 0f to 0f
+                        onInteractingChange(false)
+                    },
+                )
+            },
+    ) {
+        if (selected) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .zIndex(2f)
+                    .pointerInput(layer.id, layer.rotation) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                dragRotation = 0f
+                                onInteractingChange(true)
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragRotation += amount.x * 0.6f
+                            },
+                            onDragEnd = {
+                                onChange(layer.copy(rotation = normalizeRotation(layer.rotation + dragRotation)))
+                                dragging = false
+                                dragRotation = 0f
+                                onInteractingChange(false)
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragRotation = 0f
+                                onInteractingChange(false)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    SfIcons.Cached,
+                    contentDescription = "Putar teks",
+                    tint = Color.Black,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+        // The text's own frame, at the bottom of the hit area.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(textFrameHeight)
+                .then(
+                    if (selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                    else Modifier,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            // The poster itself already draws the text; this copy appears only
+            // while the layer is held, following the finger like the card ghost.
+            if (dragging) {
+                Text(
+                    text = layer.text.ifBlank { "Teks" },
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Wraps any angle into the -180..180 range the text controls use. */
+private fun normalizeRotation(degrees: Float): Float {
+    var value = degrees % 360f
+    if (value > 180f) value -= 360f
+    if (value < -180f) value += 360f
+    return value
 }
 
 @Composable
@@ -936,24 +1258,78 @@ private fun EffectTab(state: PosterState, onChange: (PosterState) -> Unit) {
 }
 
 @Composable
-private fun TextTab(state: PosterState, onChange: (PosterState) -> Unit) {
-    PosterChip("+ Tambah teks", false, { onChange(state.copy(texts = state.texts + "Teks baru")) })
+private fun TextTab(
+    state: PosterState,
+    onChange: (PosterState) -> Unit,
+    selectedTextId: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    val nextId = (state.texts.maxOfOrNull { it.id } ?: 0) + 1
+    PosterChip(
+        label = "+ Tambah teks",
+        selected = false,
+        onClick = {
+            if (state.texts.size < PosterState.MAX_TEXTS) {
+                val layer = PosterText(id = nextId, text = "Teks baru")
+                onChange(state.copy(texts = state.texts + layer))
+                onSelect(layer.id)
+            }
+        },
+        enabled = state.texts.size < PosterState.MAX_TEXTS,
+        icon = { Icon(SfIcons.Add, null, modifier = Modifier.size(16.dp)) },
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "Geser teks di pratinjau untuk memindahkannya. Ketuk teks, lalu tarik pegangan bundar di atasnya untuk memutar.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(Modifier.height(12.dp))
-    state.texts.forEachIndexed { index, text ->
+    state.texts.forEach { layer ->
+        val selected = selectedTextId == layer.id
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = text,
+                value = layer.text,
                 onValueChange = { value ->
-                    onChange(state.copy(texts = state.texts.toMutableList().also { it[index] = value }))
+                    onChange(
+                        state.copy(
+                            texts = state.texts.map {
+                                if (it.id == layer.id) it.copy(text = value) else it
+                            },
+                        ),
+                    )
                 },
-                modifier = Modifier.weight(1f),
+                colors = posterFieldColors(),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (it.isFocused) onSelect(layer.id) },
                 singleLine = true,
             )
             IconButton(onClick = {
-                onChange(state.copy(texts = state.texts.filterIndexed { i, _ -> i != index }))
+                onChange(state.copy(texts = state.texts.filterNot { it.id == layer.id }))
+                if (selected) onSelect(null)
             }) {
-                Icon(Icons.Rounded.Add, contentDescription = "Hapus", modifier = Modifier.size(20.dp))
+                Icon(SfIcons.DeleteSweep, contentDescription = "Hapus teks", modifier = Modifier.size(20.dp))
             }
+        }
+        if (selected) {
+            SliderRow(
+                icon = SfIcons.Cached,
+                title = "Rotasi",
+                value = "${layer.rotation.roundToInt()}°",
+                sliderValue = layer.rotation,
+                onSliderValue = { degrees ->
+                    onChange(
+                        state.copy(
+                            texts = state.texts.map {
+                                if (it.id == layer.id) it.copy(rotation = degrees) else it
+                            },
+                        ),
+                    )
+                },
+                valueRange = -180f..180f,
+                steps = 0,
+            )
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -963,16 +1339,17 @@ private fun TextTab(state: PosterState, onChange: (PosterState) -> Unit) {
 private fun StickerTab(state: PosterState, onChange: (PosterState) -> Unit) {
     Text("${state.stickers.size} dari ${PosterState.MAX_STICKERS}", style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(10.dp))
+    val canAddSticker = state.stickers.size < PosterState.MAX_STICKERS
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PosterChip("Burung", false, {
-            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Burung"))
-        })
+            onChange(state.copy(stickers = state.stickers + "Burung"))
+        }, enabled = canAddSticker)
         PosterChip("Kilau", false, {
-            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Kilau"))
-        }, icon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp)) })
+            onChange(state.copy(stickers = state.stickers + "Kilau"))
+        }, enabled = canAddSticker, icon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp)) })
         PosterChip("+ Tambah stiker", false, {
-            if (state.stickers.size < PosterState.MAX_STICKERS) onChange(state.copy(stickers = state.stickers + "Kilau"))
-        })
+            onChange(state.copy(stickers = state.stickers + "Kilau"))
+        }, enabled = canAddSticker)
     }
     Spacer(Modifier.height(16.dp))
     Text("Stiker kamu", style = MaterialTheme.typography.titleMedium)

@@ -65,6 +65,22 @@ enum class ShareQuality(val label: String) { HD720("720p"), Q2K("2K") }
 data class CardPlacement(val x: Float, val y: Float, val rotation: Float, val scale: Float)
 
 /**
+ * One line of text the user placed on the poster.
+ *
+ * [x] and [y] are the anchor as fractions of the poster (0..1), so the same
+ * layer lands in the same spot at preview size, video size and export size.
+ * [rotation] is degrees clockwise around that anchor. Kept in [PosterState]
+ * so the Compose preview and the Canvas renderer draw from one source.
+ */
+data class PosterText(
+    val id: Int,
+    val text: String,
+    val x: Float = 0.5f,
+    val y: Float = 0.5f,
+    val rotation: Float = 0f,
+)
+
+/**
  * A soft orbit around the middle, deterministic per seed so "Acak desain"
  * changes the picture and a redraw does not.
  */
@@ -161,8 +177,12 @@ data class PosterState(
     val light: PosterLight = PosterLight.AUTO,
     val arrangement: PosterArrangement = PosterArrangement.ORBIT,
     val cardSeed: Int = 7,
-    /** Where the user dragged each card, as fractions of the poster. */
-    val cardOffsets: Map<Int, Pair<Float, Float>> = emptyMap(),
+    /**
+     * Where the user dragged each card, keyed by the song's video id (not its
+     * index, so reordering the pick keeps every card where it was put), as
+     * fractions of the poster.
+     */
+    val cardOffsets: Map<String, Pair<Float, Float>> = emptyMap(),
     val glass: GlassStyle = GlassStyle.SMOKE,
     val perspective: Float = 50f,
     val thickness: Float = 40f,
@@ -181,7 +201,8 @@ data class PosterState(
     val color: PosterColor = PosterColor.ORIGINAL,
     val keyLight: Float = 30f,
     val glow: Float = 15f,
-    val texts: List<String> = emptyList(),
+    /** Text layers, each with its own position and rotation. */
+    val texts: List<PosterText> = emptyList(),
     val stickers: List<String> = emptyList(),
     val format: PosterFormat = PosterFormat.PNG,
 ) {
@@ -196,7 +217,13 @@ data class PosterState(
         vignette = vignette.coerceIn(0f, 100f),
         keyLight = keyLight.coerceIn(0f, 100f),
         glow = glow.coerceIn(0f, 100f),
-        texts = texts.take(8),
+        texts = texts.take(MAX_TEXTS).map {
+            it.copy(
+                x = it.x.coerceIn(0f, 1f),
+                y = it.y.coerceIn(0f, 1f),
+                rotation = it.rotation % 360f,
+            )
+        },
         stickers = stickers.take(MAX_STICKERS),
     )
 
@@ -210,5 +237,6 @@ data class PosterState(
     companion object {
         const val MAX_STICKERS = 30
         const val MAX_SONGS = 5
+        const val MAX_TEXTS = 8
     }
 }

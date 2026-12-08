@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,13 +55,19 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.ReplayPeriod
+import com.music.bitchord.data.stats.ReplaySummary
 import com.music.bitchord.data.stats.StreakStatus
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
@@ -94,6 +101,11 @@ fun StreakScreen(
     val progress = if (next == null) 1f else (streak.current.toFloat() / next.minDays).coerceIn(0f, 1f)
     var showTiers by remember { mutableStateOf(false) }
     val showOnHome by AppSettings.showStreakOnHome.collectAsStateWithLifecycle()
+    // The most played songs, artists and albums, from the same history the
+    // Replay reads. Loaded once per visit; the screen is a summary, not a chart.
+    val summary by produceState<ReplaySummary?>(null) {
+        value = runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }.getOrNull()
+    }
 
     fun share() {
         scope.launch {
@@ -111,6 +123,14 @@ fun StreakScreen(
             .padding(contentPadding)
             .padding(horizontal = 20.dp),
     ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                },
+        ) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             shape = RoundedCornerShape(24.dp),
@@ -197,25 +217,10 @@ fun StreakScreen(
                 }
             }
         }
+        }
 
-        Spacer(Modifier.height(20.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .drawWithContent {
-                    layer.record { this@drawWithContent.drawContent() }
-                    drawLayer(layer)
-                },
-        ) {
-            StreakShareCard(streak = streak, tier = tier, next = next)
-        }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = ::share,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Bagikan kartu streak")
-        }
+        Spacer(Modifier.height(22.dp))
+        MostPlayed(summary)
         Spacer(Modifier.height(36.dp))
     }
 
@@ -259,6 +264,126 @@ fun StreakScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/** One row of a most-played list. */
+private data class ChartItem(
+    val title: String,
+    val subtitle: String?,
+    val art: String?,
+    val plays: Int,
+)
+
+/**
+ * What the listener keeps coming back to: their most played songs, artists and
+ * albums. Read from the same stored history as Replay, all-time, so the page
+ * says something about them even on a day the streak itself is broken.
+ */
+@Composable
+private fun MostPlayed(summary: ReplaySummary?) {
+    Text(
+        text = "Sering diputar",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onBackground,
+    )
+    Text(
+        text = "Dari riwayat mendengarkan di perangkat ini.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(6.dp))
+    if (summary == null) {
+        Text(
+            text = "Menghitung riwayat…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val songs = summary.songs.take(3).map {
+        ChartItem(it.song.title, it.song.artist, it.song.thumbnailUrl, it.plays)
+    }
+    val artists = summary.artists.take(3).map {
+        ChartItem(it.title, null, it.artworkUrl, it.plays)
+    }
+    val albums = summary.albums.take(3).map {
+        ChartItem(it.title, it.subtitle, it.artworkUrl, it.plays)
+    }
+    if (songs.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
+        Text(
+            text = "Belum ada riwayat mendengarkan.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    ChartCard("Lagu tersering", songs)
+    ChartCard("Artis tersering", artists, circular = true)
+    ChartCard("Album tersering", albums)
+}
+
+@Composable
+private fun ChartCard(title: String, items: List<ChartItem>, circular: Boolean = false) {
+    if (items.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            items.forEach { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = item.art,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(if (circular) CircleShape else RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surface),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        item.subtitle?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${item.plays}×",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

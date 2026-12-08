@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,6 +72,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -157,6 +159,8 @@ internal fun MixViewPopup(
     visible: Boolean,
     /** False once the blend has finished: the popup stays up on its last frame, without a playhead. */
     live: Boolean,
+    /** Shown under the decks while a first plan is still on its way. */
+    waitingMessage: String? = null,
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -223,6 +227,15 @@ internal fun MixViewPopup(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 MixViewContent(view ?: PlaceholderView, progress, live)
+                if (waitingMessage != null) {
+                    Text(
+                        text = waitingMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
     }
@@ -798,7 +811,7 @@ object MixViewRequest {
 }
 
 /** How long the popup waits on a first plan before saying there is nothing to show. */
-private const val PREVIEW_WAIT_MS = 2_500L
+private const val PREVIEW_WAIT_MS = 6_000L
 
 /**
  * Shows [MixViewPopup] while [MixViewRequest] asks for it: the blend in flight
@@ -842,16 +855,19 @@ internal fun MixViewOverlay(hazeState: HazeState) {
             currentPreview != null -> held = currentPreview
         }
     }
-    // Nothing to show after all: no next track, a party, a video — anything
-    // that plans no transition. Said, rather than a skeleton left up forever.
+    // Nothing to show after a while: no next track, a party, a video, or a
+    // plan the analyser has not finished. Say so in place instead of closing
+    // the popup under the reader's hand (which read as "the graph never
+    // appeared"); a plan that lands late still replaces it.
     val unavailable = stringResource(Res.string.automix_overview_unavailable)
-    LaunchedEffect(open, held == null) {
-        if (!open || held != null) return@LaunchedEffect
-        delay(PREVIEW_WAIT_MS)
-        if (MixViewRequest.open && held == null) {
-            MixViewRequest.open = false
-            PlayerPlatform.host.showMessage(unavailable)
+    var waitExpired by remember { mutableStateOf(false) }
+    LaunchedEffect(open, held) {
+        if (!open || held != null) {
+            waitExpired = false
+            return@LaunchedEffect
         }
+        delay(PREVIEW_WAIT_MS)
+        if (MixViewRequest.open && held == null) waitExpired = true
     }
     PlayerBackHandler(enabled = open) { MixViewRequest.open = false }
     if (!open && held == null) return
@@ -859,6 +875,7 @@ internal fun MixViewOverlay(hazeState: HazeState) {
         view = held,
         visible = open,
         live = currentBlend != null,
+        waitingMessage = unavailable.takeIf { waitExpired && held == null },
         hazeState = hazeState,
         onDismiss = { MixViewRequest.open = false },
     )

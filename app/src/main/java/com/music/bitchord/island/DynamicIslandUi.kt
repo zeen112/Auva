@@ -282,24 +282,6 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 song != null -> 1
                 else -> 0
             }
-            if (expanded && song != null) {
-                // The expanded window is a fixed strip (see the service);
-                // this transparent catcher fills it so a tap beside the
-                // card collapses it instead of dying on the overlay. It
-                // exists only while expanded, so the collapsed window keeps
-                // wrapping the pill and never blocks the screen.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height((300 * size).dp)
-                        .pointerInput(expanded) {
-                            detectTapGestures(onTap = {
-                                expanded = false
-                                host.onExpandedChanged(false)
-                            })
-                        },
-                )
-            }
             Box(
                 Modifier
                     .width(surfaceWidth)

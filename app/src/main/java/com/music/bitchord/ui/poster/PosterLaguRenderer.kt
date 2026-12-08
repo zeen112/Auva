@@ -23,6 +23,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.youTubeThumbnailFallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -31,8 +32,17 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** One song as the poster draws it: its words, its sleeve, and how long it runs. */
-data class PosterSong(val title: String, val artist: String, val cover: Bitmap?, val durationMs: Long)
+/**
+ * One song as the poster draws it: its id (which keys the user's card
+ * offsets), its words, its sleeve, and how long it runs.
+ */
+data class PosterSong(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val cover: Bitmap?,
+    val durationMs: Long,
+)
 
 /** Everything a frame needs, with the expensive decoding already done. */
 data class PosterArtwork(
@@ -63,10 +73,19 @@ private object PosterBitmapCache {
     fun cover(context: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
         synchronized(this) {
-            if (covers.containsKey(url)) return covers[url]
+            covers[url]?.let { return it }
         }
-        val loaded = loadBitmap(context, url.artworkAt(CARD_ART_PX))
-        synchronized(this) { covers[url] = loaded }
+        // artworkAt upgrades a YouTube thumbnail to a rendition old or
+        // low-resolution uploads don't have (maxresdefault answers 404 for
+        // those), so fall back to the copy every video has, then to the URL
+        // exactly as it came before giving up.
+        val sized = url.artworkAt(CARD_ART_PX)
+        val loaded = loadBitmap(context, sized)
+            ?: youTubeThumbnailFallback(sized)?.let { loadBitmap(context, it) }
+            ?: if (sized != url) loadBitmap(context, url) else null
+        // Only successes are cached: a cover that failed because the network
+        // was down is retried the next time the poster is built.
+        if (loaded != null) synchronized(this) { covers[url] = loaded }
         return loaded
     }
 
@@ -93,10 +112,11 @@ suspend fun preparePosterArtwork(
     }
     val posters = songs.take(PosterState.MAX_SONGS).map { song ->
         PosterSong(
-            song.title,
-            song.artist,
-            PosterBitmapCache.cover(context, song.thumbnailUrl),
-            parseDurationMs(song.durationText) ?: 210_000L,
+            id = song.videoId,
+            title = song.title,
+            artist = song.artist,
+            cover = PosterBitmapCache.cover(context, song.thumbnailUrl),
+            durationMs = parseDurationMs(song.durationText) ?: 210_000L,
         )
     }
     val person = photo?.let { decoded ->
@@ -318,7 +338,7 @@ private fun drawCards(
     songs.forEachIndexed { index, song ->
         val place = placements.getOrNull(index) ?: return@forEachIndexed
         val (dx, dy) = if (moving) orbitOffset(index, seconds) else 0f to 0f
-        val manual = state.cardOffsets[index] ?: (0f to 0f)
+        val manual = state.cardOffsets[song.id] ?: (0f to 0f)
         val cx = (place.x + dx + manual.first) * width
         val cy = (place.y + dy + manual.second) * height
         val scale = place.scale * (0.9f + state.perspective / 100f * 0.2f)
@@ -485,13 +505,18 @@ private fun drawTexts(canvas: Canvas, artwork: PosterArtwork, width: Int, height
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textSize = width * 0.06f
+        textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         setShadowLayer(8f, 0f, 3f, Color.BLACK)
     }
-    var y = height * 0.78f
-    state.texts.forEach { text ->
-        canvas.drawText(text, width * 0.08f, y, paint)
-        y += paint.textSize * 1.25f
+    state.texts.forEach { layer ->
+        val cx = layer.x * width
+        // The layer's y is the middle of the line, the paint's is its baseline.
+        val cy = layer.y * height + paint.textSize * 0.35f
+        canvas.save()
+        canvas.rotate(layer.rotation, cx, cy)
+        canvas.drawText(layer.text.ifBlank { " " }, cx, cy, paint)
+        canvas.restore()
     }
 }
 

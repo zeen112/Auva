@@ -442,7 +442,6 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.music.bitchord.island.IslandAppState.appOpen.value = true
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -559,11 +558,18 @@ class MainActivity : AppCompatActivity() {
         MusicLink.consume(intent)
     }
 
-    override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) {
-            com.music.bitchord.island.IslandAppState.appOpen.value = false
-        }
-        super.onDestroy()
+    override fun onStart() {
+        super.onStart()
+        com.music.bitchord.island.IslandAppState.appOpen.value = true
+    }
+
+    override fun onStop() {
+        // The app is no longer on screen (home, another app, recents): the
+        // island belongs to everything *else*, so it comes back now. Tied to
+        // the lifecycle rather than onDestroy, which never runs when the task
+        // is merely backgrounded and left the island hidden everywhere.
+        com.music.bitchord.island.IslandAppState.appOpen.value = false
+        super.onStop()
     }
 }
 
