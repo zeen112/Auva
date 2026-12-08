@@ -1527,8 +1527,10 @@ class CrossfadeController(
         fadeEndMs = endMs
         smartFadeActive = smart
         incomingCueTimeMs = cueTimeMs.coerceAtLeast(0L)
-        incomingPlaybackRate = playbackRate
-        outgoingPlaybackRate = outgoingRate
+        // Keep the stretch musical: the planner may ask for a wide ratio,
+        // but past a few percent the pitch shift is what the listener hears.
+        incomingPlaybackRate = playbackRate.coerceIn(0.97, 1.06)
+        outgoingPlaybackRate = outgoingRate.coerceIn(1.0, 1.05)
         rampSteps = if (beatMs > 0L) rampStepsFor(outgoingRate) else 0
         rampStepMs = beatMs
         rampStartMs = endMs - fade - rampSteps * beatMs

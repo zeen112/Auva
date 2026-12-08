@@ -157,7 +157,7 @@ fun PosterLaguScreen(
         }
     }
 
-    val chosen = remember(songs) { songs.take(PosterState.MAX_SONGS) }
+    val chosen = remember(songs) { songs.distinctBy { it.videoId } }
     var picked by remember { mutableStateOf(listOfNotNull(chosen.firstOrNull())) }
     val selected: Set<String> = picked.map { it.videoId }.toSet()
     fun togglePick(song: Song) {

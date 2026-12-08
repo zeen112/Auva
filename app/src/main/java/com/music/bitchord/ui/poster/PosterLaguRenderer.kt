@@ -20,7 +20,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import android.net.Uri
 import com.music.bitchord.R
+import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.artworkAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -45,6 +47,37 @@ data class PosterArtwork(
 
 private const val MAX_DECODE = 2048
 
+/**
+ * Decoded sleeves and subject cutouts, keyed so editing the poster reuses
+ * them instead of re-downloading covers and re-running segmentation on
+ * every change (which is what made the preview blink and lag).
+ */
+private object PosterBitmapCache {
+    private val covers = object : LinkedHashMap<String, Bitmap?>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap?>) = size > 64
+    }
+    private val cutouts = object : LinkedHashMap<String, Bitmap?>(4, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap?>) = size > 4
+    }
+
+    fun cover(context: Context, url: String?): Bitmap? {
+        if (url.isNullOrBlank()) return null
+        synchronized(this) {
+            if (covers.containsKey(url)) return covers[url]
+        }
+        val loaded = loadBitmap(context, url.artworkAt(CARD_ART_PX))
+        synchronized(this) { covers[url] = loaded }
+        return loaded
+    }
+
+    fun cutout(key: String): Bitmap? = synchronized(this) { cutouts[key] }
+
+    fun putCutout(key: String, bitmap: Bitmap?) {
+        synchronized(this) { cutouts[key] = bitmap }
+    }
+}
+
+
 /** Loads the photo (or the video's first frame) and every sleeve once. */
 suspend fun preparePosterArtwork(
     context: Context,
@@ -62,11 +95,18 @@ suspend fun preparePosterArtwork(
         PosterSong(
             song.title,
             song.artist,
-            loadBitmap(context, song.thumbnailUrl),
+            PosterBitmapCache.cover(context, song.thumbnailUrl),
             parseDurationMs(song.durationText) ?: 210_000L,
         )
     }
-    val person = photo?.let { PersonSegmenter.cutout(context, it) }
+    val person = photo?.let { decoded ->
+        val key = (photoUri ?: videoUri)?.toString() ?: "photo-${decoded.width}x${decoded.height}"
+        PosterBitmapCache.cutout(key) ?: run {
+            val cut = PersonSegmenter.cutout(context, decoded)
+            if (cut != null) PosterBitmapCache.putCutout(key, cut)
+            cut
+        }
+    }
     val appIcon = ContextCompat.getDrawable(context, R.drawable.ic_notification_logo)
         ?.toBitmap(width = 96, height = 96)
     PosterArtwork(photo, person, posters, appIcon, state)
@@ -78,7 +118,16 @@ private fun loadBitmap(context: Context, source: String?): Bitmap? {
         val bytes = if (source.startsWith("content://") || source.startsWith("file://")) {
             context.contentResolver.openInputStream(Uri.parse(source))?.use { it.readBytes() }
         } else {
-            URL(source).openStream().use { it.readBytes() }
+            val request = okhttp3.Request.Builder()
+                .url(source)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36",
+                )
+                .build()
+            com.music.bitchord.data.Http.client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) null else response.body?.bytes()
+            }
         } ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -177,9 +226,9 @@ private fun drawBackground(canvas: Canvas, artwork: PosterArtwork, width: Int, h
     val state = artwork.state
     val firstCover = artwork.songs.firstOrNull()?.cover
     when (state.background) {
-        BackgroundMode.ORIGINAL -> artwork.photo?.let {
-            canvas.drawBitmap(it, null, centerCrop(it, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
-        }
+        // The photo itself is Layer 1 in this mode and is drawn by drawPhoto
+        // with the user's pan/zoom/mirror; drawing it here too doubled it.
+        BackgroundMode.ORIGINAL -> Unit
         BackgroundMode.BLURRED_COVER -> {
             val cover = firstCover ?: artwork.photo
             if (cover != null) canvas.drawBitmap(cover, null, centerCrop(cover, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -201,26 +250,6 @@ private fun drawBackground(canvas: Canvas, artwork: PosterArtwork, width: Int, h
             val a = averageColor(firstCover ?: artwork.photo) ?: Color.DKGRAY
             canvas.drawColor(a)
         }
-    }
-    // The person stays in front: a feathered centre keeps the subject while
-    // the new ground shows around it. Real segmentation would be better, but
-    // this keeps the promise without hiding anyone.
-    if (state.background != BackgroundMode.ORIGINAL && artwork.photo != null) {
-        val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val layerCanvas = Canvas(layer)
-        layerCanvas.drawBitmap(artwork.photo, null, centerCrop(artwork.photo, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
-        val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                width / 2f, height * 0.58f, min(width, height) * 0.52f,
-                intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
-                floatArrayOf(0f, 0.58f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-        }
-        layerCanvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), mask)
-        canvas.drawBitmap(layer, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        layer.recycle()
     }
 }
 

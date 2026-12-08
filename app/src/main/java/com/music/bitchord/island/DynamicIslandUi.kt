@@ -256,19 +256,27 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         )
         Box(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .graphicsLayer(alpha = opacity)
-                .pointerInput(expanded) {
-                    detectTapGestures(onTap = {
-                        if (expanded) {
-                            expanded = false
-                            host.onExpandedChanged(false)
-                        }
-                    })
-                }
+                .then(if (expanded) Modifier.height((300 * size).dp) else Modifier)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.TopCenter,
         ) {
+            // While expanded, the window strip around the card is a tap
+            // target that collapses it; collapsed, the window wraps the pill
+            // and nothing extra is ever in the way.
+            if (expanded) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(expanded) {
+                            detectTapGestures(onTap = {
+                                expanded = false
+                                host.onExpandedChanged(false)
+                            })
+                        },
+                )
+            }
             val scene = when {
                 expanded && song != null -> 2
                 song != null -> 1

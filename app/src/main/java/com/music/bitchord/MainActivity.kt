@@ -3921,7 +3921,6 @@ private fun BitChordApp(
                     com.music.bitchord.ui.components.ListeningStreak(it.current, it.longest)
                 }.takeIf { it.current > 0 && showStreakOnHome },
                 onOpenStreak = { navigator.push(AppRoute.Streak) },
-                onOpenMix = { navigator.push(AppRoute.Mix) },
                 onPlayShelf = { items ->
                     val songs = items.mapNotNull(shelfSong)
                     if (songs.isNotEmpty()) {
