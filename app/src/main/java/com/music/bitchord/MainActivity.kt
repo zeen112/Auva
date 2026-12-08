@@ -3453,6 +3453,24 @@ private fun BitChordApp(
             StreakScreen(
                 streak = listeningStreak,
                 contentPadding = listPadding,
+                onOpenReplay = { navigator.push(AppRoute.Replay) },
+                onPlaySong = { song ->
+                    playRadio(song, QueueSource("Statistik", PlaybackSourceType.REPLAY))
+                },
+                onPlayAll = { songs ->
+                    if (songs.isNotEmpty()) {
+                        playFrom(songs, 0, QueueSource("Sering diputar", PlaybackSourceType.REPLAY))
+                    }
+                },
+                onOpenArtist = { id, name ->
+                    openByName(id, name, null, BrowseType.ARTIST)
+                },
+                onOpenAlbum = { id, title, artist, art ->
+                    openByName(id, title, artist, BrowseType.ALBUM, art)
+                },
+                onOpenPlaylist = { id, title ->
+                    openByName(id, title, null, BrowseType.PLAYLIST)
+                },
             )
         } else if (pageRoute == AppRoute.Replay) {
             ReplayScreen(

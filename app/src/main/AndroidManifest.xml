@@ -18,6 +18,7 @@
       front. Without it the island simply stays off — see DynamicIslandService.
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
          this, so granting it doesn't override a user who turned buzzing off. -->
@@ -649,6 +650,16 @@
             android:name=".island.DynamicIslandService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Brings the island back after a reboot (it was never declared
+             before, so the receiver was dead code). -->
+        <receiver
+            android:name=".island.DynamicIslandBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           Commands from the Auva watch app (wearos/). Exported because Play

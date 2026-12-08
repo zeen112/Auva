@@ -85,7 +85,11 @@ private object PosterBitmapCache {
             ?: if (sized != url) loadBitmap(context, url) else null
         // Only successes are cached: a cover that failed because the network
         // was down is retried the next time the poster is built.
-        if (loaded != null) synchronized(this) { covers[url] = loaded }
+        if (loaded == null) {
+            android.util.Log.w("AuvaPoster", "cover failed for $url")
+        } else {
+            synchronized(this) { covers[url] = loaded }
+        }
         return loaded
     }
 
@@ -277,24 +281,46 @@ private fun drawPhoto(canvas: Canvas, artwork: PosterArtwork, width: Int, height
     val state = artwork.state
     val photo = artwork.photo ?: return
     if (state.background != BackgroundMode.ORIGINAL) return
-    val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
-    val target = if (state.fillScreen) centerCrop(photo, width, height) else centerInside(photo, width, height)
     // Buram is a real downscale-and-back-up blur, not a scrim: the small
-    // copy is filtered back up by the same matrix, so the whole photo
+    // copy is filtered back up by the same transform, so the whole photo
     // softens together instead of just getting darker.
     val source = if (state.blur > 0f) blurredCopy(photo, state.blur) else photo
-    val matrix = Matrix().apply {
-        postScale(
-            target.width() / source.width * (state.scale / 100f) * zoom,
-            target.height() / source.height * (state.scale / 100f) * zoom,
-            width / 2f, height / 2f,
-        )
-        postTranslate(state.offsetX / 100f * width, state.offsetY / 100f * height)
-        if (state.rotation != 0f) postRotate(state.rotation, width / 2f, height / 2f)
-        if (state.mirror) postScale(-1f, 1f, width / 2f, height / 2f)
-    }
-    canvas.drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+    drawTransformed(canvas, source, state, width, height, seconds, Paint(Paint.FILTER_BITMAP_FLAG))
     if (source !== photo) source.recycle()
+}
+
+/**
+ * Draws [bitmap] centred on the canvas under the user's pan/zoom/rotate/
+ * mirror. The transform is built the way a person expects it: move to the
+ * centre, apply the offset, rotate, then scale about the centre and draw
+ * the bitmap centred on the origin. (The previous Matrix scaled about the
+ * canvas centre *in bitmap coordinates*, which shifted landscape photos
+ * off-canvas and left black bands along one edge.)
+ */
+private fun drawTransformed(
+    canvas: Canvas,
+    bitmap: Bitmap,
+    state: PosterState,
+    width: Int,
+    height: Int,
+    seconds: Float,
+    paint: Paint,
+) {
+    val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
+    val target = if (state.fillScreen) centerCrop(bitmap, width, height) else centerInside(bitmap, width, height)
+    val sx = target.width() / bitmap.width * (state.scale / 100f) * zoom
+    val sy = target.height() / bitmap.height * (state.scale / 100f) * zoom
+    canvas.save()
+    canvas.translate(width / 2f, height / 2f)
+    canvas.translate(state.offsetX / 100f * width, state.offsetY / 100f * height)
+    if (state.rotation != 0f) canvas.rotate(state.rotation)
+    canvas.scale(if (state.mirror) -sx else sx, sy)
+    canvas.drawBitmap(
+        bitmap, null,
+        RectF(-bitmap.width / 2f, -bitmap.height / 2f, bitmap.width / 2f, bitmap.height / 2f),
+        paint,
+    )
+    canvas.restore()
 }
 
 /**
@@ -303,21 +329,8 @@ private fun drawPhoto(canvas: Canvas, artwork: PosterArtwork, width: Int, height
  */
 private fun drawPerson(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int, seconds: Float) {
     val person = artwork.person ?: return
-    val photo = artwork.photo ?: return
-    val state = artwork.state
-    val zoom = if (state.motion == PosterMotion.MOVE) 1f + 0.02f * sin(seconds * 0.4f) else 1f
-    val target = if (state.fillScreen) centerCrop(photo, width, height) else centerInside(photo, width, height)
-    val matrix = Matrix().apply {
-        postScale(
-            target.width() / photo.width * (state.scale / 100f) * zoom,
-            target.height() / photo.height * (state.scale / 100f) * zoom,
-            width / 2f, height / 2f,
-        )
-        postTranslate(state.offsetX / 100f * width, state.offsetY / 100f * height)
-        if (state.rotation != 0f) postRotate(state.rotation, width / 2f, height / 2f)
-        if (state.mirror) postScale(-1f, 1f, width / 2f, height / 2f)
-    }
-    canvas.drawBitmap(person, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+    if (artwork.photo == null) return
+    drawTransformed(canvas, person, artwork.state, width, height, seconds, Paint(Paint.FILTER_BITMAP_FLAG))
 }
 
 private fun drawCards(
@@ -427,20 +440,38 @@ private fun drawGlassCard(
     canvas.clipPath(coverPath)
     val cover = song.cover
     if (cover != null) {
-        canvas.drawBitmap(cover, null, centerCrop(cover, coverRect.width().toInt(), coverRect.height().toInt()), coverPaint)
+        // Centre-crop the sleeve into the cover rect: the destination is
+        // centred on the rect itself (centreCrop() centres on the canvas
+        // size it is given, which put the image up-left of the clip and
+        // mostly outside it).
+        val coverScale = max(coverRect.width() / cover.width, coverRect.height() / cover.height)
+        val dw = cover.width * coverScale
+        val dh = cover.height * coverScale
+        val dst = RectF(
+            coverRect.centerX() - dw / 2f, coverRect.centerY() - dh / 2f,
+            coverRect.centerX() + dw / 2f, coverRect.centerY() + dh / 2f,
+        )
+        canvas.drawBitmap(cover, null, dst, coverPaint)
     } else {
         canvas.drawRect(coverRect, Paint().apply { color = Color.DKGRAY })
     }
     canvas.restore()
 
+    // Light glass (bening/susu) needs dark words; dark glass needs light
+    // ones. Painting white on both made the light styles textless.
+    val onGlass = if (state.glass == GlassStyle.CLEAR || state.glass == GlassStyle.MILK) {
+        Color.rgb(18, 18, 20)
+    } else {
+        Color.WHITE
+    }
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = onGlass
         textSize = width * 0.105f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         isSubpixelText = true
     }
     val artistPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(190, 255, 255, 255)
+        color = Color.argb(190, Color.red(onGlass), Color.green(onGlass), Color.blue(onGlass))
         textSize = width * 0.085f
     }
     val textX = left + pad
@@ -456,7 +487,7 @@ private fun drawGlassCard(
     val fraction = position.toFloat() / duration
     val progressY = top + height - pad * 2.1f
     val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(200, 255, 255, 255)
+        color = Color.argb(200, Color.red(onGlass), Color.green(onGlass), Color.blue(onGlass))
         textSize = width * 0.075f
     }
     canvas.drawText(formatPosterClock(position), left + pad, progressY - pad * 0.3f, timePaint)
@@ -464,13 +495,13 @@ private fun drawGlassCard(
     canvas.drawText(remaining, left + width - pad - timePaint.measureText(remaining), progressY - pad * 0.3f, timePaint)
     val trackHeight = max(2f, width * 0.012f)
     val trackRect = RectF(left + pad, progressY, left + width - pad, progressY + trackHeight)
-    canvas.drawRoundRect(trackRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(80, 255, 255, 255) })
+    canvas.drawRoundRect(trackRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(80, Color.red(onGlass), Color.green(onGlass), Color.blue(onGlass)) })
     val fillRect = RectF(left + pad, progressY, left + pad + (width - pad * 2) * fraction, progressY + trackHeight)
-    canvas.drawRoundRect(fillRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = IslandCreamArgb })
+    canvas.drawRoundRect(fillRect, trackHeight / 2f, trackHeight / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = onGlass })
 
     // Play/pause and the little Auva mark, as on the reference cards.
     val controlY = top + height - pad
-    val play = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    val play = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = onGlass }
     val tri = Path().apply {
         moveTo(left + pad, controlY - width * 0.05f)
         lineTo(left + pad + width * 0.09f, controlY)

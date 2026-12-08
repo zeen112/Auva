@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosSwitch
+import com.music.bitchord.ui.icons.SfIcons
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.painterResource
 
 /**
@@ -77,7 +83,7 @@ fun AboutScreen(
     val cardShape = RoundedCornerShape(22.dp)
     val cardColor = MaterialTheme.colorScheme.surfaceVariant
     val abi = rememberAbiLabel()
-    var notifyOnUpdate by rememberSaveable { mutableStateOf(true) }
+    val notifyOnUpdate by AppSettings.updateNotifications.collectAsStateWithLifecycle()
 
     fun openUrl(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
@@ -167,6 +173,13 @@ fun AboutScreen(
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Icon(
+                        imageVector = SfIcons.Cloud,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "Periksa pembaruan",
                         style = MaterialTheme.typography.bodyLarge,
@@ -186,10 +199,17 @@ fun AboutScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { notifyOnUpdate = !notifyOnUpdate }
+                        .clickable { AppSettings.setUpdateNotifications(!notifyOnUpdate) }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "Beri tahu saat ada pembaruan",
                         style = MaterialTheme.typography.bodyLarge,
@@ -199,7 +219,7 @@ fun AboutScreen(
                     Spacer(Modifier.width(12.dp))
                     IosSwitch(
                         checked = notifyOnUpdate,
-                        onCheckedChange = { notifyOnUpdate = it },
+                        onCheckedChange = AppSettings::setUpdateNotifications,
                     )
                 }
             }
@@ -255,7 +275,7 @@ fun AboutScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFFF5F4F0),
                 contentColor = Color(0xFF121212),
@@ -356,19 +376,63 @@ private fun DeveloperHeroCard(modifier: Modifier = Modifier) {
                 center = haloCenter,
             )
 
-            // Cincin halo tipis di belakang kepala.
-            drawCircle(
-                color = Color(0xFFF5E6C8).copy(alpha = 0.18f),
-                radius = w * 0.24f,
-                center = haloCenter,
-                style = Stroke(width = 2.dp.toPx()),
+            // Berkas cahaya dari atas, seperti panggung di referensi.
+            val beamBrush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFF5E6C8).copy(alpha = 0.16f),
+                    Color.Transparent,
+                ),
+                startY = 0f,
+                endY = h * 0.75f,
+            )
+            listOf(0.30f, 0.50f, 0.70f).forEach { fx ->
+                val topX = w * fx
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(topX - w * 0.045f, 0f)
+                    lineTo(topX + w * 0.045f, 0f)
+                    lineTo(topX + w * 0.16f, h * 0.78f)
+                    lineTo(topX - w * 0.16f, h * 0.78f)
+                    close()
+                }
+                drawPath(path, beamBrush)
+            }
+
+            // Siluet figur lembut di tengah cahaya.
+            val figureBrush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFE8E2D8).copy(alpha = 0.85f),
+                    Color(0xFF8E887E).copy(alpha = 0.55f),
+                    Color.Transparent,
+                ),
+                startY = h * 0.30f,
+                endY = h * 0.92f,
             )
             drawCircle(
-                color = Color(0xFFF5E6C8).copy(alpha = 0.10f),
-                radius = w * 0.30f,
-                center = haloCenter,
-                style = Stroke(width = 1.dp.toPx()),
+                brush = figureBrush,
+                radius = w * 0.115f,
+                center = Offset(x = w * 0.5f, y = h * 0.44f),
             )
+            drawOval(
+                brush = figureBrush,
+                topLeft = Offset(x = w * 0.27f, y = h * 0.58f),
+                size = androidx.compose.ui.geometry.Size(w * 0.46f, h * 0.42f),
+            )
+
+            // Cincin halo tipis miring di belakang kepala.
+            withTransform({ rotate(degrees = -10f, pivot = haloCenter) }) {
+                drawOval(
+                    color = Color(0xFFF5E6C8).copy(alpha = 0.20f),
+                    topLeft = Offset(x = haloCenter.x - w * 0.30f, y = haloCenter.y - w * 0.085f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.60f, w * 0.17f),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+                drawOval(
+                    color = Color(0xFFF5E6C8).copy(alpha = 0.10f),
+                    topLeft = Offset(x = haloCenter.x - w * 0.34f, y = haloCenter.y - w * 0.10f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.20f),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
 
             // Sorotan cahaya kecil.
             drawCircle(
@@ -437,6 +501,7 @@ private fun DeveloperHeroCard(modifier: Modifier = Modifier) {
                 .padding(end = 20.dp, bottom = 22.dp)
                 .size(72.dp)
                 .clip(CircleShape)
+                .border(1.5.dp, Color(0xFFF5F4F0).copy(alpha = 0.85f), CircleShape)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(Color(0xFF3A3632), Color(0xFF1A1918)),

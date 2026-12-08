@@ -278,6 +278,11 @@ fun SettingsScreen(
     val liquidGlassSupported = isGlassSupported()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val performanceMode by AppSettings.performanceMode.collectAsStateWithLifecycle()
+    val prewarmPlayer by AppSettings.prewarmPlayer.collectAsStateWithLifecycle()
+    val imageQualityTier by AppSettings.imageQuality.collectAsStateWithLifecycle()
+    val shareVideoQuality by AppSettings.shareVideoQuality.collectAsStateWithLifecycle()
+    val lastPerfProbe by AppSettings.lastPerfProbe.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
     val signatureApiUrl by AppSettings.signatureApiUrl.collectAsStateWithLifecycle()
@@ -557,6 +562,28 @@ fun SettingsScreen(
                         title = replayTitle,
                         subtitle = stringResource(R.string.replay_subtitle),
                         onClick = onOpenReplay,
+                    )
+                }
+                // Hidden must never mean lost: the streak card can be
+                // switched off on the streak page itself, so the way back
+                // on lives right here next to Replay too.
+                val streakHomeTitle = "Streak di Beranda"
+                row(streakHomeTitle, "streak", "beranda", "home", "replay", "api") {
+                    SettingsRow(
+                        icon = SfIcons.Star,
+                        title = streakHomeTitle,
+                        subtitle = if (showStreakOnHome) {
+                            "Kartu streak tampil di halaman utama"
+                        } else {
+                            "Kartu streak disembunyikan dari halaman utama"
+                        },
+                        trailing = {
+                            IosSwitch(
+                                checked = showStreakOnHome,
+                                onCheckedChange = AppSettings::setShowStreakOnHome,
+                            )
+                        },
+                        onClick = { AppSettings.setShowStreakOnHome(!showStreakOnHome) },
                     )
                 }
             }
@@ -1410,41 +1437,111 @@ fun SettingsScreen(
                     sdk = android.os.Build.VERSION.SDK_INT,
                 )
             }
+            var showModePicker by remember { mutableStateOf(false) }
+            var showImageQualityPicker by remember { mutableStateOf(false) }
+            var showShareQualityPicker by remember { mutableStateOf(false) }
+
+            val deviceModeKey = when (profile.level) {
+                "Maksimal" -> "MAKSIMAL"
+                "Seimbang" -> "SEIMBANG"
+                else -> "HEMAT"
+            }
+            val modeKey = performanceMode.ifBlank { deviceModeKey }
+            val modeLabel = when (modeKey) {
+                "SEIMBANG" -> "Seimbang"
+                "HEMAT" -> "Hemat"
+                "KUSTOM" -> "Kustom"
+                else -> "Maksimal"
+            }
+
+            fun applyPerformancePreset(preset: String) {
+                when (preset) {
+                    "MAKSIMAL" -> {
+                        AppSettings.setReduceDynamicBlur(false)
+                        AppSettings.setLiquidGlass(profile.glassSupported)
+                        AppSettings.setLyricsBlur(true)
+                        AppSettings.setAnimatedCanvas(profile.canvasSupported)
+                        AppSettings.setReduceAnimation(false)
+                        AppSettings.setHighPerformanceMode(profile.highRefreshSupported)
+                        AppSettings.setProgressiveBlur(profile.blurSupported)
+                        AppSettings.setDisableBlendEffects(false)
+                        AppSettings.setPrewarmPlayer(true)
+                        AppSettings.setImageQuality("TINGGI")
+                        AppSettings.setShareVideoQuality("1080p")
+                    }
+                    "SEIMBANG" -> {
+                        AppSettings.setReduceDynamicBlur(!profile.blurSupported)
+                        AppSettings.setLiquidGlass(false)
+                        AppSettings.setLyricsBlur(true)
+                        AppSettings.setAnimatedCanvas(profile.canvasSupported)
+                        AppSettings.setReduceAnimation(false)
+                        AppSettings.setHighPerformanceMode(false)
+                        AppSettings.setProgressiveBlur(false)
+                        AppSettings.setDisableBlendEffects(false)
+                        AppSettings.setPrewarmPlayer(true)
+                        AppSettings.setImageQuality("NORMAL")
+                        AppSettings.setShareVideoQuality("720p")
+                    }
+                    else -> {
+                        AppSettings.setReduceDynamicBlur(true)
+                        AppSettings.setLiquidGlass(false)
+                        AppSettings.setLyricsBlur(false)
+                        AppSettings.setAnimatedCanvas(false)
+                        AppSettings.setReduceAnimation(true)
+                        AppSettings.setHighPerformanceMode(false)
+                        AppSettings.setProgressiveBlur(false)
+                        AppSettings.setDisableBlendEffects(true)
+                        AppSettings.setPrewarmPlayer(false)
+                        AppSettings.setImageQuality("RENDAH")
+                        AppSettings.setShareVideoQuality("720p")
+                    }
+                }
+                AppSettings.setPerformanceMode(preset)
+            }
+            fun markCustom() {
+                if (performanceMode != "KUSTOM") AppSettings.setPerformanceMode("KUSTOM")
+            }
+
+            val imageQualityLabel = when (imageQualityTier) {
+                "TINGGI" -> "Tinggi"
+                "RENDAH" -> "Rendah"
+                else -> "Normal"
+            }
             val effects = listOf(
                 PerfEffect(
                     "Efek kaca (blur)", SfIcons.BlurOn,
                     active = !reduceDynamicBlur,
                     supported = profile.blurSupported,
                     recommended = profile.blurSupported,
-                    onToggle = { AppSettings.setReduceDynamicBlur(!reduceDynamicBlur) },
+                    onToggle = { markCustom(); AppSettings.setReduceDynamicBlur(!reduceDynamicBlur) },
                 ),
                 PerfEffect(
                     "Lensa kaca", SfIcons.Gradient,
                     active = liquidGlass,
                     supported = profile.glassSupported,
                     recommended = profile.glassSupported,
-                    onToggle = { AppSettings.setLiquidGlass(!liquidGlass) },
+                    onToggle = { markCustom(); AppSettings.setLiquidGlass(!liquidGlass) },
                 ),
                 PerfEffect(
                     "Blur baris lirik", SfIcons.Font,
                     active = lyricsBlur,
                     supported = true,
                     recommended = true,
-                    onToggle = { AppSettings.setLyricsBlur(!lyricsBlur) },
+                    onToggle = { markCustom(); AppSettings.setLyricsBlur(!lyricsBlur) },
                 ),
                 PerfEffect(
                     "Sampul animasi", SfIcons.PlayCircle,
                     active = animatedCanvas,
                     supported = profile.canvasSupported,
                     recommended = profile.canvasSupported,
-                    onToggle = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
+                    onToggle = { markCustom(); AppSettings.setAnimatedCanvas(!animatedCanvas) },
                 ),
                 PerfEffect(
                     "Animasi halus", SfIcons.Animation,
                     active = !reduceAnimation,
                     supported = true,
                     recommended = true,
-                    onToggle = { AppSettings.setReduceAnimation(!reduceAnimation) },
+                    onToggle = { markCustom(); AppSettings.setReduceAnimation(!reduceAnimation) },
                 ),
                 PerfEffect(
                     "Refresh rate tinggi", SfIcons.FrameRate,
@@ -1453,6 +1550,7 @@ fun SettingsScreen(
                     recommended = profile.highRefreshSupported,
                     onToggle = {
                         if (highPerformanceMode) {
+                            markCustom()
                             AppSettings.setHighPerformanceMode(false)
                         } else {
                             showPerformanceWarning = true
@@ -1460,34 +1558,35 @@ fun SettingsScreen(
                     },
                 ),
                 PerfEffect(
-                    "Blur progresif", SfIcons.BlurOn,
-                    active = progressiveBlur,
-                    supported = profile.blurSupported,
-                    recommended = profile.blurSupported,
-                    onToggle = { AppSettings.setProgressiveBlur(!progressiveBlur) },
-                ),
-                PerfEffect(
-                    "Efek campur warna", SfIcons.AutoAwesome,
-                    active = !disableBlendEffects,
-                    supported = true,
-                    recommended = true,
-                    onToggle = { AppSettings.setDisableBlendEffects(!disableBlendEffects) },
-                ),
-                PerfEffect(
                     "Kualitas gambar", SfIcons.Fullscreen,
                     active = true,
                     supported = true,
                     recommended = true,
-                    value = profile.imageQuality,
+                    value = imageQualityLabel,
+                    onValueClick = { showImageQualityPicker = true },
+                ),
+                PerfEffect(
+                    "Siapkan layar di latar", SfIcons.Performance,
+                    active = prewarmPlayer,
+                    supported = true,
+                    recommended = true,
+                    onToggle = { markCustom(); AppSettings.setPrewarmPlayer(!prewarmPlayer) },
+                ),
+                PerfEffect(
+                    "Kualitas video yang dibagikan", SfIcons.Video,
+                    active = true,
+                    supported = true,
+                    recommended = true,
+                    value = shareVideoQuality,
+                    onValueClick = { showShareQualityPicker = true },
                 ),
             )
             val activeEffects = effects.count { it.active }
-            val custom = effects.any { it.onToggle != null && it.active != it.recommended }
 
             SearchableSettingsGroup(search) {
                 row("mode performa", "performance", "efek", divided = false) {
                     PerformanceModeCard(
-                        level = profile.level,
+                        level = modeLabel,
                         active = activeEffects,
                         total = effects.size,
                         effects = effects,
@@ -1500,18 +1599,13 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = SfIcons.Performance,
                         title = modeTitle,
-                        subtitle = if (custom) "Diatur manual" else "Mengikuti kemampuan ponsel ini",
-                        value = if (custom) "Kustom" else profile.level,
-                        onClick = {
-                            AppSettings.setReduceDynamicBlur(!profile.blurSupported)
-                            AppSettings.setLiquidGlass(profile.glassSupported)
-                            AppSettings.setLyricsBlur(true)
-                            AppSettings.setAnimatedCanvas(profile.canvasSupported)
-                            AppSettings.setReduceAnimation(false)
-                            AppSettings.setHighPerformanceMode(profile.highRefreshSupported)
-                            AppSettings.setProgressiveBlur(profile.blurSupported)
-                            AppSettings.setDisableBlendEffects(false)
+                        subtitle = when {
+                            modeKey == "KUSTOM" -> "Diatur manual di bawah"
+                            performanceMode.isBlank() -> "Mengikuti kemampuan ponsel ini"
+                            else -> "Mode yang dipilih"
                         },
+                        value = modeLabel,
+                        onClick = { showModePicker = true },
                     )
                 }
                 val perfTestTitle = "Tes ponsel"
@@ -1519,38 +1613,22 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = SfIcons.Performance,
                         title = perfTestTitle,
-                        subtitle = if (perfRunning) "Menguji ponselmu…" else "Terakhir: cocok ${profile.level}, ${profile.maxRefreshRate} fps",
+                        subtitle = if (perfRunning) {
+                            "Menguji ponselmu…"
+                        } else {
+                            "Terakhir: ${lastPerfProbe.ifBlank { "cocok ${profile.level}, ${profile.maxRefreshRate} fps" }}"
+                        },
                         onClick = {
                             if (perfRunning) return@SettingsRow
                             perfRunning = true
                             perfScope.launch {
                                 perfResult = runPerformanceProbe(perfContext)
+                                val slow = perfResult?.second == true
+                                AppSettings.setLastPerfProbe(
+                                    "cocok ${if (slow) "Hemat" else "Maksimal"}, ${profile.maxRefreshRate} fps",
+                                )
                                 perfRunning = false
                             }
-                        },
-                    )
-                }
-                val autoPerfTitle = "Sesuaikan otomatis"
-                row(autoPerfTitle, "performance", "auto", "otomatis", "device") {
-                    SettingsRow(
-                        icon = SfIcons.Tune,
-                        title = autoPerfTitle,
-                        subtitle = "Aktif/nonaktifkan efek sesuai spesifikasi perangkat ini",
-                        onClick = {
-                            val low = profile.ramGb in 0.1..3.5 || profile.cores <= 4
-                            AppSettings.setReduceDynamicBlur(!profile.blurSupported || low)
-                            AppSettings.setLiquidGlass(profile.glassSupported && !low)
-                            AppSettings.setAnimatedCanvas(profile.canvasSupported && !low)
-                            AppSettings.setReduceAnimation(low)
-                            AppSettings.setHighPerformanceMode(profile.highRefreshSupported && !low)
-                            AppSettings.setProgressiveBlur(profile.blurSupported && !low)
-                            AppSettings.setDisableBlendEffects(low)
-                            perfResult = Triple(
-                                if (low) "Mode hemat diterapkan otomatis untuk perangkat ini."
-                                else "Efek yang didukung perangkat ini diaktifkan.",
-                                low,
-                                !low,
-                            )
                         },
                     )
                 }
@@ -1563,7 +1641,8 @@ fun SettingsScreen(
                             title = effect.label,
                             subtitle = when {
                                 !effect.supported -> "Tidak didukung perangkat ini"
-                                effect.value != null -> null
+                                effect.label == "Siapkan layar di latar" ->
+                                    "Pemutar dan lirik terbuka lebih cepat"
                                 else -> null
                             },
                             enabled = effect.supported,
@@ -1582,7 +1661,7 @@ fun SettingsScreen(
                                     )
                                 }
                             },
-                            onClick = effect.onToggle?.takeIf { effect.supported },
+                            onClick = effect.onToggle?.takeIf { effect.supported } ?: effect.onValueClick,
                         )
                     }
                 }
@@ -1596,6 +1675,100 @@ fun SettingsScreen(
                         modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 8.dp),
                     )
                 }
+            }
+
+            if (showModePicker) {
+                AlertDialog(
+                    onDismissRequest = { showModePicker = false },
+                    title = { Text("Mode performa") },
+                    text = {
+                        Column {
+                            listOf(
+                                "MAKSIMAL" to "Maksimal — semua efek aktif",
+                                "SEIMBANG" to "Seimbang — efek penting saja",
+                                "HEMAT" to "Hemat — paling ringan",
+                            ).forEach { (value, label) ->
+                                TextButton(
+                                    onClick = {
+                                        applyPerformancePreset(value)
+                                        showModePicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (modeKey == value) "● $label" else label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Kustom — atur sendiri tiap efek di bawah.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showModePicker = false }) { Text("Tutup") }
+                    },
+                )
+            }
+            if (showImageQualityPicker) {
+                AlertDialog(
+                    onDismissRequest = { showImageQualityPicker = false },
+                    title = { Text("Kualitas gambar") },
+                    text = {
+                        Column {
+                            listOf("RENDAH" to "Rendah", "NORMAL" to "Normal", "TINGGI" to "Tinggi").forEach { (value, label) ->
+                                TextButton(
+                                    onClick = {
+                                        markCustom()
+                                        AppSettings.setImageQuality(value)
+                                        showImageQualityPicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (imageQualityTier == value) "● $label" else label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showImageQualityPicker = false }) { Text("Tutup") }
+                    },
+                )
+            }
+            if (showShareQualityPicker) {
+                AlertDialog(
+                    onDismissRequest = { showShareQualityPicker = false },
+                    title = { Text("Kualitas video yang dibagikan") },
+                    text = {
+                        Column {
+                            listOf("720p", "1080p").forEach { value ->
+                                TextButton(
+                                    onClick = {
+                                        markCustom()
+                                        AppSettings.setShareVideoQuality(value)
+                                        showShareQualityPicker = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (shareVideoQuality == value) "● $value" else value,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showShareQualityPicker = false }) { Text("Tutup") }
+                    },
+                )
             }
         }
 
@@ -2155,8 +2328,39 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        AppSettings.setGlassPerformance(slowDevice)
-                        AppSettings.setHighPerformanceMode(!slowDevice)
+                        // The same presets the Mode row applies, chosen by
+                        // the probe: slow phone gets Hemat, strong Maksimal.
+                        val preset = if (slowDevice) "HEMAT" else "MAKSIMAL"
+                        val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                        val info = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                        val probeProfile = PerformanceProfile(
+                            ramGb = info.totalMem / 1_000_000_000.0,
+                            cores = Runtime.getRuntime().availableProcessors(),
+                            maxRefreshRate = 60,
+                            sdk = android.os.Build.VERSION.SDK_INT,
+                        )
+                        if (preset == "MAKSIMAL") {
+                            AppSettings.setReduceDynamicBlur(false)
+                            AppSettings.setLiquidGlass(probeProfile.glassSupported)
+                            AppSettings.setLyricsBlur(true)
+                            AppSettings.setAnimatedCanvas(probeProfile.canvasSupported)
+                            AppSettings.setReduceAnimation(false)
+                            AppSettings.setHighPerformanceMode(probeProfile.highRefreshSupported)
+                            AppSettings.setPrewarmPlayer(true)
+                            AppSettings.setImageQuality("TINGGI")
+                            AppSettings.setShareVideoQuality("1080p")
+                        } else {
+                            AppSettings.setReduceDynamicBlur(true)
+                            AppSettings.setLiquidGlass(false)
+                            AppSettings.setLyricsBlur(false)
+                            AppSettings.setAnimatedCanvas(false)
+                            AppSettings.setReduceAnimation(true)
+                            AppSettings.setHighPerformanceMode(false)
+                            AppSettings.setPrewarmPlayer(false)
+                            AppSettings.setImageQuality("RENDAH")
+                            AppSettings.setShareVideoQuality("720p")
+                        }
+                        AppSettings.setPerformanceMode(preset)
                         perfResult = null
                     },
                 ) { Text("Terapkan saran") }
@@ -3538,6 +3742,7 @@ private data class PerfEffect(
     val recommended: Boolean,
     val value: String? = null,
     val onToggle: (() -> Unit)? = null,
+    val onValueClick: (() -> Unit)? = null,
 )
 
 /**

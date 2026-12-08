@@ -71,6 +71,7 @@ object DynamicIsland {
             // down with it, so a refused start just leaves the island off
             // until the next sync.
             runCatching { ContextCompat.startForegroundService(context, intent) }
+                .onFailure { android.util.Log.w("DynamicIsland", "foreground-service start refused", it) }
         } else {
             runCatching { context.stopService(intent) }
         }
@@ -265,11 +266,13 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             // is rebuilt — which recreates the channel in the new language.
             postNotification()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        stopSelf()
+        // Keep running: swiping Auva out of recents is exactly when the
+        // floating island matters (music keeps playing from the service).
+        // The settings switch (and START_STICKY restart) owns its lifetime.
         super.onTaskRemoved(rootIntent)
     }
 

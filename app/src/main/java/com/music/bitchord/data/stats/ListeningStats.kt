@@ -2,6 +2,7 @@ package com.music.bitchord.data.stats
 
 import android.content.Context
 import android.util.Log
+import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -235,6 +236,28 @@ object ListeningStats {
 
                 // Also populate per-entity days map so weekRange() can read it.
                 album.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
+                    d.ms += playedMs
+                    if (countsAsPlay) d.plays++
+                }
+            }
+
+            // The collection the track was played from, as stamped on its
+            // queue entry by the player (see Song.playbackSource): a
+            // playlist page or a shared link. Filed under its browse id
+            // where one is known so a renamed playlist doesn't split in
+            // two; the first track's sleeve stands in for its picture.
+            val contextTitle = song.playbackSource?.trim()?.takeIf { it.isNotEmpty() }
+            val contextType = song.playbackSourceType
+            if (contextTitle != null &&
+                (contextType == PlaybackSourceType.BROWSE || contextType == PlaybackSourceType.SHARED_LINK)
+            ) {
+                val playlist = bucket.playlists.getOrPut(playlistKey(song.playbackSourceId, contextTitle)) {
+                    NameEntry(name = contextTitle, art = song.thumbnailUrl, id = song.playbackSourceId)
+                }
+                playlist.ms += playedMs
+                if (countsAsPlay) playlist.plays++
+                if (playlist.art == null) playlist.art = song.thumbnailUrl
+                playlist.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                     d.ms += playedMs
                     if (countsAsPlay) d.plays++
                 }
@@ -510,7 +533,12 @@ object ListeningStats {
             }
             day = day.plusDays(1)
         }
-        return StreakStatus(current, last, maxOf(longest, current))
+        return StreakStatus(
+            current = current,
+            lastQualified = last,
+            longest = maxOf(longest, current),
+            totalDays = dayMs.values.count { it >= STREAK_DAY_MS },
+        )
     }
 
     /**
@@ -669,6 +697,7 @@ object ListeningStats {
         val tracks: MutableMap<String, TrackEntry>,
         val artists: MutableMap<String, NameEntry>,
         val albums: MutableMap<String, NameEntry>,
+        val playlists: MutableMap<String, NameEntry> = mutableMapOf(),
         val hours: LongArray,
         val days: MutableMap<Int, Long>,
         /** Per-day sub-buckets for track/artist/album. Key: "YYYY-MM-DD". */
@@ -681,6 +710,7 @@ object ListeningStats {
             tracks = tracks.values.toList(),
             artists = artists.map { (key, entry) -> entry.copy(key = key) },
             albums = albums.map { (key, entry) -> entry.copy(key = key) },
+            playlists = playlists.map { (key, entry) -> entry.copy(key = key) },
             hours = hours.toList(),
             days = days.toMap(),
             trackDays = trackDays.mapValues { it.value },
@@ -699,6 +729,7 @@ object ListeningStats {
                     .map { it.copy(name = primaryArtist(it.name) ?: it.name) }
                     .mergedBy(LinkedHashMap()) { it.name.lowercase(Locale.ROOT) },
                 albums = stored.albums.mergedBy(LinkedHashMap()) { albumKey(it.id, it.name, it.sub.orEmpty()) },
+                playlists = stored.playlists.mergedBy(LinkedHashMap()) { playlistKey(it.id, it.name) },
                 hours = LongArray(24) { stored.hours.getOrElse(it) { 0L } },
                 days = stored.days.toMutableMap(),
                 trackDays = stored.trackDays?.toMutableMap() ?: mutableMapOf(),
@@ -713,6 +744,7 @@ object ListeningStats {
         val tracks = HashMap<String, TrackEntry>()
         val artists = HashMap<String, NameEntry>()
         val albums = HashMap<String, NameEntry>()
+        val playlists = HashMap<String, NameEntry>()
         val hours = LongArray(24)
         val days = HashMap<String, Long>()
         /** Per-day sub-buckets for tracks. Key: "YYYY-MM-DD". */
@@ -734,6 +766,10 @@ object ListeningStats {
             bucket.albums.forEach { entry ->
                 val key = albumKey(entry.id, entry.name, entry.sub.orEmpty())
                 albums.merge(key, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+            }
+            bucket.playlists.forEach { entry ->
+                val key = playlistKey(entry.id, entry.name)
+                playlists.merge(key, entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             repeat(24) { hours[it] += bucket.hours.getOrElse(it) { 0L } }
             bucket.days.forEach { (day, ms) ->
@@ -769,6 +805,10 @@ object ListeningStats {
             bucket.albums.forEach { entry ->
                 val key = albumKey(entry.id, entry.name, entry.sub.orEmpty())
                 albums.merge(key, entry.copy()) { a, b -> a.also { it.absorb(b) } }
+            }
+            bucket.playlists.forEach { entry ->
+                val key = playlistKey(entry.id, entry.name)
+                playlists.merge(key, entry.copy()) { a, b -> a.also { it.absorb(b) } }
             }
             // Merge day-level sub-buckets for the flat days map and cross-month totals.
             addDaySubs(bucket)
@@ -889,6 +929,24 @@ object ListeningStats {
                     .map { RankedEntry(it.name, it.sub, it.art, it.id, it.ms, it.plays) }
             }
 
+            val rankedPlaylists = if (weekRange != null) {
+                playlists.values
+                    .mapNotNull { entry ->
+                        val (ms, plays) = entry.weekRange(weekRange)
+                        if (ms > 0) entry to (ms to plays) else null
+                    }
+                    .sortedWith(compareByDescending<Pair<NameEntry, Pair<Long, Int>>> { it.second.first }
+                        .thenByDescending { it.second.second })
+                    .map { (entry, msPlays) ->
+                        val (ms, plays) = msPlays
+                        RankedEntry(entry.name, entry.sub, entry.art, entry.id, ms, plays)
+                    }
+            } else {
+                playlists.values
+                    .sortedWith(compareByDescending<NameEntry> { it.ms }.thenByDescending { it.plays })
+                    .map { RankedEntry(it.name, it.sub, it.art, it.id, it.ms, it.plays) }
+            }
+
             // Genres are derived rather than stored — see [ArtistFacts]. An
             // artist with no tag yet simply doesn't vote, which is why this can
             // be an empty list on a page whose other charts are full.
@@ -939,6 +997,8 @@ object ListeningStats {
                 distinctSongs = rankedSongs.size,
                 distinctArtists = rankedArtists.size,
                 distinctAlbums = rankedAlbums.size,
+                playlists = rankedPlaylists,
+                distinctPlaylists = rankedPlaylists.size,
                 since = earliest,
             )
         }
@@ -965,6 +1025,13 @@ object ListeningStats {
     /** @see albumKey(albumId, name, artist) — overload for keyed lookups. */
     private fun albumKey(albumId: String?, name: String, artist: String): String =
         albumId?.let { it } ?: albumKey(name, artist)
+
+    /**
+     * How a played-from collection is filed: its browse id where the queue
+     * carried one (stable across a rename), else its lowercased title.
+     */
+    private fun playlistKey(id: String?, name: String): String =
+        id?.takeIf { it.isNotBlank() } ?: name.lowercase(Locale.ROOT)
 
     /**
      * Which row of the song chart [entry] is added into.
@@ -1095,6 +1162,8 @@ data class StreakStatus(
     val current: Int = 0,
     val lastQualified: LocalDate? = null,
     val longest: Int = 0,
+    /** Every day that ever qualified (three-plus minutes), streaks or not. */
+    val totalDays: Int = 0,
 )
 
 /** One track's totals inside a bucket. */
@@ -1221,6 +1290,8 @@ data class StoredBucket(
     val tracks: List<TrackEntry> = emptyList(),
     val artists: List<NameEntry> = emptyList(),
     val albums: List<NameEntry> = emptyList(),
+    /** Collections played from (playlists, shared links), by browse id/title. */
+    val playlists: List<NameEntry> = emptyList(),
     /** Milliseconds played per hour of the day, 0..23. */
     val hours: List<Long> = List(24) { 0L },
     /** Milliseconds played per day of the month. */
@@ -1332,6 +1403,9 @@ data class ReplaySummary(
     val distinctAlbums: Int,
     /** The earliest month with anything in it, `YYYY-MM`. */
     val since: String?,
+    /** Collections the listening came from, most-played first. */
+    val playlists: List<RankedEntry> = emptyList(),
+    val distinctPlaylists: Int = 0,
 ) {
     val minutes: Long get() = totalMs / 60_000
     val hours: Long get() = totalMs / 3_600_000

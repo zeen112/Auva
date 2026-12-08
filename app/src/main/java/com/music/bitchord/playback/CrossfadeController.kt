@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.async
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -943,6 +944,15 @@ class CrossfadeController(
 
         if (easing != null && phase == Phase.IDLE) driveEase()
 
+        // A popup opened mid-blend still needs its view and waveforms:
+        // nothing else asks for them once the blend is running, which is
+        // why the decks sometimes came up as the dashed "decode failed".
+        if (phase == Phase.ARMING || phase == Phase.FADING ||
+            phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING
+        ) {
+            ensureLiveMixWaves()
+        }
+
         when (phase) {
             Phase.IDLE -> considerAutoTransition()
             Phase.ARMING -> driveArming()
@@ -1798,6 +1808,7 @@ class CrossfadeController(
         publishBlend(out, into, force = true)
         AppSettings.smartMixInProgress.value = isRealMix()
         if (isRealMix()) publishMixView(out, into)
+        ensureLiveMixWaves()
         // The bar fills to the end through the first half of the blend, which
         // would run straight over the marker for the transition now under way.
         AppSettings.smartTransitionWindow.value = null
@@ -2124,8 +2135,8 @@ class CrossfadeController(
      */
     private val failedWaveAt = mutableMapOf<String, Long>()
 
-    private fun waveFailedRecently(id: String) =
-        failedWaveAt[id]?.let { SystemClock.elapsedRealtime() - it < MIX_WAVE_RETRY_MS } == true
+    private fun waveFailedRecently(id: String, retryMs: Long = MIX_WAVE_RETRY_MS) =
+        failedWaveAt[id]?.let { SystemClock.elapsedRealtime() - it < retryMs } == true
 
     /**
      * Decodes both waveforms the mix popup will draw, once the next
@@ -2149,10 +2160,16 @@ class CrossfadeController(
         /** Each side on its own: the popup's preview decodes a track as soon as that one is measured. */
         wantOut: Boolean = true,
         wantIn: Boolean = true,
+        /** A blend already under way: someone may open the popup at any
+         *  moment, and a failed decode gets a short retry leash instead of
+         *  the preview's five seconds (a blend can be over by then). */
+        live: Boolean = false,
     ) {
         // Waveforms exist only for the mix view/preview. Decoding both decks
         // for a popup nobody opens wastes two cache reads on every boundary.
-        if (!shouldPrefetchMixWaves(AppSettings.smartMixView.value, AppSettings.smartMixPreview.value)) return
+        if (!live && !AppSettings.mixViewOpen.value &&
+            !shouldPrefetchMixWaves(AppSettings.smartMixView.value, AppSettings.smartMixPreview.value)
+        ) return
         val span = (outEnd - outStart).coerceAtLeast(0.5)
         val pad = span * MIX_VIEW_CONTEXT + MIX_PREFETCH_PAD_SECONDS
         val outFrom = (outStart - pad).coerceAtLeast(0.0)
@@ -2161,9 +2178,10 @@ class CrossfadeController(
         val inTo = inStart + (span + pad) * ratio
         val pair = "${outItem.mediaId}->${inItem.mediaId}"
         if (mixWavePair != null && mixWavePair != pair) failedWaveAt.clear()
-        val outReady = !wantOut || waveFailedRecently(outItem.mediaId) ||
+        val retryMs = if (live) 1_000L else MIX_WAVE_RETRY_MS
+        val outReady = !wantOut || waveFailedRecently(outItem.mediaId, retryMs) ||
             outgoingWave?.covers(outItem.mediaId, outFrom + MIX_PREFETCH_PAD_SECONDS, outTo - MIX_PREFETCH_PAD_SECONDS) == true
-        val inReady = !wantIn || waveFailedRecently(inItem.mediaId) ||
+        val inReady = !wantIn || waveFailedRecently(inItem.mediaId, retryMs) ||
             incomingWave?.covers(inItem.mediaId, inFrom + MIX_PREFETCH_PAD_SECONDS, inTo - MIX_PREFETCH_PAD_SECONDS) == true
         if (outReady && inReady) return
         if (mixViewJob?.isActive == true && mixWavePair == pair) return
@@ -2194,14 +2212,18 @@ class CrossfadeController(
                     )
                     bands?.let { DeckWave(item.mediaId, from, to, it) }
                 }
-            if (!outReady) {
-                outgoingWave = wave(outItem, outDurationMs, outFrom, outTo)
+            // Both decks at once: a short blend is over before a serial
+            // second decode deep into the next file would even finish.
+            val outDeferred = if (!outReady) async { wave(outItem, outDurationMs, outFrom, outTo) } else null
+            val inDeferred = if (!inReady) async { wave(inItem, inDurationMs, inFrom, inTo) } else null
+            if (outDeferred != null) {
+                outgoingWave = outDeferred.await()
                 if (outgoingWave == null) failedWaveAt[outItem.mediaId] = SystemClock.elapsedRealtime()
                 pendingWaveIds -= outItem.mediaId
                 republishWaves()
             }
-            if (!inReady) {
-                incomingWave = wave(inItem, inDurationMs, inFrom, inTo)
+            if (inDeferred != null) {
+                incomingWave = inDeferred.await()
                 if (incomingWave == null) failedWaveAt[inItem.mediaId] = SystemClock.elapsedRealtime()
                 pendingWaveIds -= inItem.mediaId
                 republishWaves()
@@ -2379,6 +2401,37 @@ class CrossfadeController(
      * where the overlap sits on each timeline, its beats and the faders it
      * will ride, with whichever waveforms have already been decoded.
      */
+    /**
+     * Keeps the live blend's popup fed: publishes the view if the blend
+     * started without one (a plain blend or a loop mix, or a popup opened
+     * after the fade began) and keeps asking for its waveforms while the
+     * blend runs. Waveform decodes were only ever requested *before* the
+     * blend, for a preview that only exists while the popup is already
+     * open — so a popup opened mid-blend got empty decks with nobody left
+     * to decode them, and read as a failed decode for the whole blend.
+     */
+    private fun ensureLiveMixWaves() {
+        val out = outgoing ?: return
+        val into = incoming ?: return
+        if (AppSettings.smartMixView.value == null &&
+            (phase == Phase.FADING || phase == Phase.LOOP_ARMING || phase == Phase.LOOP_RUNNING) &&
+            (isRealMix() || AppSettings.mixViewOpen.value)
+        ) {
+            publishMixView(out, into)
+        }
+        if (AppSettings.smartMixView.value == null) return
+        val outItem = out.currentMediaItem ?: return
+        val inItem = into.currentMediaItem ?: return
+        val geometry = mixGeometry()
+        prefetchMixWaves(
+            outItem, inItem,
+            out.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+            queuedDurationMs(inItem),
+            geometry.outStart, geometry.outEnd, geometry.inStart, geometry.ratio,
+            live = true,
+        )
+    }
+
     private fun publishMixView(out: ExoPlayer, into: ExoPlayer) {
         val plan = planInFlight ?: return
         val outItem = out.currentMediaItem ?: return

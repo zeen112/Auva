@@ -3,6 +3,8 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.settings.AppSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import android.content.ContentValues
@@ -21,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -153,6 +157,13 @@ fun PosterLaguScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val imageQualityTier by AppSettings.imageQuality.collectAsStateWithLifecycle()
+    val shareVideoQuality by AppSettings.shareVideoQuality.collectAsStateWithLifecycle()
+    val previewWidthPx = when (imageQualityTier) {
+        "TINGGI" -> 780
+        "RENDAH" -> 360
+        else -> 540
+    }
     var state by remember { mutableStateOf(PosterState()) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     var videoUri by remember { mutableStateOf<Uri?>(null) }
@@ -231,11 +242,11 @@ fun PosterLaguScreen(
     // dragged), never into the preview bitmap: two copies would show at
     // once, and every text edit would re-render 540px of poster.
     val previewArtwork = artwork?.copy(state = state.copy(texts = emptyList()))
-    val preview by produceState<Pair<Bitmap, Int>?>(null, previewArtwork, state.aspect, previewTick) {
+    val preview by produceState<Pair<Bitmap, Int>?>(null, previewArtwork, state.aspect, previewTick, previewWidthPx) {
         value = withContext(Dispatchers.Default) {
             previewLock.withLock {
                 previewArtwork?.let {
-                    val width = 540
+                    val width = previewWidthPx
                     val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
                     val target = reusablePreview
                         ?.takeIf { bmp -> bmp.width == width && bmp.height == height }
@@ -251,7 +262,7 @@ fun PosterLaguScreen(
     fun snapshot(full: Boolean): Bitmap? {
         val art = artwork ?: return null
         val aspect = state.aspect
-        val width = if (full) aspect.width else 540
+        val width = if (full) aspect.width else previewWidthPx
         val height = if (full) aspect.height else (width / aspect.ratio).roundToInt().coerceAtLeast(2)
         return renderPosterFrame(art, width, height, 0L)
     }
@@ -268,6 +279,7 @@ fun PosterLaguScreen(
         }
     }
 
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
     if (picking) {
         Column(
             modifier = modifier
@@ -289,7 +301,11 @@ fun PosterLaguScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali")
+                        Icon(
+                            Icons.Rounded.ArrowBack,
+                            contentDescription = "Kembali",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
                     }
                     Text(
                         text = "Pilih lagu",
@@ -360,6 +376,7 @@ fun PosterLaguScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(contentPadding)
             .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PosterHeader(
             onBack = { picking = true },
@@ -380,7 +397,7 @@ fun PosterLaguScreen(
                 // all, which is what read as a black block over them.
                 .weight(1f, fill = false)
                 .padding(horizontal = 20.dp, vertical = 10.dp)
-                .heightIn(max = 300.dp)
+                .heightIn(max = 380.dp)
                 .aspectRatio(state.aspect.ratio, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -512,7 +529,6 @@ fun PosterLaguScreen(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -552,11 +568,12 @@ fun PosterLaguScreen(
             // The player bar and the fade under it are drawn over the page by
             // the host, so the last control has to be able to scroll clear of
             // them, not just to the padded edge of this list.
-            Spacer(Modifier.height(140.dp))
+            Spacer(Modifier.height(120.dp))
         }
     }
     }
 
+    }
     if (shareOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var format by remember { mutableStateOf(ShareFormat.VIDEO) }
@@ -564,7 +581,9 @@ fun PosterLaguScreen(
         var audio by remember { mutableStateOf(ShareAudio.SONG) }
         var songIndex by remember { mutableIntStateOf(0) }
         var startMs by remember { mutableLongStateOf(113_000L) }
-        var quality by remember { mutableStateOf(ShareQuality.HD720) }
+        var quality by remember {
+            mutableStateOf(if (shareVideoQuality == "1080p") ShareQuality.Q2K else ShareQuality.HD720)
+        }
         var fps by remember { mutableIntStateOf(30) }
 
         ModalBottomSheet(
@@ -731,19 +750,32 @@ private fun PosterHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali")
+            Icon(
+                Icons.Rounded.ArrowBack,
+                contentDescription = "Kembali",
+                tint = MaterialTheme.colorScheme.onBackground,
+            )
         }
         Text(
             "Poster lagu",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onHistory) {
-            Icon(Icons.Rounded.History, contentDescription = "Riwayat")
+            Icon(
+                Icons.Rounded.History,
+                contentDescription = "Riwayat",
+                tint = MaterialTheme.colorScheme.onBackground,
+            )
         }
         IconButton(onClick = onShare) {
-            Icon(Icons.Rounded.IosShare, contentDescription = "Bagikan")
+            Icon(
+                Icons.Rounded.IosShare,
+                contentDescription = "Bagikan",
+                tint = MaterialTheme.colorScheme.onBackground,
+            )
         }
         Box(
             modifier = Modifier
@@ -850,20 +882,20 @@ private fun PosterCardDragTarget(
     }
     val cardW = maxWidth * 0.27f * visualScale
     val cardH = cardW * 1.36f
+    // A finger is wider than the card looks: the touch box is padded all
+    // round while the visible card keeps its exact size inside it, so a
+    // grab that lands just beside the card still starts the drag instead
+    // of feeling like the card refused to move.
+    val grabPad = 14.dp
     Box(
         Modifier
             .offset(
-                x = maxWidth * (place.x + shown.first) - cardW / 2,
-                y = maxHeight * (place.y + shown.second) - cardH / 2,
+                x = maxWidth * (place.x + shown.first) - cardW / 2 - grabPad,
+                y = maxHeight * (place.y + shown.second) - cardH / 2 - grabPad,
             )
-            .size(cardW, cardH)
+            .size(cardW + grabPad * 2, cardH + grabPad * 2)
             .zIndex(if (dragging) 1f else 0f)
             .rotate(place.rotation)
-            .clip(RoundedCornerShape(16.dp))
-            .then(
-                if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(16.dp))
-                else Modifier,
-            )
             .pointerInput(song.videoId, committed, maxWidth, maxHeight) {
                 detectDragGestures(
                     onDragStart = {
@@ -893,20 +925,54 @@ private fun PosterCardDragTarget(
                         onInteractingChange(false)
                     },
                 )
-            },
+            }
+            .padding(grabPad),
     ) {
-        // Always paint the sleeve so the card is visible and grabbable even
-        // when the rendered bitmap missed it (e.g. cover decode failed). This
-        // sits over the preview at the same position.
-        if (cover != null) {
-            Image(
-                bitmap = cover.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (dragging) 1f else 0.98f },
-            )
-        } else {
-            Box(Modifier.fillMaxSize().background(Color(0xFF3A3A3A)))
+        // The ghost mirrors the rendered card (glass ground, sleeve on top,
+        // title under it) instead of stretching the sleeve over the whole
+        // card, which read as a different picture jumping under the finger.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1E1E20))
+                .then(
+                    if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(16.dp))
+                    else Modifier,
+                ),
+        ) {
+            if (cover != null) {
+                Image(
+                    bitmap = cover.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.48f),
+                )
+            }
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    song.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    song.artist,
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -967,7 +1033,7 @@ private fun PosterTextLayer(
     val textFrameHeight = 36.dp
     // Room above the text for the rotation handle, so the handle stays inside
     // the hit area's bounds and can actually receive touches.
-    val handleRoom = 30.dp
+    val handleRoom = 34.dp
     Box(
         Modifier
             .offset(
@@ -980,43 +1046,42 @@ private fun PosterTextLayer(
             .pointerInput(layer.id) {
                 detectTapGestures(onPress = { onSelect() })
             }
+            // One finger pans, two fingers pan + rotate together: the
+            // transform detector reports both deltas per event, and the
+            // layer follows live, committing once on release.
             .pointerInput(layer.id, layer.x, layer.y, maxWidth, maxHeight) {
-                detectDragGestures(
-                    onDragStart = {
+                detectTransformGestures(panZoomLock = true) { _, pan, _, gestureRotation ->
+                    if (!dragging) {
                         dragging = true
                         dragOffset = 0f to 0f
+                        dragRotation = 0f
                         onSelect()
                         onInteractingChange(true)
-                    },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        dragOffset = (dragOffset.first + amount.x / density) to
-                            (dragOffset.second + amount.y / density)
-                    },
-                    onDragEnd = {
-                        onChange(
-                            layer.copy(
-                                x = (layer.x + dragOffset.first / maxWidth.value).coerceIn(0f, 1f),
-                                y = (layer.y + dragOffset.second / maxHeight.value).coerceIn(0f, 1f),
-                            ),
-                        )
-                        dragging = false
-                        dragOffset = 0f to 0f
-                        onInteractingChange(false)
-                    },
-                    onDragCancel = {
-                        dragging = false
-                        dragOffset = 0f to 0f
-                        onInteractingChange(false)
-                    },
-                )
+                    }
+                    dragOffset = (dragOffset.first + pan.x / density) to
+                        (dragOffset.second + pan.y / density)
+                    dragRotation += gestureRotation
+                }
+                if (dragging) {
+                    onChange(
+                        layer.copy(
+                            x = (layer.x + dragOffset.first / maxWidth.value).coerceIn(0f, 1f),
+                            y = (layer.y + dragOffset.second / maxHeight.value).coerceIn(0f, 1f),
+                            rotation = normalizeRotation(layer.rotation + dragRotation),
+                        ),
+                    )
+                    dragging = false
+                    dragOffset = 0f to 0f
+                    dragRotation = 0f
+                    onInteractingChange(false)
+                }
             },
     ) {
         if (selected) {
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .size(24.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(Color.White)
                     .zIndex(2f)
@@ -1029,7 +1094,7 @@ private fun PosterTextLayer(
                             },
                             onDrag = { change, amount ->
                                 change.consume()
-                                dragRotation += amount.x * 0.6f
+                                dragRotation += (amount.x + amount.y) * 0.35f
                             },
                             onDragEnd = {
                                 onChange(layer.copy(rotation = normalizeRotation(layer.rotation + dragRotation)))
@@ -1050,11 +1115,14 @@ private fun PosterTextLayer(
                     SfIcons.Cached,
                     contentDescription = "Putar teks",
                     tint = Color.Black,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
-        // The text's own frame, at the bottom of the hit area.
+        // The text's own frame, at the bottom of the hit area. It is always
+        // drawn (not only while held): an invisible layer can't be grabbed,
+        // which read as "the text can't be moved". The preview bitmap
+        // excludes texts, so this Compose copy is the one true picture.
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -1066,20 +1134,19 @@ private fun PosterTextLayer(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            // The poster itself already draws the text; this copy appears only
-            // while the layer is held, following the finger like the card ghost.
-            if (dragging) {
-                Text(
-                    text = layer.text.ifBlank { "Teks" },
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
+            Text(
+                text = layer.text.ifBlank { "Teks" },
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier
+                    .background(
+                        Color.Black.copy(alpha = if (dragging || selected) 0.45f else 0.3f),
+                        RoundedCornerShape(6.dp),
+                    )
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
         }
     }
 }
@@ -1289,7 +1356,7 @@ private fun TextTab(
     )
     Spacer(Modifier.height(6.dp))
     Text(
-        "Geser teks di pratinjau untuk memindahkannya. Ketuk teks, lalu tarik pegangan bundar di atasnya untuk memutar.",
+        "Geser teks di pratinjau untuk memindahkannya. Putar dengan dua jari di atas teks, atau tarik pegangan bundar di atasnya.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -1337,6 +1404,40 @@ private fun TextTab(
                     )
                 },
                 valueRange = -180f..180f,
+                steps = 0,
+            )
+            SliderRow(
+                icon = SfIcons.GraphicEq,
+                title = "Posisi kiri-kanan",
+                value = "${(layer.x * 100).roundToInt()}%",
+                sliderValue = layer.x * 100f,
+                onSliderValue = { percent ->
+                    onChange(
+                        state.copy(
+                            texts = state.texts.map {
+                                if (it.id == layer.id) it.copy(x = percent / 100f) else it
+                            },
+                        ),
+                    )
+                },
+                valueRange = 0f..100f,
+                steps = 0,
+            )
+            SliderRow(
+                icon = SfIcons.GraphicEq,
+                title = "Posisi atas-bawah",
+                value = "${(layer.y * 100).roundToInt()}%",
+                sliderValue = layer.y * 100f,
+                onSliderValue = { percent ->
+                    onChange(
+                        state.copy(
+                            texts = state.texts.map {
+                                if (it.id == layer.id) it.copy(y = percent / 100f) else it
+                            },
+                        ),
+                    )
+                },
+                valueRange = 0f..100f,
                 steps = 0,
             )
         }

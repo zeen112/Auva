@@ -665,6 +665,33 @@ object AppSettings {
     val lyricsBlur = MutableStateFlow(true)
 
     /**
+     * Siapkan layar di latar: pada track change the next screen's work
+     * (analysis, lyrics) is started ahead instead of on open, so the player
+     * and lyrics feel instant. Off trades that head start for a lighter
+     * track change.
+     */
+    val prewarmPlayer = MutableStateFlow(true)
+
+    /**
+     * The persisted performance mode: "" (follow the device spec), or
+     * MAKSIMAL / SEIMBANG / HEMAT / KUSTOM. Any manual effect toggle flips
+     * it to KUSTOM; the presets write the nine effects in one go.
+     */
+    val performanceMode = MutableStateFlow("")
+
+    /** Preview/share image quality tier: RENDAH / NORMAL / TINGGI. */
+    val imageQuality = MutableStateFlow("NORMAL")
+
+    /** Default resolution for shared videos: "720p" / "1080p". */
+    val shareVideoQuality = MutableStateFlow("720p")
+
+    /** Last device probe verdict, e.g. "Seimbang · 60 fps"; "" until run. */
+    val lastPerfProbe = MutableStateFlow("")
+
+    /** Whether a newer release is announced on launch. */
+    val updateNotifications = MutableStateFlow(true)
+
+    /**
      * The floating Dynamic Island over other apps while music plays. Off
      * until the user turns it on in Settings — and it stays off without the
      * overlay permission, however this reads.
@@ -1337,8 +1364,19 @@ object AppSettings {
             lastQualified = prefs.getString(KEY_STREAK_LAST_DATE, null)
                 ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             longest = prefs.getInt(KEY_STREAK_LONGEST, 0),
+            totalDays = prefs.getInt(KEY_STREAK_TOTAL_DAYS, 0),
         )
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
+        prewarmPlayer.value = prefs.getBoolean(KEY_PREWARM_PLAYER, true)
+        performanceMode.value = prefs.getString(KEY_PERFORMANCE_MODE, "").orEmpty()
+        imageQuality.value = prefs.getString(KEY_IMAGE_QUALITY, "NORMAL")?.takeIf {
+            it == "RENDAH" || it == "NORMAL" || it == "TINGGI"
+        } ?: "NORMAL"
+        shareVideoQuality.value = prefs.getString(KEY_SHARE_VIDEO_QUALITY, "720p")?.takeIf {
+            it == "720p" || it == "1080p"
+        } ?: "720p"
+        lastPerfProbe.value = prefs.getString(KEY_LAST_PERF_PROBE, "").orEmpty()
+        updateNotifications.value = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS, true)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
@@ -2026,6 +2064,7 @@ object AppSettings {
         prefs.edit()
             .putInt(KEY_STREAK_CURRENT, status.current)
             .putInt(KEY_STREAK_LONGEST, status.longest)
+            .putInt(KEY_STREAK_TOTAL_DAYS, status.totalDays)
             .putString(KEY_STREAK_LAST_DATE, status.lastQualified?.toString())
             .apply()
     }
@@ -2033,6 +2072,36 @@ object AppSettings {
     fun setProgressiveBlur(value: Boolean) {
         progressiveBlur.value = value
         prefs.edit().putBoolean(KEY_PROGRESSIVE_BLUR, value).apply()
+    }
+
+    fun setPrewarmPlayer(value: Boolean) {
+        prewarmPlayer.value = value
+        prefs.edit().putBoolean(KEY_PREWARM_PLAYER, value).apply()
+    }
+
+    fun setPerformanceMode(value: String) {
+        performanceMode.value = value
+        prefs.edit().putString(KEY_PERFORMANCE_MODE, value).apply()
+    }
+
+    fun setImageQuality(value: String) {
+        imageQuality.value = value
+        prefs.edit().putString(KEY_IMAGE_QUALITY, value).apply()
+    }
+
+    fun setShareVideoQuality(value: String) {
+        shareVideoQuality.value = value
+        prefs.edit().putString(KEY_SHARE_VIDEO_QUALITY, value).apply()
+    }
+
+    fun setLastPerfProbe(value: String) {
+        lastPerfProbe.value = value
+        prefs.edit().putString(KEY_LAST_PERF_PROBE, value).apply()
+    }
+
+    fun setUpdateNotifications(value: Boolean) {
+        updateNotifications.value = value
+        prefs.edit().putBoolean(KEY_UPDATE_NOTIFICATIONS, value).apply()
     }
 
     fun setHighPerformanceMode(value: Boolean) {
@@ -2772,6 +2841,13 @@ object AppSettings {
     private const val KEY_STREAK_LONGEST = "listening_streak_longest"
     private const val KEY_STREAK_LAST_DATE = "listening_streak_last_date"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
+    private const val KEY_PREWARM_PLAYER = "prewarm_player"
+    private const val KEY_PERFORMANCE_MODE = "performance_mode"
+    private const val KEY_IMAGE_QUALITY = "image_quality"
+    private const val KEY_SHARE_VIDEO_QUALITY = "share_video_quality"
+    private const val KEY_LAST_PERF_PROBE = "last_perf_probe"
+    private const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
+    private const val KEY_STREAK_TOTAL_DAYS = "listening_streak_total_days"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"

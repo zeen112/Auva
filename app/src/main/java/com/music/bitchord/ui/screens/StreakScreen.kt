@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Lock
@@ -52,6 +58,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.ReplayPeriod
@@ -91,6 +100,12 @@ import java.io.FileOutputStream
 fun StreakScreen(
     streak: StreakStatus,
     contentPadding: PaddingValues,
+    onOpenReplay: () -> Unit = {},
+    onPlaySong: (Song) -> Unit = {},
+    onPlayAll: (List<Song>) -> Unit = {},
+    onOpenArtist: (String?, String) -> Unit = { _, _ -> },
+    onOpenAlbum: (String?, String, String?, String?) -> Unit = { _, _, _, _ -> },
+    onOpenPlaylist: (String?, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -103,26 +118,84 @@ fun StreakScreen(
     val showOnHome by AppSettings.showStreakOnHome.collectAsStateWithLifecycle()
     // The most played songs, artists and albums, from the same history the
     // Replay reads. Loaded once per visit; the screen is a summary, not a chart.
-    val summary by produceState<ReplaySummary?>(null) {
-        value = runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }.getOrNull()
+    var period by remember { mutableStateOf(ReplayPeriod.ALL_TIME) }
+    val summary by produceState<ReplaySummary?>(null, period) {
+        value = runCatching { ListeningStats.summary(period) }.getOrNull()
     }
 
     fun share() {
         scope.launch {
-            runCatching {
+            val shared = runCatching {
                 val bitmap = layer.toImageBitmap().asAndroidBitmap()
                 shareStreak(context, bitmap, streak.current)
+                true
+            }.getOrDefault(false)
+            if (!shared) {
+                runCatching {
+                    context.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Streak mendengarkan Auva: ${streak.current} hari berturut-turut!",
+                                )
+                            },
+                            "Bagikan streak",
+                        ),
+                    )
+                }
             }
         }
     }
 
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .padding(horizontal = 20.dp),
     ) {
+        Card(
+            onClick = onOpenReplay,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Rounded.ShowChart,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Recap kamu ${java.time.LocalDate.now().year}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Lagu dan artis teratas kamu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             shape = RoundedCornerShape(24.dp),
@@ -192,6 +265,7 @@ fun StreakScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StreakStat("Terpanjang", streak.longest, Modifier.weight(1f))
+                    StreakStat("Total hari", streak.totalDays, Modifier.weight(1f))
                     StreakStat("Saat ini", streak.current, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(16.dp))
@@ -210,36 +284,126 @@ fun StreakScreen(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
         val stats = summary
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StreakPeriodChip("1 minggu", period == ReplayPeriod.THIS_WEEK) { period = ReplayPeriod.THIS_WEEK }
+            StreakPeriodChip("1 bulan", period == ReplayPeriod.THIS_MONTH) { period = ReplayPeriod.THIS_MONTH }
+            StreakPeriodChip("Tahun ini", period == ReplayPeriod.THIS_YEAR) { period = ReplayPeriod.THIS_YEAR }
+            StreakPeriodChip("Semua", period == ReplayPeriod.ALL_TIME) { period = ReplayPeriod.ALL_TIME }
+        }
+        Spacer(Modifier.height(20.dp))
         if (stats == null) {
             Text("Memuat kebiasaan dengar…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (stats.songs.isNotEmpty()) {
-                Text("Lagu yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(10.dp))
-                stats.songs.take(8).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.song.title, item.song.artist, item.song.thumbnailUrl, item.plays)
+            if (stats.playlists.isNotEmpty()) {
+                StreakSectionHeader("${stats.distinctPlaylists} playlist")
+                stats.playlists.take(9).withIndex().toList().chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { ranked ->
+                            val item = ranked.value
+                            StreakGridItem(
+                                rank = ranked.index + 1,
+                                title = item.title,
+                                caption = "${item.plays} kali • ${formatListened(item.ms)}",
+                                art = item.artworkUrl,
+                                wide = false,
+                                showPlayBadge = false,
+                                modifier = Modifier.weight(1f),
+                            ) { onOpenPlaylist(item.browseId, item.title) }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(18.dp))
+            }
+            if (stats.songs.isNotEmpty()) {
+                StreakSectionHeader(
+                    title = "${stats.distinctSongs} lagu",
+                    actionLabel = "Putar semua",
+                    onAction = { onPlayAll(stats.songs.map { it.song }) },
+                )
+                stats.songs.take(9).withIndex().toList().chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { ranked ->
+                            val item = ranked.value
+                            StreakGridItem(
+                                rank = ranked.index + 1,
+                                title = item.song.title,
+                                caption = "${item.plays} kali • ${formatListened(item.ms)}",
+                                art = item.song.thumbnailUrl,
+                                wide = false,
+                                showPlayBadge = ranked.index == 0,
+                                modifier = Modifier.weight(1f),
+                            ) { onPlaySong(item.song) }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
             }
             if (stats.artists.isNotEmpty()) {
-                Text("Artis yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(10.dp))
-                stats.artists.take(8).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.title, "${item.plays}x diputar", item.artworkUrl, item.plays)
+                StreakSectionHeader("${stats.distinctArtists} artis")
+                stats.artists.take(9).withIndex().toList().chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { ranked ->
+                            val item = ranked.value
+                            StreakGridItem(
+                                rank = ranked.index + 1,
+                                title = item.title,
+                                caption = "${item.plays} kali • ${formatListened(item.ms)}",
+                                art = item.artworkUrl,
+                                wide = true,
+                                showPlayBadge = false,
+                                modifier = Modifier.weight(1f),
+                            ) { onOpenArtist(item.browseId, item.title) }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(18.dp))
             }
             if (stats.albums.isNotEmpty()) {
-                Text("Album yang sering diputar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(10.dp))
-                stats.albums.take(6).forEachIndexed { index, item ->
-                    StreakTrackRow(index + 1, item.title, item.subtitle ?: "${item.plays}x diputar", item.artworkUrl, item.plays)
+                StreakSectionHeader("${stats.distinctAlbums} album")
+                stats.albums.take(9).withIndex().toList().chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { ranked ->
+                            val item = ranked.value
+                            StreakGridItem(
+                                rank = ranked.index + 1,
+                                title = item.title,
+                                caption = "${item.plays} kali • ${formatListened(item.ms)}",
+                                art = item.artworkUrl,
+                                wide = false,
+                                showPlayBadge = false,
+                                modifier = Modifier.weight(1f),
+                            ) { onOpenAlbum(item.browseId, item.title, item.subtitle, item.artworkUrl) }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
                 }
+            }
+            if (stats.songs.isEmpty() && stats.artists.isEmpty() && stats.albums.isEmpty() && stats.playlists.isEmpty()) {
+                Text(
+                    "Belum ada riwayat mendengarkan di periode ini.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Spacer(Modifier.height(36.dp))
+    }
+
+    // The share card, composed off-screen at a fixed size so the share
+    // button captures a real picture instead of an empty layer.
+    Box(
+        Modifier
+            .offset { IntOffset(100000, 0) }
+            .size(360.dp, 640.dp)
+            .graphicsLayer(layer),
+    ) {
+        StreakShareCard(streak, tier, next)
+    }
     }
 
     if (showTiers) {
@@ -282,126 +446,6 @@ fun StreakScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-}
-
-/** One row of a most-played list. */
-private data class ChartItem(
-    val title: String,
-    val subtitle: String?,
-    val art: String?,
-    val plays: Int,
-)
-
-/**
- * What the listener keeps coming back to: their most played songs, artists and
- * albums. Read from the same stored history as Replay, all-time, so the page
- * says something about them even on a day the streak itself is broken.
- */
-@Composable
-private fun MostPlayed(summary: ReplaySummary?) {
-    Text(
-        text = "Sering diputar",
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
-    )
-    Text(
-        text = "Dari riwayat mendengarkan di perangkat ini.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(6.dp))
-    if (summary == null) {
-        Text(
-            text = "Menghitung riwayat…",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    val songs = summary.songs.take(3).map {
-        ChartItem(it.song.title, it.song.artist, it.song.thumbnailUrl, it.plays)
-    }
-    val artists = summary.artists.take(3).map {
-        ChartItem(it.title, null, it.artworkUrl, it.plays)
-    }
-    val albums = summary.albums.take(3).map {
-        ChartItem(it.title, it.subtitle, it.artworkUrl, it.plays)
-    }
-    if (songs.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
-        Text(
-            text = "Belum ada riwayat mendengarkan.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    ChartCard("Lagu tersering", songs)
-    ChartCard("Artis tersering", artists, circular = true)
-    ChartCard("Album tersering", albums)
-}
-
-@Composable
-private fun ChartCard(title: String, items: List<ChartItem>, circular: Boolean = false) {
-    if (items.isEmpty()) return
-    Spacer(Modifier.height(12.dp))
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            items.forEach { item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AsyncImage(
-                        model = item.art,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(if (circular) CircleShape else RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surface),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.subtitle?.takeIf { it.isNotBlank() }?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${item.plays}×",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }
@@ -516,36 +560,6 @@ private fun StreakTierCard(
 }
 
 
-@Composable
-private fun StreakTrackRow(rank: Int, title: String, subtitle: String, art: String?, plays: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = rank.toString(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(28.dp),
-        )
-        if (!art.isNullOrBlank()) {
-            AsyncImage(
-                model = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text("${plays}x", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
 /** The shareable card: dark glow, one flame, one number, the tiers, Auva. */
 @Composable
 private fun StreakShareCard(streak: StreakStatus, tier: StreakTier, next: StreakTier?) {
@@ -694,6 +708,124 @@ private fun ShareStat(label: String, value: Int, modifier: Modifier = Modifier) 
             fontWeight = FontWeight.Bold,
         )
     }
+}
+
+@Composable
+private fun StreakPeriodChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (selected) MaterialTheme.colorScheme.onBackground
+                else MaterialTheme.colorScheme.surfaceVariant,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.background
+            else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun StreakSectionHeader(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+}
+
+/** One ranked cell of a most-played grid: art, "1. Title", plays • duration. */
+@Composable
+private fun StreakGridItem(
+    rank: Int,
+    title: String,
+    caption: String,
+    art: String?,
+    wide: Boolean,
+    showPlayBadge: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(modifier.clickable(onClick = onClick)) {
+        Box {
+            AsyncImage(
+                model = art,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (wide) 16f / 9f else 1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            if (showPlayBadge) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "$rank. $title",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** "37 mnt" / "1j 18 mnt" — how a chart row wears its total listening time. */
+private fun formatListened(ms: Long): String {
+    val totalMinutes = ms / 60_000
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return if (hours > 0) "${hours}j $minutes mnt" else "$minutes mnt"
 }
 
 private suspend fun shareStreak(context: Context, bitmap: Bitmap, days: Int) =

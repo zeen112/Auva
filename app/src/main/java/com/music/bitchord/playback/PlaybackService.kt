@@ -1415,6 +1415,11 @@ class PlaybackService : MediaLibraryService() {
         // FLAC playing its cached Opus with no second look, permanently, because
         // its id was still recorded as answered. Both are documented where the
         // state lives.
+        // The island follows playback, not the UI: starting music from the
+        // notification/widget (app process cold) must still bring it up.
+        // A mediaPlayback service is already running here, so Android's
+        // foreground-service start exemption applies; sync swallows refusals.
+        runCatching { com.music.bitchord.island.DynamicIsland.sync(this) }
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
         measuredBitrateCache.clear()
@@ -4472,7 +4477,10 @@ class PlaybackService : MediaLibraryService() {
         lastPositionSeconds = 0
         // Measure this song and the one after it now, not on the next tick:
         // the blend has to be ready before the listener reaches its end.
-        crossfade?.warmAnalysis()
+        // Skipped when "Siapkan layar di latar" is off (Performa): the
+        // planner still measures on its own ticks, just without the head
+        // start, in exchange for a lighter track change.
+        if (AppSettings.prewarmPlayer.value) crossfade?.warmAnalysis()
 
         // The renderer is still configured for the track that just ended at
         // this point. Clear its measurements before Discord takes its snapshot

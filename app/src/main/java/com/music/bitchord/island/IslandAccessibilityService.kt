@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -63,7 +64,7 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
             kotlinx.coroutines.flow.combine(
                 AppSettings.dynamicIslandEnabled,
                 IslandAppState.appOpen,
-            ) { enabled, open -> enabled && open }.collect { visible ->
+            ) { enabled, open -> enabled && !open }.collect { visible ->
                 overlayView?.visibility = if (visible) View.VISIBLE else View.GONE
             }
         }
@@ -80,12 +81,6 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
                 AppSettings.dynamicIslandOffsetY,
             ) { _, _ -> }.collect { applyParams() }
         }
-        scope.launch {
-            kotlinx.coroutines.flow.combine(
-                AppSettings.dynamicIslandOffsetX,
-                AppSettings.dynamicIslandOffsetY,
-            ) { _, _ -> Unit }.collect { applyParams() }
-        }
     }
 
     private fun detachOverlay() {
@@ -98,10 +93,11 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
         if (overlayView != null) return
         params = islandParams()
         val view = DynamicIslandOverlayView(this, this)
-        view.visibility = if (AppSettings.dynamicIslandEnabled.value) View.VISIBLE else View.GONE
+        view.visibility = if (AppSettings.dynamicIslandEnabled.value && !IslandAppState.appOpen.value) View.VISIBLE else View.GONE
         overlayView = view
         runCatching { manager.addView(view, params) }
             .onFailure {
+                Log.w("DynamicIsland", "accessibility overlay attach failed", it)
                 overlayView = null
             }
     }
