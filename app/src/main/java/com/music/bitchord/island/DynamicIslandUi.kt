@@ -829,7 +829,7 @@ private fun ExpandedIsland(
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MusicNote,
+                        imageVector = com.music.bitchord.ui.icons.SfIcons.MusicNote,
                         contentDescription = "Tampilkan/sembunyikan lirik",
                         tint = if (lyricShown) accent else IslandCream.copy(alpha = 0.5f),
                         modifier = Modifier.size(22.dp),
