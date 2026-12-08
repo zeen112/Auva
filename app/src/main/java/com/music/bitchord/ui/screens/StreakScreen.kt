@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -400,7 +399,10 @@ fun StreakScreen(
         Modifier
             .offset { IntOffset(100000, 0) }
             .size(360.dp, 640.dp)
-            .graphicsLayer(layer),
+            .drawWithContent {
+                with(layer) { record { drawContent() } }
+                drawLayer(layer)
+            },
     ) {
         StreakShareCard(streak, tier, next)
     }
