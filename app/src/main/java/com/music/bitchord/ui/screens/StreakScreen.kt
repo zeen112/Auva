@@ -400,7 +400,7 @@ fun StreakScreen(
             .offset { IntOffset(100000, 0) }
             .size(360.dp, 640.dp)
             .drawWithContent {
-                with(layer) { record { drawContent() } }
+                with(layer) { record { this@drawWithContent.drawContent() } }
                 drawLayer(layer)
             },
     ) {
