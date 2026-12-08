@@ -9,7 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.drawable.Icon
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 
@@ -61,7 +61,7 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
         }
 
         @Volatile
-        private var cachedSmallIcon: Icon? = null
+        private var cachedSmallIcon: IconCompat? = null
 
         @Volatile
         private var cachedSmallIconVariant: AppIcon? = null
@@ -74,14 +74,14 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
          * the shipped notification mark. Cached per variant — the media
          * notification is rebuilt on every track change.
          */
-        fun notificationSmallIcon(context: Context): Icon {
+        fun notificationSmallIcon(context: Context): IconCompat {
             val variant = current(context)
             val foreground = variant.previewRes
-                ?: return Icon.createWithResource(context, R.drawable.ic_notification_logo)
+                ?: return IconCompat.createWithResource(context, R.drawable.ic_notification_logo)
             cachedSmallIcon?.takeIf { cachedSmallIconVariant == variant }?.let { return it }
             val icon = runCatching {
                 val drawable = ContextCompat.getDrawable(context, foreground)
-                    ?: return Icon.createWithResource(context, R.drawable.ic_notification_logo)
+                    ?: return IconCompat.createWithResource(context, R.drawable.ic_notification_logo)
                 val src = drawable.toBitmap(96, 96)
                 val out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(out)
@@ -91,12 +91,18 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
                     xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
                 }
                 canvas.drawRect(0f, 0f, 96f, 96f, paint)
-                Icon.createWithBitmap(out)
+                IconCompat.createWithBitmap(out)
             }.getOrElse { Icon.createWithResource(context, R.drawable.ic_notification_logo) }
             cachedSmallIcon = icon
             cachedSmallIconVariant = variant
             return icon
         }
+
+        /**
+         * The variant's launcher icon as a plain resource id, for builders
+         * that only accept an [Int] (Media3's notification provider).
+         */
+        fun notificationSmallIconRes(context: Context): Int = current(context).iconRes
 
         /** Enables [icon] before disabling the rest so there is never a moment with no launcher entry. */
         fun apply(context: Context, icon: AppIcon) {
