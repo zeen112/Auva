@@ -28,7 +28,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.music.bitchord.R
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.ic_logo
 
 /**
  * Tentang Auva: the app's own face and its update check.
@@ -70,7 +71,7 @@ fun AboutScreen(
         }
         Spacer(Modifier.height(28.dp))
         Image(
-            painter = painterResource(R.mipmap.ic_launcher),
+            painter = painterResource(Res.drawable.ic_logo),
             contentDescription = "Ikon Auva",
             modifier = Modifier
                 .size(96.dp)
