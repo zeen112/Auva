@@ -57,14 +57,15 @@ object PersonSegmenter {
                 data[stride + i] = (Color.green(c) / 255f - mean[1]) / std[1]
                 data[2 * stride + i] = (Color.blue(c) / 255f - mean[2]) / std[2]
             }
-            val tensor = env.createTensor(
+            val tensor = OnnxTensor.createTensor(
+                env,
                 FloatBuffer.wrap(data),
                 longArrayOf(1, 3, RESOLUTION.toLong(), RESOLUTION.toLong()),
             )
             val mask = try {
                 session.run(mapOf(inputName to tensor)).use { result ->
                     val out = result.get(0) as OnnxTensor
-                    val buffer = out.value as FloatBuffer
+                    val buffer = out.floatBuffer
                     buffer.rewind()
                     val values = FloatArray(stride)
                     buffer.get(values)
