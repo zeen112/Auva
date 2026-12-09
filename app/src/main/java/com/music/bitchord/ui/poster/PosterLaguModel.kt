@@ -238,11 +238,10 @@ data class PosterState(
             cardSeed = random.nextInt(1, Int.MAX_VALUE),
             cardOffsets = emptyMap(),
             arrangement = PosterArrangement.entries.random(random),
+            // The background is drawn from the Gaya latar choices only (Asli,
+            // Sampul buram, Gradasi, Polos) and nothing else is touched: the
+            // card style, look and light belong to their own tabs.
             background = BackgroundMode.entries.random(random),
-            glass = GlassStyle.entries.random(random),
-            look = PosterLook.entries.random(random),
-            color = PosterColor.entries.random(random),
-            light = PosterLight.entries.random(random),
         )
 
     companion object {

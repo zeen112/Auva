@@ -183,6 +183,8 @@ fun PosterLaguScreen(
     var previewRunning by remember { mutableStateOf(true) }
     var shareOpen by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveProgress by remember { mutableFloatStateOf(0f) }
     var previewTick by remember { mutableIntStateOf(0) }
     // True while a card or a text layer is being dragged, so the animated
     // preview pauses and the gesture never competes with a bitmap redraw.
@@ -260,10 +262,13 @@ fun PosterLaguScreen(
         }
     }
 
-    var reusablePreview by remember { mutableStateOf<Bitmap?>(null) }
-    // One bitmap is reused across frames, so renders are serialised: a slider
-    // firing faster than the renderer would otherwise have two coroutines
-    // writing the same pixels at once.
+    // Two bitmaps alternate: while frame N+1 is drawn into the back buffer,
+    // the front buffer is still what Compose shows. Reusing one bitmap made
+    // the displayed frame flicker as it was erased and repainted in place.
+    val previewBuffers = remember { arrayOfNulls<Bitmap>(2) }
+    var previewBufferIndex by remember { mutableIntStateOf(0) }
+    // Renders are serialised: a slider firing faster than the renderer would
+    // otherwise have two coroutines writing the same pixels at once.
     val previewLock = remember { Mutex() }
     // Text is drawn as Compose layers over the preview (so it can be
     // dragged), never into the preview bitmap: two copies would show at
@@ -275,10 +280,14 @@ fun PosterLaguScreen(
                 previewArtwork?.let {
                     val width = previewWidthPx
                     val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                    val target = reusablePreview
-                        ?.takeIf { bmp -> bmp.width == width && bmp.height == height }
-                        ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                            .also { bmp -> reusablePreview = bmp }
+                    if (previewBuffers[0]?.width != width || previewBuffers[0]?.height != height) {
+                        previewBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewBufferIndex = 0
+                    }
+                    val index = previewBufferIndex
+                    previewBufferIndex = 1 - index
+                    val target = previewBuffers[index]!!
                     renderPosterFrame(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
                 }
             }
@@ -295,7 +304,11 @@ fun PosterLaguScreen(
     }
 
     fun save() {
+        if (saving) return
+        saving = true
+        saveProgress = 0f
         scope.launch {
+            try {
             // The Gerakan setting decides what a save means: a still image
             // for Diam, a short looping video for Bergerak. Saving a still
             // while the preview moved was the reported mismatch.
@@ -306,16 +319,20 @@ fun PosterLaguScreen(
                     parentFile?.mkdirs()
                 }
                 val reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                // 16 seconds: the shortest a poster clip is worth saving as
+                // a video, and long enough for the slow drift to read.
+                val durationMs = 16_000L
                 val ok = exportPosterVideo(
                     context = context,
                     song = posterSongs.firstOrNull(),
                     startMs = 0L,
-                    durationMs = 6_000L,
+                    durationMs = durationMs,
                     withAudio = false,
                     width = w,
                     height = h,
                     out = file,
                 ) { timeMs ->
+                    saveProgress = (timeMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     renderPosterFrame(art, w, h, timeMs, into = reusable)
                 }
                 val saved = ok && withContext(Dispatchers.IO) { savePosterVideo(context, file) }
@@ -325,13 +342,19 @@ fun PosterLaguScreen(
                     Toast.LENGTH_SHORT,
                 ).show()
             } else {
+                saveProgress = 0.3f
                 val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
+                saveProgress = 0.8f
                 val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
                 Toast.makeText(
                     context,
                     if (saved) "Berhasil disimpan" else "Gagal menyimpan",
                     Toast.LENGTH_SHORT,
                 ).show()
+            }
+            } finally {
+                saving = false
+                saveProgress = 0f
             }
         }
     }
@@ -510,6 +533,30 @@ fun PosterLaguScreen(
                     )
                 }
             }
+            if (saving) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        progress = { saveProgress },
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
+                    Text(
+                        text = "Menyimpan ${(saveProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
+                }
+            }
             // Last, so it stays tappable above the drag layers.
             IconButton(
                 onClick = { previewRunning = !previewRunning },
@@ -643,7 +690,7 @@ fun PosterLaguScreen(
     if (shareOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var format by remember { mutableStateOf(ShareFormat.VIDEO) }
-        var duration by remember { mutableIntStateOf(10) }
+        var duration by remember { mutableIntStateOf(16) }
         var audio by remember { mutableStateOf(ShareAudio.SONG) }
         var songIndex by remember { mutableIntStateOf(0) }
         var startMs by remember { mutableLongStateOf(113_000L) }
@@ -676,9 +723,9 @@ fun PosterLaguScreen(
                     Text("Durasi", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(8.dp))
                     SegmentedControl(
-                        options = listOf("8 dtk", "10 dtk", "12 dtk", "15 dtk"),
-                        selectedIndex = when (duration) { 8 -> 0; 10 -> 1; 12 -> 2; else -> 3 },
-                        onSelect = { duration = listOf(8, 10, 12, 15)[it] },
+                        options = listOf("16 dtk", "20 dtk", "30 dtk"),
+                        selectedIndex = when (duration) { 16 -> 0; 20 -> 1; else -> 2 },
+                        onSelect = { duration = listOf(16, 20, 30)[it] },
                     )
                     Spacer(Modifier.height(16.dp))
                     Text("Suara", style = MaterialTheme.typography.labelMedium)
@@ -1004,6 +1051,10 @@ private fun PosterCardDragTarget(
         Box(
             Modifier
                 .fillMaxSize()
+                // Invisible while at rest: the preview bitmap already draws
+                // this card, and a second, static copy over it read as two
+                // cards, one still and one moving with the poster's motion.
+                .graphicsLayer { alpha = if (dragging) 1f else 0f }
                 .clip(ghostShape)
                 .background(Color(0xFF1B1B1D))
                 .then(

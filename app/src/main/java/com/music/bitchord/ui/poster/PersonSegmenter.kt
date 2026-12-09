@@ -6,6 +6,10 @@ import android.graphics.Color
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.FloatBuffer
@@ -46,7 +50,16 @@ object PersonSegmenter {
             synchronized(cache) { cache[cacheKey]?.let { return it } }
         }
         val cut = withContext(Dispatchers.Default) {
-            runCatching { segment(context, photo) }.getOrNull()
+            runCatching { segment(context, photo) }
+                .onFailure { android.util.Log.w("AuvaPoster", "U2NetP segmentation failed", it) }
+                .getOrNull()
+                // The bundled ONNX runtime is compiled with Automix's
+                // operators only, so U2NetP usually cannot run here at all.
+                // ML Kit's segmenter ships its own model and is the working
+                // path; a subject it misses still leaves the plain photo.
+                ?: runCatching { segmentWithMlKit(photo) }
+                    .onFailure { android.util.Log.w("AuvaPoster", "ML Kit segmentation failed", it) }
+                    .getOrNull()
         }
         if (cut != null && cacheKey != null) {
             synchronized(cache) { cache[cacheKey] = cut }
@@ -150,6 +163,45 @@ object PersonSegmenter {
         } finally {
             session.close()
             options.close()
+        }
+    }
+
+    /**
+     * Offline fallback cutout with ML Kit's bundled selfie segmenter, which
+     * returns a confidence mask the size of the input image. It handles
+     * people (the common poster subject); anything else stays the plain
+     * photo rather than a wrong blob.
+     */
+    private fun segmentWithMlKit(photo: Bitmap): Bitmap? {
+        val options = SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+            .build()
+        val segmenter = Segmentation.getClient(options)
+        try {
+            val result = Tasks.await(segmenter.process(InputImage.fromBitmap(photo, 0)))
+            // The mask is a ByteBuffer of floats: remaining() counts bytes,
+            // so it has to be viewed as a FloatBuffer first or the mask
+            // reads a quarter of its length and is always rejected.
+            val mask = result.buffer?.asFloatBuffer() ?: return null
+            mask.rewind()
+            val count = minOf(mask.remaining(), photo.width * photo.height)
+            if (count < photo.width * photo.height) return null
+            val pixels = IntArray(photo.width * photo.height)
+            photo.getPixels(pixels, 0, photo.width, 0, 0, photo.width, photo.height)
+            var kept = 0
+            for (i in pixels.indices) {
+                val confidence = mask.get(i).coerceIn(0f, 1f)
+                val alpha = (confidence * confidence * (3f - 2f * confidence) * 255f).toInt().coerceIn(0, 255)
+                if (alpha > 127) kept++
+                val c = pixels[i]
+                pixels[i] = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
+            }
+            val coverage = kept.toFloat() / pixels.size
+            android.util.Log.d("AuvaPoster", "ML Kit subject coverage=$coverage")
+            if (coverage > 0.985f || coverage < 0.005f) return null
+            return Bitmap.createBitmap(pixels, photo.width, photo.height, Bitmap.Config.ARGB_8888)
+        } finally {
+            segmenter.close()
         }
     }
 

@@ -260,7 +260,9 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
         )
-        var expandedHeightDp by remember { mutableFloatStateOf(240f) }
+        // Starts at the tallest the card can be and shrinks to the measured
+        // content: a first frame that is too short would clip the card.
+        var expandedHeightDp by remember { mutableFloatStateOf(340f) }
         val targetWidth = when {
             gone -> 0.dp
             expanded && song != null -> expandedWidth
@@ -324,25 +326,19 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 song != null -> 1
                 else -> 0
             }
-            Box(Modifier.width(surfaceWidth), contentAlignment = Alignment.TopCenter) {
-                // The material is a sibling of the content, sized by the
-                // animated height, so the content measures against the window
-                // strip instead of against the animated card.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(surfaceHeight)
-                        .background(background, shape)
-                        .border(1.dp, rim, shape)
-                        .clip(shape),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        // gone -> zero: the collapsed window wraps the pill, and
-                        // with no song it must wrap nothing.
-                        .heightIn(max = if (gone) 0.dp else Dp.Infinity),
-                ) {
+            Box(
+                Modifier
+                    .width(surfaceWidth)
+                    .height(surfaceHeight)
+                    .background(background, shape)
+                    .border(1.dp, rim, shape)
+                    // One clipped surface: the material and its content can
+                    // never part company, so a content that measures taller
+                    // than the pill is cut by the pill instead of floating
+                    // on the wallpaper below it.
+                    .clip(shape),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 AnimatedContent(
                     targetState = scene,
                     transitionSpec = {
@@ -415,7 +411,6 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                             )
                         }
                     }
-                }
                 }
             }
         }
