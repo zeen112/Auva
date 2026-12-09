@@ -277,9 +277,11 @@ class DynamicIslandService : Service(), DynamicIslandHost {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Keep running: swiping Auva out of recents is exactly when the
-        // floating island matters (music keeps playing from the service).
-        // The settings switch (and START_STICKY restart) owns its lifetime.
+        // Closing Auva from recents closes the island with it; stopSelf()
+        // also cancels the START_STICKY restart, and playback (a separate
+        // service) can bring it back by calling DynamicIsland.sync when the
+        // app is opened again.
+        stopSelf()
         super.onTaskRemoved(rootIntent)
     }
 

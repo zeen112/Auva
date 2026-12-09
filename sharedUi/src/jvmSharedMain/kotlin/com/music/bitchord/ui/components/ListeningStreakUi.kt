@@ -133,8 +133,17 @@ fun StreakFlame(
                 center = Offset(w * 0.5f, h * 0.58f),
             )
         }
+        // A warm pool at the base, then the flame in three depths: body,
+        // inner tongue and a near-white core. The core is what makes it read
+        // as fire rather than a coloured teardrop.
+        drawCircle(
+            color = tier.inner.copy(alpha = 0.20f),
+            radius = w * 0.30f,
+            center = Offset(w * 0.5f, h * 0.90f),
+        )
         drawFlame(w, h, 1f, tier.outer)
         drawFlame(w, h, 0.55f, tier.inner)
+        drawFlame(w, h, 0.26f, Color.White.copy(alpha = 0.85f))
         if (!reduceMotion) {
             embers.take(emberCount).forEachIndexed { index, progress ->
                 val p by progress
@@ -150,18 +159,23 @@ fun StreakFlame(
     }
 }
 
-/** A flame teardrop, leaning slightly, with a notch where the tongue curls. */
+/**
+ * A flame teardrop, leaning slightly, with a curled tongue: the tip bends to
+ * one side and a notch is cut where the curl folds over, which is the detail
+ * that separates fire from a droplet. The notch is only cut on the widest
+ * layer; the inner layers stay solid so the core reads bright.
+ */
 private fun DrawScope.drawFlame(width: Float, height: Float, scale: Float, color: Color) {
     val w = width * scale
     val h = height * scale
     val ox = (width - w) / 2f
     val oy = height - h
     val path = Path().apply {
-        moveTo(ox + w * 0.50f, oy + h * 0.02f)
-        cubicTo(ox + w * 0.62f, oy + h * 0.22f, ox + w * 0.86f, oy + h * 0.42f, ox + w * 0.88f, oy + h * 0.62f)
-        cubicTo(ox + w * 0.90f, oy + h * 0.86f, ox + w * 0.72f, oy + h * 0.98f, ox + w * 0.50f, oy + h * 0.98f)
-        cubicTo(ox + w * 0.28f, oy + h * 0.98f, ox + w * 0.10f, oy + h * 0.86f, ox + w * 0.12f, oy + h * 0.62f)
-        cubicTo(ox + w * 0.14f, oy + h * 0.42f, ox + w * 0.38f, oy + h * 0.22f, ox + w * 0.50f, oy + h * 0.02f)
+        moveTo(ox + w * 0.44f, oy + h * 0.02f)
+        cubicTo(ox + w * 0.56f, oy + h * 0.20f, ox + w * 0.82f, oy + h * 0.38f, ox + w * 0.88f, oy + h * 0.62f)
+        cubicTo(ox + w * 0.94f, oy + h * 0.86f, ox + w * 0.72f, oy + h * 0.98f, ox + w * 0.50f, oy + h * 0.98f)
+        cubicTo(ox + w * 0.28f, oy + h * 0.98f, ox + w * 0.06f, oy + h * 0.86f, ox + w * 0.12f, oy + h * 0.62f)
+        cubicTo(ox + w * 0.16f, oy + h * 0.38f, ox + w * 0.40f, oy + h * 0.16f, ox + w * 0.44f, oy + h * 0.02f)
         close()
     }
     drawPath(path, color)

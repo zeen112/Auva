@@ -251,7 +251,10 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // Content crossfades inside that surface, so opening and closing
         // travel the same path and neither steps through layout changes.
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
-        val expandedWidth = (screenWidthDp - 8).coerceAtMost(600).dp
+        // Left-right only: the card spans the window edge to edge, while
+        // its height keeps tracking the content. No fixed cap, so a wide
+        // phone gets the full width instead of stopping short of both edges.
+        val expandedWidth = (screenWidthDp - 2).dp
         val morphSpec = tween<androidx.compose.ui.unit.Dp>(
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
@@ -275,7 +278,16 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             if (expanded) host.onExpandedHeightChanged(expandedHeightDp)
         }
         val surfaceWidth by animateDpAsState(targetWidth, morphSpec, "islandWidth")
-        val surfaceHeight by animateDpAsState(targetHeight, morphSpec, "islandHeight")
+        // While the card is open, height changes come from its content
+        // (lyrics toggled, markers), not from opening/closing: a short settle
+        // keeps the window glued to the card instead of leaving dead space
+        // under the controls for a whole open-duration.
+        val heightSpec = if (expanded && settledOpen) {
+            tween<androidx.compose.ui.unit.Dp>(180, easing = IslandMorphEasing)
+        } else {
+            morphSpec
+        }
+        val surfaceHeight by animateDpAsState(targetHeight, heightSpec, "islandHeight")
         val contentAlpha by animateFloatAsState(
             targetValue = if (gone) 0f else 1f,
             animationSpec = tween(400, easing = IslandMorphEasing),
@@ -358,15 +370,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 size = size,
                                 onOpen = host::openApp,
                             )
-                            2 -> Box(
-                                Modifier.onSizeChanged { measured ->
-                                    if (settledOpen) {
-                                        expandedHeightDp = (measured.height / islandDensity.density)
-                                            .coerceIn(110f, 340f)
-                                    }
-                                },
-                            ) {
-                                ExpandedIsland(
+                            2 -> ExpandedIsland(
                                 player = player,
                                 controller = controller,
                                 artwork = artwork,
@@ -379,8 +383,10 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                     host.onExpandedChanged(false)
                                 },
                                 onOpenApp = host::openApp,
-                                )
-                            }
+                                onContentHeight = { heightDp ->
+                                    expandedHeightDp = heightDp.coerceIn(110f, 340f)
+                                },
+                            )
                             else -> MiniIsland(
                                 player = player,
                                 artwork = artwork,
@@ -542,6 +548,7 @@ private fun ExpandedIsland(
     onInteraction: () -> Unit,
     onCollapse: () -> Unit,
     onOpenApp: () -> Unit,
+    onContentHeight: (Float) -> Unit = {},
 ) {
     val song = player.song ?: return
     val positionMs = player.position.positionMs
@@ -585,10 +592,16 @@ private fun ExpandedIsland(
         onDispose { c.removeListener(listener) }
     }
 
+    val contentDensity = LocalDensity.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .wrapContentHeight()
+            .onSizeChanged { measured ->
+                // This Column wraps its content, so this is the card's real
+                // height (lyrics off included), not the surface it sits in.
+                onContentHeight(measured.height / contentDensity.density)
+            }
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() },

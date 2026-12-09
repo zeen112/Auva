@@ -915,9 +915,18 @@ private fun BitChordApp(
     // What this month's listening says about the home page: the most played
     // songs, under a heading that is an invitation rather than a report.
     val forYouSongs by produceState(initialValue = emptyList<RankedSong>(), homeState) {
-        value = runCatching {
-            ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 12)
+        // Random, but linear with the user's own habits: a weighted draw from
+        // this month's most played, so a top track still shows up often while
+        // the shelf is not the same ranked list every day. Seeded by the date
+        // so it is stable within a day and refreshes on the next one.
+        val pool = runCatching {
+            ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 30)
         }.getOrDefault(emptyList())
+        value = weightedShuffle(
+            pool,
+            count = 12,
+            random = kotlin.random.Random(java.time.LocalDate.now().toEpochDay()),
+        )
     }
     // A wider pool than the Home shelf: Auva Mix lets the listener choose how
     // many of these to keep, and "Jelajah" reaches past this month on purpose.
@@ -7058,3 +7067,27 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * Draws [count] items from [pool] without replacement, favouring the front of
+ * the list (1/rank weight) but never in a fixed order: the shelf is a shuffle
+ * of the user's taste, not its ranking.
+ */
+private fun <T> weightedShuffle(pool: List<T>, count: Int, random: kotlin.random.Random): List<T> {
+    val remaining = pool.toMutableList()
+    val picked = ArrayList<T>(count)
+    while (remaining.isNotEmpty() && picked.size < count) {
+        val total = remaining.indices.sumOf { 1.0 / (it + 1) }
+        var roll = random.nextDouble() * total
+        var index = remaining.lastIndex
+        for (i in remaining.indices) {
+            roll -= 1.0 / (i + 1)
+            if (roll <= 0.0) {
+                index = i
+                break
+            }
+        }
+        picked += remaining.removeAt(index)
+    }
+    return picked
+}

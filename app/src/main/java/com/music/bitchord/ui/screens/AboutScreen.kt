@@ -420,6 +420,25 @@ private fun DeveloperHeroCard(modifier: Modifier = Modifier) {
                 letterSpacing = 1.sp,
                 lineHeight = 36.sp,
             )
+            Spacer(Modifier.width(12.dp))
+            // The round profile sits beside the name (the "Pengembang" line
+            // is gone): one identity, not a name and a caption.
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .border(1.5.dp, Color(0xFFF5F4F0).copy(alpha = 0.85f), CircleShape)
+                    .background(Color(0xFF121212)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = "Profil Who`s_Ky?",
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape),
+                )
+            }
         }
     }
 }

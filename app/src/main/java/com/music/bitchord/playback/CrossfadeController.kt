@@ -4136,22 +4136,33 @@ class CrossfadeController(
             player.setPlaybackSpeed(target)
             return
         }
+        // A notch from an earlier call may still be down: put its player back
+        // at full level before this one takes over, or a cancel in the wrong
+        // millisecond leaves it silent for good (the reported "next song has
+        // no sound until prev/next" bug).
         softSpeedJob?.cancel()
         softSpeedJob = scope.launch {
             val level = player.volume
             try {
+                // Never fully silent: the deepest notch is one step above
+                // zero, which already hides the speed discontinuity but is
+                // inaudible-even-if-a-cancel-strands-it... and the finally
+                // below restores the level on every exit path regardless.
                 for (step in 1..SPEED_NOTCH_STEPS) {
-                    player.volume = level * (1f - step.toFloat() / SPEED_NOTCH_STEPS)
+                    player.volume = level * (SPEED_NOTCH_STEPS - step + 1f) / (SPEED_NOTCH_STEPS + 1f)
                     delay(SPEED_NOTCH_STEP_MS)
                 }
                 player.setPlaybackSpeed(target)
                 delay(SPEED_NOTCH_HOLD_MS)
                 for (step in 1..SPEED_NOTCH_STEPS) {
-                    player.volume = level * step.toFloat() / SPEED_NOTCH_STEPS
+                    player.volume = level * step.toFloat() / (SPEED_NOTCH_STEPS + 1f)
                     delay(SPEED_NOTCH_STEP_MS)
                 }
             } finally {
-                if (player === active() && phase == Phase.IDLE) player.volume = level
+                // Unconditional: whether this ran to the end, was cancelled by
+                // the next speed change, or by a new transition, the player
+                // must never be left quieter than it was.
+                player.volume = level
             }
         }
     }
