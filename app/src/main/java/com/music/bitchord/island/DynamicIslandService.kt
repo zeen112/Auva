@@ -424,12 +424,11 @@ class DynamicIslandService : Service(), DynamicIslandHost {
             // keep falling through to the app underneath.
             WindowManager.LayoutParams.MATCH_PARENT,
             if (expanded) {
-                // The card's own measured height (already scaled by the
-                // island size setting in the UI), so the reserved strip
-                // ends where the card ends — lyrics off included — instead
-                // of a fixed guess that left dead space below the controls.
-                (expandedHeightDp * resources.displayMetrics.density).roundToInt()
-                    .coerceAtLeast((110 * resources.displayMetrics.density).roundToInt())
+                // Full height on purpose: an open card installs a transparent
+                // catcher over the whole screen so a tap anywhere else closes
+                // it (see DynamicIslandUi). Collapsed the window wraps the
+                // pill again, so nothing is ever blocked while it is hidden.
+                WindowManager.LayoutParams.MATCH_PARENT
             } else {
                 WindowManager.LayoutParams.WRAP_CONTENT
             },

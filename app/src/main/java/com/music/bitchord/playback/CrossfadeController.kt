@@ -2206,7 +2206,13 @@ class CrossfadeController(
                 withContext(Dispatchers.IO) {
                     val began = SystemClock.elapsedRealtime()
                     val bins = ((to - from) * MIX_WAVE_BINS_PER_SECOND).toInt().coerceIn(64, MIX_WAVE_MAX_BINS)
-                    val bands = runCatching { mixWaveform(item, durationMs, from, to, bins) }
+                    // At most a minute per deck: a decode stuck deep in a
+                    // badly-seekable file must not hold the graph forever.
+                    val bands = runCatching {
+                        kotlinx.coroutines.withTimeout(60_000L) {
+                            mixWaveform(item, durationMs, from, to, bins)
+                        }
+                    }
                         .onFailure { Log.w(TAG, "mix waveform failed for ${item.mediaId}", it) }
                         .getOrNull()
                         // Starting *early* is fine: the extractor seeks to

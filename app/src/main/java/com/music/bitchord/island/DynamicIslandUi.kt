@@ -311,8 +311,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             if (expanded) {
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .height(surfaceHeight)
+                        .fillMaxSize()
                         .pointerInput(expanded) {
                             detectTapGestures(onTap = {
                                 expanded = false
