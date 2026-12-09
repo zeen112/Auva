@@ -336,7 +336,7 @@ fun PosterLaguScreen(
                     out = file,
                 ) { timeMs ->
                     saveProgress = (timeMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    renderPosterFrame(art, w, h, timeMs, into = reusable)
+                    renderPosterFrame(art, w, h, timeMs, into = reusable, fast = true)
                 }
                 val saved = ok && withContext(Dispatchers.IO) { savePosterVideo(context, file) }
                 Toast.makeText(
@@ -855,7 +855,7 @@ fun PosterLaguScreen(
                                 out = out,
                             ) { timeMs ->
                                 exportProgress = (timeMs.toFloat() / (duration * 1000f)).coerceIn(0f, 1f)
-                                renderPosterFrame(art, w, h, timeMs, into = reusable)
+                                renderPosterFrame(art, w, h, timeMs, into = reusable, fast = true)
                             }
                             if (ok) {
                                 val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out) }
