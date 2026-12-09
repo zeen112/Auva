@@ -669,7 +669,14 @@ fun PosterLaguScreen(
 
     }
     if (shareOpen) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            // Swiping it away mid-export would strand the job: the sheet
+            // only hides once the work is done.
+            confirmValueChange = { value ->
+                !(exporting && value == androidx.compose.material3.SheetValue.Hidden)
+            },
+        )
         var format by remember { mutableStateOf(ShareFormat.VIDEO) }
         var duration by remember { mutableIntStateOf(16) }
         var audio by remember { mutableStateOf(ShareAudio.SONG) }
@@ -679,9 +686,12 @@ fun PosterLaguScreen(
             mutableStateOf(if (shareVideoQuality == "1080p") ShareQuality.Q2K else ShareQuality.HD720)
         }
         var fps by remember { mutableIntStateOf(30) }
-
+        var exportProgress by remember { mutableFloatStateOf(0f) }
+        // While something is being made the sheet stays: closing it would
+        // hide the only progress the user has and leave the work running
+        // with no way to see how it went.
         ModalBottomSheet(
-            onDismissRequest = { shareOpen = false },
+            onDismissRequest = { if (!exporting) shareOpen = false },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.background,
         ) {
@@ -775,30 +785,60 @@ fun PosterLaguScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (exporting) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { exportProgress },
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        Text(
+                            "${(exportProgress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 Button(
                     onClick = {
                         if (format == ShareFormat.IMAGE) {
+                            if (exporting) return@Button
+                            exporting = true
+                            exportProgress = 0f
                             scope.launch {
-                                val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
-                                val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
-                                Toast.makeText(
-                                    context,
-                                    if (saved) "Poster disimpan" else "Gagal menyimpan poster",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                try {
+                                    exportProgress = 0.3f
+                                    val bitmap = withContext(Dispatchers.Default) { snapshot(true) }
+                                        ?: return@launch
+                                    exportProgress = 0.8f
+                                    val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
+                                    exportProgress = 1f
+                                    Toast.makeText(
+                                        context,
+                                        if (saved) "Poster disimpan" else "Gagal menyimpan poster",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    // Kept open on failure so the user can retry.
+                                    if (saved) shareOpen = false
+                                } finally {
+                                    exporting = false
+                                }
                             }
-                            shareOpen = false
                             return@Button
                         }
                         if (exporting) return@Button
                         exporting = true
+                        exportProgress = 0f
                         scope.launch {
+                            try {
                             val art = artwork
-                            if (art == null) {
-                                exporting = false
-                                return@launch
-                            }
+                            if (art == null) return@launch
                             val (w, h) = videoSize(state.aspect, quality)
                             val folder = File(context.cacheDir, "shared").apply { mkdirs() }
                             val out = File(folder, "Auva-poster.mp4")
@@ -814,21 +854,26 @@ fun PosterLaguScreen(
                                 height = h,
                                 out = out,
                             ) { timeMs ->
+                                exportProgress = (timeMs.toFloat() / (duration * 1000f)).coerceIn(0f, 1f)
                                 renderPosterFrame(art, w, h, timeMs, into = reusable)
                             }
-                            exporting = false
                             if (ok) {
                                 val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out) }
+                                exportProgress = 1f
                                 Toast.makeText(
                                     context,
                                     if (saved) "Video poster disimpan" else "Gagal menyimpan video",
                                     Toast.LENGTH_SHORT,
                                 ).show()
+                                // Closed only once the file is really saved.
+                                if (saved) shareOpen = false
                             } else {
                                 Toast.makeText(context, "Gagal membuat video", Toast.LENGTH_SHORT).show()
                             }
+                            } finally {
+                                exporting = false
+                            }
                         }
-                        shareOpen = false
                     },
                     enabled = !exporting,
                     modifier = Modifier.fillMaxWidth(),
@@ -836,7 +881,7 @@ fun PosterLaguScreen(
                 ) {
                     Text(
                         when {
-                            exporting -> "Membuat…"
+                            exporting -> "Membuat… ${(exportProgress * 100).toInt()}%"
                             format == ShareFormat.IMAGE -> "Simpan gambar"
                             format == ShareFormat.MOTION -> "Simpan foto bergerak"
                             else -> "Simpan video"
