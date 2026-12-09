@@ -762,8 +762,15 @@ fun PosterLaguScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     val (w, h) = videoSize(state.aspect, quality)
+                    // Honest ballpark: the encoder targets roughly this
+                    // bitrate at each tier, so the estimate scales with
+                    // duration, quality and (a little) with fps.
+                    val videoMbps = if (quality == ShareQuality.Q2K) 10.0 else 5.5
+                    val fpsFactor = fps / 30.0
+                    val audioKbps = if (audio == ShareAudio.SONG) 128.0 else 0.0
+                    val bytes = ((videoMbps * fpsFactor + audioKbps / 1000.0) * 1_000_000.0 / 8.0 * duration).toLong()
                     Text(
-                        "$w x $h px · $fps fps · $duration dtk",
+                        "$w x $h px · $fps fps · $duration dtk · ±${"%.1f".format(bytes / 1_000_000.0)} MB",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

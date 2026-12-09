@@ -305,13 +305,50 @@ private fun PermissionWidget() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val host by AppSettings.islandHost.collectAsState()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.music.bitchord.data.settings.IslandHost.entries.forEach { option ->
-                ChoiceChip(option.label, host == option) {
-                    AppSettings.setIslandHost(option)
+        val usingAccessibility = host == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY
+        // One control instead of two chips: the title states what is in use,
+        // the switch moves between them (left overlay, right accessibility).
+        Text(
+            text = "Tampilan Dynamic Island memakai: " +
+                if (usingAccessibility) "aksesibilitas" else "overlay",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Overlay",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (usingAccessibility) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            com.music.bitchord.ui.components.IosSwitch(
+                checked = usingAccessibility,
+                onCheckedChange = { useAccessibility ->
+                    AppSettings.setIslandHost(
+                        if (useAccessibility) {
+                            com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY
+                        } else {
+                            com.music.bitchord.data.settings.IslandHost.OVERLAY
+                        },
+                    )
                     DynamicIsland.sync(context)
-                }
-            }
+                },
+            )
+            Text(
+                "Aksesibilitas",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (usingAccessibility) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChoiceChip("Izin aksesibilitas", false) {

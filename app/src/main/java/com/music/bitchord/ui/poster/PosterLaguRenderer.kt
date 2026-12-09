@@ -453,7 +453,9 @@ private fun drawGlassCard(
         // centred on the rect itself (centreCrop() centres on the canvas
         // size it is given, which put the image up-left of the clip and
         // mostly outside it).
-        val coverScale = max(coverRect.width() / cover.width, coverRect.height() / cover.height)
+        // Fit the whole sleeve, never crop it: the card is a frame around
+        // the artwork, not a mask over it.
+        val coverScale = min(coverRect.width() / cover.width, coverRect.height() / cover.height)
         val dw = cover.width * coverScale
         val dh = cover.height * coverScale
         val dst = RectF(
@@ -625,8 +627,19 @@ private fun drawLook(canvas: Canvas, state: PosterState, width: Int, height: Int
     when (state.look) {
         PosterLook.CLEAN -> Unit
         PosterLook.CINEMA -> {
-            canvas.drawRect(0f, 0f, width.toFloat(), height * 0.06f, fill(Color.BLACK, 255))
-            canvas.drawRect(0f, height * 0.94f, width.toFloat(), height.toFloat(), fill(Color.BLACK, 255))
+            // A cinematic grade, not letterboxing: cool shadows, warm
+            // highlights and a soft contrast haze, the way a film LUT leans.
+            canvas.drawRect(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                Paint().apply {
+                    shader = LinearGradient(
+                        0f, 0f, width.toFloat(), height.toFloat(),
+                        Color.argb(46, 12, 32, 52), Color.argb(38, 255, 170, 92),
+                        Shader.TileMode.CLAMP,
+                    )
+                },
+            )
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(16, 255, 242, 214), 16))
         }
         PosterLook.OLD -> {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(38, 120, 90, 40), 38))

@@ -626,7 +626,12 @@ private fun ExpandedIsland(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .wrapContentHeight()
+            // Unbounded on purpose: measured against the surface's animating
+            // height, the card's own height fed back into the surface and
+            // collapsed it to the minimum, which cut the transport controls
+            // off (they drew over the seek row). Measured freely, the height
+            // is the content's real one and the window grows to match.
+            .wrapContentHeight(unbounded = true)
             .onSizeChanged { measured ->
                 // This Column wraps its content, so this is the card's real
                 // height (lyrics off included), not the surface it sits in.
