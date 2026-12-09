@@ -1,7 +1,18 @@
 package com.music.bitchord.ui.screens
 
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color as AColor
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,15 +44,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,33 +60,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
-import org.jetbrains.compose.resources.painterResource
-import androidx.compose.foundation.Image
-import android.view.SurfaceView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 /**
- * Tentang Auva: identitas app, pembaruan, pengembang, dan dukungan.
+ * Tentang Auva: identitas, pembaruan, dan dukungan.
  *
- * Pemanggil mengirim [version] dan [onCheckUpdate]; pemeriksaan/pemasangan
- * tetap ditangani alur yang sudah ada di MainActivity/AppUpdateChecker.
+ * Own DNA rather than a copy of any other app's page: the developer card is
+ * a deep-black plate that carries only the name, and the support sheet hands
+ * out the QRIS card itself (image) instead of a link.
  */
 @Composable
 fun AboutScreen(
@@ -88,11 +90,12 @@ fun AboutScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val cardShape = RoundedCornerShape(22.dp)
     val cardColor = MaterialTheme.colorScheme.surfaceVariant
-    val abi = rememberAbiLabel()
     val notifyOnUpdate by AppSettings.updateNotifications.collectAsStateWithLifecycle()
-    var showSupport by rememberSaveable { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
+    val abi = rememberAbiLabel()
 
     Column(
         modifier = modifier
@@ -101,69 +104,29 @@ fun AboutScreen(
             .padding(contentPadding)
             .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
-        // Header
-        Row(
+        // A round back button, as in the reference: no title competing with
+        // the identity card below.
+        IconButton(
+            onClick = onBack,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(44.dp)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                    CircleShape,
+                ),
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = "Tentang",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
+            Icon(
+                imageVector = Icons.Rounded.ArrowBack,
+                contentDescription = "Kembali",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(22.dp),
             )
         }
 
-        // Kartu identitas app
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = cardShape,
-            color = cardColor,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = "Logo Auva",
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape),
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Auva Music",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "$version · $abi",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(18.dp))
 
-        Spacer(Modifier.height(16.dp))
-
-        // Kartu update
+        // Update card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = cardShape,
@@ -189,6 +152,11 @@ fun AboutScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = version,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
@@ -229,18 +197,56 @@ fun AboutScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
 
-        // Hero pengembang: video latar yang diputar berulang tanpa suara.
-        DeveloperHeroCard(
+        // The identity plate: black, quiet, name only. No avatar, no border,
+        // no video: the name is the whole statement.
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f),
-        )
+                .aspectRatio(0.82f)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF050506)),
+        ) {
+            // A faint warm breath in the corner, so the black reads as a
+            // material rather than a missing image.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF2A2118).copy(alpha = 0.55f),
+                                Color.Transparent,
+                            ),
+                            radius = 900f,
+                        ),
+                    ),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 24.dp, bottom = 26.dp, end = 24.dp),
+            ) {
+                Text(
+                    text = "Who`s_Ky?",
+                    color = Color(0xFFF5F4F0),
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp,
+                    lineHeight = 42.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Auva Music · $abi",
+                    color = Color(0xFFF5F4F0).copy(alpha = 0.45f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
 
         Spacer(Modifier.height(20.dp))
 
-        // Traktir kopi
         Button(
             onClick = { showSupport = true },
             modifier = Modifier
@@ -269,19 +275,54 @@ fun AboutScreen(
     }
 
     if (showSupport) {
-        SupportDialog(onDismiss = { showSupport = false })
+        SupportDialog(
+            onDismiss = { showSupport = false },
+            onSave = { bitmap ->
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { saveSupportCard(context, bitmap) }
+                    android.widget.Toast.makeText(
+                        context,
+                        if (saved) "Kartu QRIS disimpan" else "Gagal menyimpan",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onShare = { bitmap ->
+                scope.launch {
+                    val uri = withContext(Dispatchers.IO) { cacheSupportCard(context, bitmap) }
+                    if (uri != null) {
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/png"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                    "Bagikan",
+                                ),
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
 /**
- * The support sheet: a QRIS card (empty until the real code is ready),
- * the merchant name, and the two actions. Nominally free-form: any amount.
+ * The support sheet: a QRIS card (the code itself is blank until the real one
+ * exists), merchant name, and two actions that hand out that same card as an
+ * image.
  */
 @Composable
-private fun SupportDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val text = "Dukung Who`s_Ky? (Auva Music) — sukarela, semua fitur tetap gratis."
+private fun SupportDialog(
+    onDismiss: () -> Unit,
+    onSave: (Bitmap) -> Unit,
+    onShare: (Bitmap) -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss) {
+        val card = remember { supportCardBitmap() }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -292,7 +333,7 @@ private fun SupportDialog(onDismiss: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Dukung Who`s_Ky?",
+                text = "Dukung Auva",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
@@ -334,31 +375,23 @@ private fun SupportDialog(onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        android.widget.Toast
-                            .makeText(context, "QRIS sedang disiapkan", android.widget.Toast.LENGTH_SHORT)
-                            .show()
-                    },
+                Button(
+                    onClick = { onSave(card) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                    ),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        Color.White.copy(alpha = 0.55f),
+                    ),
                 ) {
-                    Text("Simpan QRIS", color = Color.White)
+                    Text("Simpan QRIS")
                 }
                 Button(
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent.createChooser(
-                                    Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, text)
-                                    },
-                                    "Bagikan",
-                                ),
-                            )
-                        }
-                    },
+                    onClick = { onShare(card) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
@@ -381,121 +414,84 @@ private fun SupportDialog(onDismiss: () -> Unit) {
 }
 
 /**
- * Kartu hero pengembang: video pendek diputar berulang, tanpa suara, dan
- * tanpa kontrol apa pun. Nama besar di kiri bawah di atas vignette.
+ * The shared/saved artefact: the QRIS card as one image, QR placeholder and
+ * all, so "Bagikan" and "Simpan QRIS" hand out the card together with the
+ * code instead of a bare link.
  */
-@Composable
-private fun DeveloperHeroCard(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(28.dp))
-            .background(Color.Black),
-    ) {
-        HeroVideo(Modifier.matchParentSize())
-        // Vignette bawah agar nama tetap terbaca di atas video apa pun.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.72f),
-                        ),
-                    ),
-                ),
-        )
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 22.dp, bottom = 24.dp, end = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Who`s_Ky?",
-                color = Color(0xFFF5F4F0),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp,
-                lineHeight = 36.sp,
-            )
-            Spacer(Modifier.width(12.dp))
-            // The round profile sits beside the name (the "Pengembang" line
-            // is gone): one identity, not a name and a caption.
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .border(1.5.dp, Color(0xFFF5F4F0).copy(alpha = 0.85f), CircleShape)
-                    .background(Color(0xFF121212)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = "Profil Who`s_Ky?",
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape),
-                )
-            }
-        }
+private fun supportCardBitmap(width: Int = 1080, height: Int = 1350): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(AColor.rgb(18, 18, 20))
+    fun paint(color: Int, size: Float, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        textSize = size
+        typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
     }
+    val cream = AColor.rgb(245, 244, 240)
+    val title = paint(cream, 64f, bold = true).apply { textAlign = Paint.Align.CENTER }
+    canvas.drawText("Dukung Auva", width / 2f, 140f, title)
+
+    val qr = RectF(width * 0.14f, 220f, width * 0.86f, 220f + width * 0.72f)
+    canvas.drawRoundRect(qr, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AColor.WHITE })
+    val qrLabel = paint(AColor.rgb(200, 200, 205), 44f, bold = true).apply { textAlign = Paint.Align.CENTER }
+    canvas.drawText("QRIS", qr.centerX(), qr.centerY() + 16f, qrLabel)
+
+    val label = paint(AColor.rgb(160, 160, 168), 34f).apply { textAlign = Paint.Align.CENTER }
+    val name = paint(cream, 52f, bold = true).apply { textAlign = Paint.Align.CENTER }
+    canvas.drawText("Nama merchant", width / 2f, qr.bottom + 90f, label)
+    canvas.drawText("Who`s_Ky?", width / 2f, qr.bottom + 156f, name)
+
+    val note = paint(AColor.rgb(200, 198, 194), 36f).apply { textAlign = Paint.Align.CENTER }
+    canvas.drawText("Pindai dengan e-wallet atau m-banking.", width / 2f, qr.bottom + 236f, note)
+    canvas.drawText("Nominal bebas.", width / 2f, qr.bottom + 292f, note)
+
+    val footer = paint(AColor.rgb(140, 140, 146), 30f).apply { textAlign = Paint.Align.CENTER }
+    canvas.drawText("Sukarela, semua fitur tetap gratis.", width / 2f, height - 90f, footer)
+    return bitmap
 }
 
-/**
- * The looping muted clip behind the developer card.
- *
- * 360x540, no audio track, and only ever playing while the screen is: it is
- * paused with the lifecycle and released when the card leaves composition,
- * so a background video costs nothing once Tentang is closed.
- */
-@Composable
-private fun HeroVideo(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val player = remember {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(
-                MediaItem.fromUri(
-                    Uri.parse("android.resource://${context.packageName}/${R.raw.developer_hero}"),
-                ),
-            )
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = true
-        }
+private suspend fun cacheSupportCard(context: Context, bitmap: Bitmap): Uri? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+            val file = File(folder, "Auva-dukung.png")
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrNull()
     }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
-    DisposableEffect(lifecycleOwner, player) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> player.play()
-                Lifecycle.Event.ON_PAUSE -> player.pause()
-                else -> Unit
+
+private suspend fun saveSupportCard(context: Context, bitmap: Bitmap): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val name = "auva-dukung-${System.currentTimeMillis()}.png"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Auva")
+                }
             }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return@runCatching false
+            resolver.openOutputStream(uri)?.use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            } ?: return@runCatching false
+            true
+        }.getOrDefault(false)
     }
-    AndroidView(
-        factory = { ctx -> SurfaceView(ctx) },
-        update = { surface -> player.setVideoSurfaceView(surface) },
-        modifier = modifier,
-    )
-}
 
 @Composable
 private fun rememberAbiLabel(): String {
-    val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
-    return when {
-        abi.contains("arm64") -> "arm64"
-        abi.contains("armeabi") -> "arm32"
-        abi.contains("x86_64") -> "x86_64"
-        abi.contains("x86") -> "x86"
-        abi.isNotBlank() -> abi
-        else -> "universal"
+    val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    return remember(abi) {
+        when {
+            abi.contains("arm64") -> "arm64"
+            abi.contains("armeabi") -> "arm32"
+            abi.contains("x86_64") -> "x86_64"
+            abi.contains("x86") -> "x86"
+            abi.isNotBlank() -> abi
+            else -> "universal"
+        }
     }
 }

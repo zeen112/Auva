@@ -296,13 +296,43 @@ fun PosterLaguScreen(
 
     fun save() {
         scope.launch {
-            val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
-            val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
-            Toast.makeText(
-                context,
-                if (saved) "Berhasil disimpan" else "Gagal menyimpan",
-                Toast.LENGTH_SHORT,
-            ).show()
+            // The Gerakan setting decides what a save means: a still image
+            // for Diam, a short looping video for Bergerak. Saving a still
+            // while the preview moved was the reported mismatch.
+            if (state.motion == PosterMotion.MOVE) {
+                val art = artwork ?: return@launch
+                val (w, h) = videoSize(state.aspect, ShareQuality.HD720)
+                val file = File(context.cacheDir, "shared/Auva-poster.mp4").apply {
+                    parentFile?.mkdirs()
+                }
+                val reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val ok = exportPosterVideo(
+                    context = context,
+                    song = posterSongs.firstOrNull(),
+                    startMs = 0L,
+                    durationMs = 6_000L,
+                    withAudio = false,
+                    width = w,
+                    height = h,
+                    out = file,
+                ) { timeMs ->
+                    renderPosterFrame(art, w, h, timeMs, into = reusable)
+                }
+                val saved = ok && withContext(Dispatchers.IO) { savePosterVideo(context, file) }
+                Toast.makeText(
+                    context,
+                    if (saved) "Video poster disimpan" else "Gagal menyimpan video",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
+                val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
+                Toast.makeText(
+                    context,
+                    if (saved) "Berhasil disimpan" else "Gagal menyimpan",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 
@@ -970,10 +1000,10 @@ private fun PosterCardDragTarget(
         Box(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF1E1E20))
                 .then(
-                    if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(16.dp))
+                    if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp))
                     else Modifier,
                 ),
         ) {
@@ -1650,6 +1680,27 @@ private fun clock(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     return "%d:%02d".format(Locale.ROOT, total / 60, total % 60)
 }
+
+/** Copies an exported poster video into Movies/Auva so it survives the cache. */
+private suspend fun savePosterVideo(context: Context, file: File): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val name = "auva-poster-${System.currentTimeMillis()}.mp4"
+            val values = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, name)
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Auva")
+                }
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+            resolver.openOutputStream(uri)?.use { stream ->
+                file.inputStream().use { it.copyTo(stream) }
+            } ?: return@runCatching false
+            true
+        }.getOrDefault(false)
+    }
 
 private suspend fun savePoster(context: Context, bitmap: Bitmap, format: PosterFormat): Boolean =
     withContext(Dispatchers.IO) {

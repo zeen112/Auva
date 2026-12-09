@@ -260,7 +260,6 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             easing = IslandMorphEasing,
         )
         var expandedHeightDp by remember { mutableFloatStateOf(240f) }
-        val islandDensity = LocalDensity.current
         val targetWidth = when {
             gone -> 0.dp
             expanded && song != null -> expandedWidth
@@ -283,7 +282,9 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // keeps the window glued to the card instead of leaving dead space
         // under the controls for a whole open-duration.
         val heightSpec = if (expanded && settledOpen) {
-            tween<androidx.compose.ui.unit.Dp>(180, easing = IslandMorphEasing)
+            // Content-driven change (lyrics off, markers): snap so the
+            // material is never a frame behind the measured content.
+            androidx.compose.animation.core.snap<androidx.compose.ui.unit.Dp>()
         } else {
             morphSpec
         }
@@ -322,15 +323,25 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 song != null -> 1
                 else -> 0
             }
-            Box(
-                Modifier
-                    .width(surfaceWidth)
-                    .height(surfaceHeight)
-                    .background(background, shape)
-                    .border(1.dp, rim, shape)
-                    .clip(shape),
-                contentAlignment = Alignment.TopCenter,
-            ) {
+            Box(Modifier.width(surfaceWidth), contentAlignment = Alignment.TopCenter) {
+                // The material is a sibling of the content, sized by the
+                // animated height, so the content measures against the window
+                // strip instead of against the animated card.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(surfaceHeight)
+                        .background(background, shape)
+                        .border(1.dp, rim, shape)
+                        .clip(shape),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        // gone -> zero: the collapsed window wraps the pill, and
+                        // with no song it must wrap nothing.
+                        .heightIn(max = if (gone) 0.dp else Dp.Infinity),
+                ) {
                 AnimatedContent(
                     targetState = scene,
                     transitionSpec = {
@@ -361,7 +372,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 ) { showScene ->
                     Box(
                         Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .graphicsLayer(alpha = contentAlpha),
                     ) {
                         when (showScene) {
@@ -403,6 +414,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                             )
                         }
                     }
+                }
                 }
             }
         }

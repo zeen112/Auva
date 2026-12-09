@@ -137,12 +137,11 @@ object PersonSegmenter {
             photo.getPixels(outPixels, 0, photo.width, 0, 0, photo.width, photo.height)
             for (i in outPixels.indices) {
                 val c = outPixels[i]
-                outPixels[i] = Color.argb(
-                    Color.red(maskPixels[i]),
-                    Color.red(c),
-                    Color.green(c),
-                    Color.blue(c),
-                )
+                val raw = Color.red(maskPixels[i]) / 255f
+                // A gentle S-curve: the model's edge is a soft ramp, and a
+                // linear alpha leaves a halo of background around the subject.
+                val alpha = (raw * raw * (3f - 2f * raw) * 255f).toInt().coerceIn(0, 255)
+                outPixels[i] = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
             }
             return Bitmap.createBitmap(outPixels, photo.width, photo.height, Bitmap.Config.ARGB_8888)
         } finally {
@@ -163,7 +162,12 @@ object PersonSegmenter {
         if (range <= 0f) return IntArray(values.size)
         return IntArray(values.size) { i ->
             val a = ((values[i] - min) / range * 255f).toInt().coerceIn(0, 255)
-            Color.argb(a, 255, 255, 255)
+            // Greyscale with full alpha, NOT alpha-only: Bitmap scaling and
+            // the readers downstream work on the colour channels, and an
+            // alpha-carrying pixel read back through Color.red() is always
+            // 255 (which made every mask look like it covered everything
+            // and every cutout get rejected).
+            Color.rgb(a, a, a)
         }
     }
 }

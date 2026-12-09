@@ -384,7 +384,9 @@ private fun drawGlassCard(
     fast: Boolean = false,
 ) {
     val rect = RectF(left, top, left + width, top + height)
-    val radius = width * (0.07f + state.corner / 100f * 0.12f)
+    // A card, not a capsule: the corner stays a fraction of the card's
+    // width even at the slider's maximum.
+    val radius = width * (0.045f + state.corner / 100f * 0.065f)
     val shadowShift = width * 0.06f * (state.shadowDistance / 100f)
     val angle = Math.toRadians(state.shadowAngle.toDouble())
     val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -441,7 +443,7 @@ private fun drawGlassCard(
     val coverH = height * 0.48f
     val coverRect = RectF(left + pad, top + pad, left + width - pad, top + pad + coverH)
     val coverPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    val coverRadius = width * 0.06f
+    val coverRadius = radius * 0.6f
     canvas.save()
     val coverPath = Path().apply { addRoundRect(coverRect, coverRadius, coverRadius, Path.Direction.CW) }
     canvas.clipPath(coverPath)
@@ -460,7 +462,13 @@ private fun drawGlassCard(
         )
         canvas.drawBitmap(cover, null, dst, coverPaint)
     } else {
-        canvas.drawRect(coverRect, Paint().apply { color = Color.DKGRAY })
+        canvas.drawRect(coverRect, Paint().apply { color = Color(0xFF2A2A2C) })
+        val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(120, 255, 255, 255)
+            textSize = coverRect.height() * 0.4f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("♪", coverRect.centerX(), coverRect.centerY() + note.textSize * 0.35f, note)
     }
     canvas.restore()
 

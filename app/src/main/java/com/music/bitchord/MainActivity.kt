@@ -917,16 +917,12 @@ private fun BitChordApp(
     val forYouSongs by produceState(initialValue = emptyList<RankedSong>(), homeState) {
         // Random, but linear with the user's own habits: a weighted draw from
         // this month's most played, so a top track still shows up often while
-        // the shelf is not the same ranked list every day. Seeded by the date
-        // so it is stable within a day and refreshes on the next one.
+        // the shelf is not the same ranked list. A fresh draw on every
+        // refresh of the home feed (this effect is keyed on it), not once a day.
         val pool = runCatching {
             ListeningStats.topSongs(ReplayPeriod.THIS_MONTH, 30)
         }.getOrDefault(emptyList())
-        value = weightedShuffle(
-            pool,
-            count = 12,
-            random = kotlin.random.Random(java.time.LocalDate.now().toEpochDay()),
-        )
+        value = weightedShuffle(pool, count = 12, random = kotlin.random.Random.Default)
     }
     // A wider pool than the Home shelf: Auva Mix lets the listener choose how
     // many of these to keep, and "Jelajah" reaches past this month on purpose.
