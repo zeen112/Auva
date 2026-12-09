@@ -257,7 +257,9 @@ fun PosterLaguScreen(
         if (autoCutoutPending && art != null && art.photo != null) {
             autoCutoutPending = false
             if (art.person != null && state.background == BackgroundMode.ORIGINAL) {
-                state = state.copy(background = BackgroundMode.BLURRED_COVER)
+                // The user's own picture is the default background: the
+                // extracted subject still draws in front of the cards.
+                state = state.copy(background = BackgroundMode.ORIGINAL)
             }
         }
     }

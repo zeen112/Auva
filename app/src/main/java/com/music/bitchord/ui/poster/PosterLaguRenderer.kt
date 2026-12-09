@@ -353,7 +353,9 @@ private fun drawCards(
     val songs = artwork.songs
     if (songs.isEmpty()) return
     val placements = posterCards(songs.size, state.cardSeed, state.arrangement)
-    val cardW = width * 0.27f
+    // Keyed to the short side: on a 16:9 poster a width-based card grew
+    // taller than the frame, and on 9:16 it stayed tiny.
+    val cardW = min(width, height) * 0.30f
     val cardH = cardW * 1.36f
     songs.forEachIndexed { index, song ->
         val place = placements.getOrNull(index) ?: return@forEachIndexed
