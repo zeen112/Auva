@@ -3423,6 +3423,7 @@ private fun BitChordApp(
                 contentPadding = listPadding,
             )
         } else if (pageRoute == AppRoute.About) {
+            var aboutNotice by remember { mutableStateOf<String?>(null) }
             AboutScreen(
                 version = BuildConfig.VERSION_NAME,
                 onCheckUpdate = {
@@ -3431,10 +3432,15 @@ private fun BitChordApp(
                         if (AppUpdateChecker.available.value != null) {
                             showUpdateDialog = true
                         } else {
-                            Toast.makeText(context, "Auva sudah versi terbaru", Toast.LENGTH_SHORT).show()
+                            // Not a system Toast: its icon is the application's
+                            // built-in one and can't follow the launcher icon
+                            // the user picked. This pill is drawn by the app.
+                            aboutNotice = "Auva sudah versi terbaru"
                         }
                     }
                 },
+                notice = aboutNotice,
+                onNoticeDismiss = { aboutNotice = null },
                 contentPadding = listPadding,
                 onBack = { navigator.pop() },
             )

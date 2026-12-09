@@ -533,9 +533,31 @@ private fun MiniIsland(
                 .size(((if (active) 23 else 20) * size).dp)
                 .clip(RoundedCornerShape((6 * size).dp)),
         )
-        // The capsule is artwork and the frequency bars only; the title
-        // belongs to the opened card.
-        Spacer(Modifier.weight(1f))
+        // The capsule reads as one object only when its middle is used: the
+        // title (marquee, one line) and artist sit between the sleeve and the
+        // bars. Left empty, the two ends looked like separate floating bits.
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = (8 * size).dp, end = (6 * size).dp),
+        ) {
+            Text(
+                text = song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = (11 * size).sp),
+                fontWeight = FontWeight.SemiBold,
+                color = IslandCream,
+                modifier = Modifier.basicMarquee(),
+            )
+            Text(
+                text = song.artist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = (9 * size).sp),
+                color = IslandCream.copy(alpha = 0.6f),
+            )
+        }
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
                 isPlaying = active,

@@ -2174,7 +2174,14 @@ class CrossfadeController(
             !shouldPrefetchMixWaves(AppSettings.smartMixView.value, AppSettings.smartMixPreview.value)
         ) return
         val span = (outEnd - outStart).coerceAtLeast(0.5)
-        val pad = span * MIX_VIEW_CONTEXT + MIX_PREFETCH_PAD_SECONDS
+        // A blend already running has no time to spare: decode just past its
+        // edges instead of the preview's generous context, so the graph lands
+        // in a fraction of the time while still covering everything drawn.
+        val pad = if (live) {
+            span * 0.15 + 1.0
+        } else {
+            span * MIX_VIEW_CONTEXT + MIX_PREFETCH_PAD_SECONDS
+        }
         val outFrom = (outStart - pad).coerceAtLeast(0.0)
         val outTo = outEnd + pad
         val inFrom = (inStart - pad * ratio).coerceAtLeast(0.0)

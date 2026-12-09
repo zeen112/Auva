@@ -55,6 +55,12 @@ object AppUpdateChecker {
 
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/zeen112/Auva/releases/latest"
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/zeen112/Auva/releases?per_page=10"
+    private const val VERSION_FILE_URL =
+        "https://raw.githubusercontent.com/zeen112/Auva/fix/splash-apk/build.gradle.kts"
+    private const val ACTIONS_URL =
+        "https://github.com/zeen112/Auva/actions/workflows/android.yml"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -78,28 +84,69 @@ object AppUpdateChecker {
 
     suspend fun check() = withContext(Dispatchers.IO) {
         runCatching {
-            val request = Request.Builder().url(LATEST_RELEASE_URL).build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
-            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
-            val notes = release["body"]?.jsonPrimitive?.contentOrNull
-            val latest = tag.removePrefix("v")
-            if (isNewer(latest, BuildConfig.VERSION_NAME)) {
+            // Releases are the only place an APK is publicly downloadable, so
+            // they are read first. `latest` answers 404 while the repo has no
+            // release at all, which the old code treated as "up to date" by
+            // silence; now an absent release falls through to the version
+            // file instead of pretending there is nothing newer.
+            val releases = fetchJson(RELEASES_URL)?.let { element ->
+                (element as? kotlinx.serialization.json.JsonArray)
+                    ?.mapNotNull { it as? JsonObject }
+                    .orEmpty()
+            }.orEmpty()
+            val best = releases
+                .mapNotNull { release ->
+                    val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val version = tag.removePrefix("v")
+                    version to release
+                }
+                .filter { (version, _) -> isNewer(version, BuildConfig.VERSION_NAME) }
+                .maxByOrNull { (version, _) -> parseVersion(version).parts.fold(0L) { acc, part -> acc * 1000 + part } }
+            if (best != null) {
+                val (version, release) = best
+                val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: ACTIONS_URL
+                val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
                 _available.value = UpdateInfo(
-                    version = latest,
+                    version = version,
                     releaseUrl = url,
                     apkUrl = asset?.url,
                     apkSha256 = asset?.sha256,
                     apkSize = asset?.size,
-                    notes = notes,
+                    notes = release["body"]?.jsonPrimitive?.contentOrNull,
+                )
+                return@runCatching
+            }
+            // No release (or none newer): the version number in the source is
+            // the next signal. It cannot hand out an APK, but it answers the
+            // question that matters ("is there an update?") honestly and
+            // sends the user to the build page rather than a false "latest".
+            val raw = fetchText(VERSION_FILE_URL) ?: return@runCatching
+            val declared = Regex("""bitchordVersionName"\]\s*=\s*"([^"]+)"""")
+                .find(raw)?.groupValues?.get(1) ?: return@runCatching
+            if (isNewer(declared, BuildConfig.VERSION_NAME)) {
+                _available.value = UpdateInfo(
+                    version = declared,
+                    releaseUrl = ACTIONS_URL,
+                    apkUrl = null,
+                    notes = "Versi $declared sudah ada di repo. Unduh APK terbaru dari halaman build.",
                 )
             }
         }
     }
+
+    private fun fetchJson(url: String): kotlinx.serialization.json.JsonElement? {
+        val body = fetchText(url) ?: return null
+        return runCatching { json.parseToJsonElement(body) }.getOrNull()
+    }
+
+    private fun fetchText(url: String): String? = runCatching {
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        Http.client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
+    }.getOrNull()
 
     /**
      * Wipes any APK left over from a previous run. Called once at cold start
@@ -141,8 +188,14 @@ object AppUpdateChecker {
             ?.mapNotNull { asset ->
                 val name = asset["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                 val url = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val ours = name.startsWith(prefix, ignoreCase = true) &&
-                    name.endsWith(".apk", ignoreCase = true) &&
+                // Match by what the file IS, not only by its prefix: the
+                // phone APK is shipped as "Uva-prod-arm64-v8a.apk" by hand
+                // and "app-prod-...-release.apk" by CI, and the old
+                // startsWith("Auva-") filter silently dropped both. TV
+                // builds are the ones excluded by name.
+                val looksLikeApk = name.endsWith(".apk", ignoreCase = true)
+                val isTv = name.contains("tv", ignoreCase = true)
+                val ours = looksLikeApk && !isTv &&
                     asset["state"]?.jsonPrimitive?.contentOrNull == "uploaded"
                 if (!ours) return@mapNotNull null
                 val digest = asset["digest"]?.jsonPrimitive?.contentOrNull
@@ -154,12 +207,18 @@ object AppUpdateChecker {
             .orEmpty()
 
         supportedAbis.forEach { abi ->
-            apks.firstOrNull { it.name.substringBeforeLast('.').endsWith("_$abi", ignoreCase = true) }
-                ?.let { return it }
+            apks.firstOrNull {
+                it.name.startsWith(prefix, ignoreCase = true) &&
+                    it.name.contains(abi, ignoreCase = true)
+            }?.let { return it }
+        }
+        supportedAbis.forEach { abi ->
+            apks.firstOrNull { it.name.contains(abi, ignoreCase = true) }?.let { return it }
         }
         return apks.firstOrNull { asset ->
-            asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
-        }
+            asset.name.startsWith(prefix, ignoreCase = true) &&
+                asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
+        } ?: apks.firstOrNull()
     }
 
     /**

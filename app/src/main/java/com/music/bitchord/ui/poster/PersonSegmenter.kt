@@ -24,11 +24,10 @@ object PersonSegmenter {
 
     /** Recent cutouts by source URI, so layout edits never re-segment. */
     private val cache = object : LinkedHashMap<String, Bitmap>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean {
-            val evict = size > 2
-            if (evict) eldest?.value?.recycle()
-            return evict
-        }
+        // Only forget the entry: the bitmap may still be on screen (the
+        // artwork holds it), and recycling it there would blank the cutout
+        // or crash the next draw. The garbage collector owns it from here.
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 2
     }
     private const val MODEL_ASSET = "u2netp.onnx"
     private const val RESOLUTION = 320
@@ -121,10 +120,14 @@ object PersonSegmenter {
             // near-uniform output) would cover the whole poster with an
             // opaque copy of the photo and hide the cards under it. Reject
             // it: no subject layer is drawn, and the plain photo stays.
+            // The ceiling is deliberately high: a close-up portrait fills
+            // most of the frame, and rejecting it at 82% was why a clear
+            // person photo produced no cutout at all.
             var kept = 0
             for (pixel in mask) if (Color.red(pixel) > 127) kept++
             val coverage = kept.toFloat() / mask.size
-            if (coverage > 0.82f || coverage < 0.02f) return null
+            android.util.Log.d("AuvaPoster", "subject mask coverage=$coverage")
+            if (coverage > 0.985f || coverage < 0.005f) return null
             val maskBitmap = Bitmap.createScaledBitmap(
                 Bitmap.createBitmap(mask, RESOLUTION, RESOLUTION, Bitmap.Config.ARGB_8888),
                 photo.width,

@@ -1430,7 +1430,7 @@ class PlaybackService : MediaLibraryService() {
                 .setChannelId(CHANNEL_ID)
                 .setChannelName(R.string.playback_channel_name)
                 .build()
-                .apply { setSmallIcon(com.music.bitchord.AppIcon.notificationSmallIconRes(this@PlaybackService)) },
+                .apply { setSmallIcon(R.drawable.ic_notification_logo) },
         )
 
         // Both the player screen and notification route their Shuffle command

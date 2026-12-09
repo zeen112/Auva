@@ -997,13 +997,17 @@ private fun PosterCardDragTarget(
         // The ghost mirrors the rendered card (glass ground, sleeve on top,
         // title under it) instead of stretching the sleeve over the whole
         // card, which read as a different picture jumping under the finger.
+        // The ghost is the rendered card in miniature: modest corners (a
+        // fixed 12dp on a ~60dp card rounded it into a capsule), the sleeve in
+        // the top half, then title, artist and the progress line.
+        val ghostShape = RoundedCornerShape(cardW * 0.10f)
         Box(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF1E1E20))
+                .clip(ghostShape)
+                .background(Color(0xFF1B1B1D))
                 .then(
-                    if (dragging) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp))
+                    if (dragging) Modifier.border(1.5.dp, Color.White, ghostShape)
                     else Modifier,
                 ),
         ) {
@@ -1014,29 +1018,40 @@ private fun PosterCardDragTarget(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .padding(4.dp)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.48f),
+                        .fillMaxHeight(0.44f)
+                        .clip(RoundedCornerShape(cardW * 0.05f)),
                 )
             }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
             ) {
                 Text(
                     song.title,
                     color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     song.artist,
-                    color = Color.White.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.7f)
+                        .height(1.5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.55f)),
                 )
             }
         }
@@ -1324,7 +1339,9 @@ private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: 
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { onChange(state.copy(cardSeed = state.cardSeed + index + 1)) }
+                // A row is a label for the song already on the card, not a
+                // control: tapping it used to advance the seed and move every
+                // card, which read as the list rearranging the poster.
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1339,7 +1356,11 @@ private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: 
                 Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Rounded.PlayArrow, contentDescription = "Putar", tint = MaterialTheme.colorScheme.onBackground)
+            Text(
+                "${index + 1}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.height(8.dp))
     }

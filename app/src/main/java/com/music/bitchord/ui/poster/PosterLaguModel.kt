@@ -227,11 +227,22 @@ data class PosterState(
         stickers = stickers.take(MAX_STICKERS),
     )
 
-    /** "Acak desain": only the arrangement of the cards changes. */
+    /**
+     * "Acak desain": a new arrangement of the cards AND a new backdrop to
+     * put them on. Only the composition changes (never the picked songs or
+     * the user's text), so the poster is a different design, not a
+     * different poster.
+     */
     fun randomized(random: Random = Random.Default): PosterState =
         sanitized().copy(
             cardSeed = random.nextInt(1, Int.MAX_VALUE),
             cardOffsets = emptyMap(),
+            arrangement = PosterArrangement.entries.random(random),
+            background = BackgroundMode.entries.random(random),
+            glass = GlassStyle.entries.random(random),
+            look = PosterLook.entries.random(random),
+            color = PosterColor.entries.random(random),
+            light = PosterLight.entries.random(random),
         )
 
     companion object {

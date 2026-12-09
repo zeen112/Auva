@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +89,9 @@ fun AboutScreen(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A short result line ("already latest"), drawn in-app so it can carry Auva's mark. */
+    notice: String? = null,
+    onNoticeDismiss: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -96,6 +100,12 @@ fun AboutScreen(
     val notifyOnUpdate by AppSettings.updateNotifications.collectAsStateWithLifecycle()
     var showSupport by remember { mutableStateOf(false) }
     val abi = rememberAbiLabel()
+    if (notice != null) {
+        LaunchedEffect(notice) {
+            kotlinx.coroutines.delay(2_600)
+            onNoticeDismiss()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -271,6 +281,39 @@ fun AboutScreen(
             )
         }
 
+        androidx.compose.animation.AnimatedVisibility(
+            visible = notice != null,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+        ) {
+            Row(
+                Modifier
+                    .padding(top = 14.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                        RoundedCornerShape(50),
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = notice.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
     }
 
@@ -418,7 +461,7 @@ private fun SupportDialog(
  * all, so "Bagikan" and "Simpan QRIS" hand out the card together with the
  * code instead of a bare link.
  */
-private fun supportCardBitmap(width: Int = 1080, height: Int = 1350): Bitmap {
+private fun supportCardBitmap(width: Int = 1080, height: Int = 1440): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.drawColor(AColor.rgb(18, 18, 20))
@@ -446,7 +489,9 @@ private fun supportCardBitmap(width: Int = 1080, height: Int = 1350): Bitmap {
     canvas.drawText("Nominal bebas.", width / 2f, qr.bottom + 292f, note)
 
     val footer = paint(AColor.rgb(140, 140, 146), 30f).apply { textAlign = Paint.Align.CENTER }
-    canvas.drawText("Sukarela, semua fitur tetap gratis.", width / 2f, height - 90f, footer)
+    // Below the last note, never across it: at 1350 the footer sat between
+    // "Pindai…" and "Nominal bebas." and read as strikethrough text.
+    canvas.drawText("Sukarela, semua fitur tetap gratis.", width / 2f, height - 70f, footer)
     return bitmap
 }
 
