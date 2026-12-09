@@ -2617,8 +2617,10 @@ class CrossfadeController(
         mixViewJob = null
         mixWavePair = null
         mixViewIds = null
-        outgoingWave = null
-        incomingWave = null
+        // The decoded waves are kept: they are keyed by media id and window
+        // (DeckWave.covers), so reopening the popup on the same pair reuses
+        // them instead of decoding the same minute again. Stale ones are
+        // simply never matched.
         pendingWaveIds.clear()
         failedWaveAt.clear()
         AppSettings.smartMixView.value = null

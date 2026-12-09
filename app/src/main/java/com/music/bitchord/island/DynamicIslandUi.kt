@@ -527,6 +527,9 @@ private fun MiniIsland(
                 .size(((if (active) 23 else 20) * size).dp)
                 .clip(RoundedCornerShape((6 * size).dp)),
         )
+        // Push the bars to the right edge: with the title gone the row
+        // otherwise packed them right beside the sleeve.
+        Spacer(Modifier.weight(1f))
         if (eqLevels != null && visualizerLive != null) {
             EqBars(
                 isPlaying = active,
