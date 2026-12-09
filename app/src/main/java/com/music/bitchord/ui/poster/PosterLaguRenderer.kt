@@ -462,7 +462,7 @@ private fun drawGlassCard(
         )
         canvas.drawBitmap(cover, null, dst, coverPaint)
     } else {
-        canvas.drawRect(coverRect, Paint().apply { color = Color(0xFF2A2A2C) })
+        canvas.drawRect(coverRect, Paint().apply { color = Color.rgb(42, 42, 44) })
         val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(120, 255, 255, 255)
             textSize = coverRect.height() * 0.4f
