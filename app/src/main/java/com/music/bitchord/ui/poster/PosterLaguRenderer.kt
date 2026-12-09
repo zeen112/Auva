@@ -629,15 +629,15 @@ private fun drawLook(canvas: Canvas, state: PosterState, width: Int, height: Int
             canvas.drawRect(0f, height * 0.94f, width.toFloat(), height.toFloat(), fill(Color.BLACK, 255))
         }
         PosterLook.OLD -> {
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(38, 120, 90, 40), 255))
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(38, 120, 90, 40), 38))
         }
     }
     when (state.color) {
         PosterColor.ORIGINAL -> Unit
-        PosterColor.WARM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 255, 150, 60), 255))
-        PosterColor.COOL -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 60, 140, 255), 255))
-        PosterColor.NEON -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(28, 255, 0, 180), 255))
-        PosterColor.FILM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(22, 230, 210, 170), 255))
+        PosterColor.WARM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 255, 150, 60), 30))
+        PosterColor.COOL -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(30, 60, 140, 255), 30))
+        PosterColor.NEON -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(28, 255, 0, 180), 28))
+        PosterColor.FILM -> canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.argb(22, 230, 210, 170), 22))
     }
     if (state.keyLight > 0f) {
         val paint = Paint().apply {

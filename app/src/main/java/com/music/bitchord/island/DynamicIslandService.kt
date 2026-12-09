@@ -527,7 +527,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         const val EQ_BARS = 5
 
         /** Fallback room for the expanded card before the UI's first measurement lands. */
-        private const val EXPANDED_WINDOW_HEIGHT_DP = 260f
+        private const val EXPANDED_WINDOW_HEIGHT_DP = 460f
 
         /** One animation's worth of slack before the collapsed window shrinks again. */
         private const val ISLAND_COLLAPSE_SETTLE_MS = 300L

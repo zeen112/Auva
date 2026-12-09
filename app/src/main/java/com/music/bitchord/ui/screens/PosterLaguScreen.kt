@@ -142,7 +142,7 @@ import kotlin.math.roundToInt
 
 private enum class PosterTab(val label: String) {
     PHOTO("Foto"), CARD("Kartu"), CARD_STYLE("Gaya kartu"), BACKGROUND("Gaya latar"),
-    EFFECT("Efek"), TEXT("Teks"), STICKER("Stiker"), SONG("Lagu"), EXPORT("Ekspor"),
+    EFFECT("Efek"), TEXT("Teks"), STICKER("Stiker"), SONG("Lagu"),
 }
 
 /**
@@ -466,8 +466,7 @@ fun PosterLaguScreen(
             onHistory = {
                 Toast.makeText(context, "Belum ada riwayat poster", Toast.LENGTH_SHORT).show()
             },
-            onShare = { shareOpen = true },
-            onSave = ::save,
+            onSave = { shareOpen = true },
         )
 
         val image = preview?.first
@@ -557,22 +556,6 @@ fun PosterLaguScreen(
                     )
                 }
             }
-            // Last, so it stays tappable above the drag layers.
-            IconButton(
-                onClick = { previewRunning = !previewRunning },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .zIndex(3f)
-                    .padding(10.dp)
-                    .size(38.dp)
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), CircleShape),
-            ) {
-                Icon(
-                    if (previewRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (previewRunning) "Jeda" else "Putar",
-                    tint = androidx.compose.ui.graphics.Color.White,
-                )
-            }
         }
 
         Row(
@@ -657,7 +640,6 @@ fun PosterLaguScreen(
                 PosterTab.CARD -> CardTab(
                     state = state,
                     onChange = { state = it },
-                    songs = posterSongs,
                 )
                 PosterTab.CARD_STYLE -> CardStyleTab(state) { state = it }
                 PosterTab.BACKGROUND -> BackgroundTab(state) { state = it }
@@ -675,8 +657,7 @@ fun PosterLaguScreen(
                     onToggle = { id ->
                         posterSongs.firstOrNull { it.videoId == id }?.let { togglePick(it) }
                     },
-                )
-                PosterTab.EXPORT -> ExportTab(state) { state = it }
+                ) { state = it }
             }
             // The player bar and the fade under it are drawn over the page by
             // the host, so the last control has to be able to scroll clear of
@@ -706,7 +687,7 @@ fun PosterLaguScreen(
         ) {
             Column(Modifier.padding(horizontal = 22.dp)) {
                 Text(
-                    "Bagikan poster",
+                    "Simpan poster",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -738,9 +719,14 @@ fun PosterLaguScreen(
                     Spacer(Modifier.height(16.dp))
                     Text("Pilih lagu", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(8.dp))
+                    // Every song on the poster, not a sample of three: the
+                    // user picked them, so all of them are choosable.
                     val shareSongs = posterSongs.ifEmpty { chosen }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        shareSongs.take(3).forEachIndexed { index, song ->
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        shareSongs.forEachIndexed { index, song ->
                             PosterChip(
                                 label = song.title.take(18),
                                 selected = songIndex == index,
@@ -788,8 +774,12 @@ fun PosterLaguScreen(
                         if (format == ShareFormat.IMAGE) {
                             scope.launch {
                                 val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
-                                val uri = cacheForSharing(context, bitmap, "auva-poster.png")
-                                if (uri != null) context.startActivity(Intent.createChooser(sendIntent(uri), "Bagikan poster"))
+                                val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
+                                Toast.makeText(
+                                    context,
+                                    if (saved) "Poster disimpan" else "Gagal menyimpan poster",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             }
                             shareOpen = false
                             return@Button
@@ -821,9 +811,12 @@ fun PosterLaguScreen(
                             }
                             exporting = false
                             if (ok) {
-                                shareVideoIntent(context, out)?.let {
-                                    context.startActivity(Intent.createChooser(it, "Bagikan poster"))
-                                }
+                                val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out) }
+                                Toast.makeText(
+                                    context,
+                                    if (saved) "Video poster disimpan" else "Gagal menyimpan video",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             } else {
                                 Toast.makeText(context, "Gagal membuat video", Toast.LENGTH_SHORT).show()
                             }
@@ -837,9 +830,9 @@ fun PosterLaguScreen(
                     Text(
                         when {
                             exporting -> "Membuat…"
-                            format == ShareFormat.IMAGE -> "Bagikan gambar"
-                            format == ShareFormat.MOTION -> "Buat foto bergerak"
-                            else -> "Buat video"
+                            format == ShareFormat.IMAGE -> "Simpan gambar"
+                            format == ShareFormat.MOTION -> "Simpan foto bergerak"
+                            else -> "Simpan video"
                         },
                     )
                 }
@@ -853,7 +846,6 @@ fun PosterLaguScreen(
 private fun PosterHeader(
     onBack: () -> Unit,
     onHistory: () -> Unit,
-    onShare: () -> Unit,
     onSave: () -> Unit,
 ) {
     Row(
@@ -880,13 +872,6 @@ private fun PosterHeader(
             Icon(
                 Icons.Rounded.History,
                 contentDescription = "Riwayat",
-                tint = MaterialTheme.colorScheme.onBackground,
-            )
-        }
-        IconButton(onClick = onShare) {
-            Icon(
-                Icons.Rounded.IosShare,
-                contentDescription = "Bagikan",
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         }
@@ -1355,7 +1340,7 @@ private fun PhotoTab(
 }
 
 @Composable
-private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: List<Song>) {
+private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit) {
     Text(
         "Ketuk kartu untuk mengubahnya",
         style = MaterialTheme.typography.bodyMedium,
@@ -1373,8 +1358,10 @@ private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: 
                 onChange(state.copy(arrangement = preset, cardOffsets = emptyMap()))
             })
         }
-        PosterChip("Susun ulang", false, { onChange(state.copy(cardSeed = state.cardSeed + 1, cardOffsets = emptyMap())) }, icon = {
-            Icon(Icons.Rounded.Shuffle, null, modifier = Modifier.size(16.dp))
+        // Puts every card back where its template put it. It never re-rolls
+        // the layout: that is what "Acak desain" is for.
+        PosterChip("Susun ulang", false, { onChange(state.copy(cardOffsets = emptyMap())) }, icon = {
+            Icon(SfIcons.Cached, null, modifier = Modifier.size(16.dp))
         })
     }
     Spacer(Modifier.height(6.dp))
@@ -1383,38 +1370,6 @@ private fun CardTab(state: PosterState, onChange: (PosterState) -> Unit, songs: 
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Spacer(Modifier.height(14.dp))
-    songs.forEachIndexed { index, song ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                // A row is a label for the song already on the card, not a
-                // control: tapping it used to advance the seed and move every
-                // card, which read as the list rearranging the poster.
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AsyncImage(
-                model = song.thumbnailUrl.artworkAt(ROW_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(
-                "${index + 1}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-    }
 }
 
 @Composable

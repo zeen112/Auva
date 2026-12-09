@@ -190,8 +190,12 @@ object PersonSegmenter {
             photo.getPixels(pixels, 0, photo.width, 0, 0, photo.width, photo.height)
             var kept = 0
             for (i in pixels.indices) {
-                val confidence = mask.get(i).coerceIn(0f, 1f)
-                val alpha = (confidence * confidence * (3f - 2f * confidence) * 255f).toInt().coerceIn(0, 255)
+                // A lower floor than the raw confidence: the model's edge
+                // fades early, and cutting at 0.5 was losing hair, hands and
+                // the outline of the subject, which then vanished behind the
+                // cards. 0.2 starts the ramp, 0.6 is fully opaque.
+                val t = ((mask.get(i) - 0.2f) / 0.4f).coerceIn(0f, 1f)
+                val alpha = (t * t * (3f - 2f * t) * 255f).toInt().coerceIn(0, 255)
                 if (alpha > 127) kept++
                 val c = pixels[i]
                 pixels[i] = Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))

@@ -262,7 +262,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         )
         // Starts at the tallest the card can be and shrinks to the measured
         // content: a first frame that is too short would clip the card.
-        var expandedHeightDp by remember { mutableFloatStateOf(340f) }
+        var expandedHeightDp by remember { mutableFloatStateOf(460f) }
         val targetWidth = when {
             gone -> 0.dp
             expanded && song != null -> expandedWidth
@@ -392,7 +392,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 },
                                 onOpenApp = host::openApp,
                                 onContentHeight = { heightDp ->
-                                    expandedHeightDp = heightDp.coerceIn(110f, 340f)
+                                    expandedHeightDp = heightDp.coerceIn(110f, 460f)
                                 },
                             )
                             else -> MiniIsland(
