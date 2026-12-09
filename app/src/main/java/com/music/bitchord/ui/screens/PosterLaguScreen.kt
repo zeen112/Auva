@@ -657,7 +657,7 @@ fun PosterLaguScreen(
                     onToggle = { id ->
                         posterSongs.firstOrNull { it.videoId == id }?.let { togglePick(it) }
                     },
-                ) { state = it }
+                )
             }
             // The player bar and the fade under it are drawn over the page by
             // the host, so the last control has to be able to scroll clear of
