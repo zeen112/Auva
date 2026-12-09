@@ -13,14 +13,15 @@ import org.jetbrains.compose.resources.stringResource
  * — so those get a label from here instead.
  */
 @Composable
-internal fun outputLabel(device: AudioOutputDevice, accountName: String?): String {
-    val firstName = accountName?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotBlank() }
+internal fun outputLabel(device: AudioOutputDevice, @Suppress("UNUSED_PARAMETER") accountName: String?): String {
     return when {
         device.name.isNotBlank() -> device.name
         device.kind == AudioOutputKind.WIRED -> stringResource(Res.string.wired_headphones)
         device.kind == AudioOutputKind.USB -> stringResource(Res.string.usb_audio)
         device.kind == AudioOutputKind.HDMI -> stringResource(Res.string.hdmi_output)
-        firstName != null -> stringResource(Res.string.personal_phone, firstName)
+        // Always just "Ponsel": the phone's own speaker is the phone, and
+        // appending the account's first name read as a different device
+        // ("Ponsel Versus").
         else -> stringResource(Res.string.this_phone)
     }
 }
@@ -33,16 +34,9 @@ internal fun outputLabel(device: AudioOutputDevice, accountName: String?): Strin
  * selected route and the picker read the audio devices.
  */
 @Composable
-internal fun rememberAudioOutputName(accountName: String?): String {
+internal fun rememberAudioOutputName(@Suppress("UNUSED_PARAMETER") accountName: String?): String {
     val outputs = rememberAudioOutputs()
     val active = outputs.firstOrNull { it.isActive }
-        ?: return if (accountName.isNullOrBlank()) {
-            stringResource(Res.string.this_phone)
-        } else {
-            stringResource(
-                Res.string.personal_phone,
-                accountName.trim().split(Regex("\\s+")).first(),
-            )
-        }
+        ?: return stringResource(Res.string.this_phone)
     return outputLabel(active, accountName)
 }
