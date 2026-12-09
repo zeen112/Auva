@@ -774,6 +774,8 @@ internal fun VolumeRow(
 @Composable
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
+    /** False on a music video, where the words would not follow the picture. */
+    lyricsAvailable: Boolean = true,
     queueOpen: Boolean,
     shuffleEnabled: Boolean,
     repeatMode: Int,
@@ -819,15 +821,17 @@ internal fun PlayerActionRow(
                     .align(Alignment.CenterStart)
                     .offset { IntOffset((closeIn.toPx() * compactness.value).roundToInt(), 0) },
             ) {
-                BottomGlyph(
-                    icon = BitChordIcons.LyricsQuote,
-                    contentDescription = stringResource(if (lyricsOpen) Res.string.close_lyrics else Res.string.open_lyrics),
-                    // Lyrics and the queue are two things to show in one place, so
-                    // opening either closes the other; lit to say which is up.
-                    onClick = onToggleLyrics,
-                    highlighted = lyricsOpen,
-                    vibrant = true,
-                )
+                if (lyricsAvailable) {
+                    BottomGlyph(
+                        icon = BitChordIcons.LyricsQuote,
+                        contentDescription = stringResource(if (lyricsOpen) Res.string.close_lyrics else Res.string.open_lyrics),
+                        // Lyrics and the queue are two things to show in one place, so
+                        // opening either closes the other; lit to say which is up.
+                        onClick = onToggleLyrics,
+                        highlighted = lyricsOpen,
+                        vibrant = true,
+                    )
+                }
             }
             AnimatedContent(
                 targetState = queueOpen,

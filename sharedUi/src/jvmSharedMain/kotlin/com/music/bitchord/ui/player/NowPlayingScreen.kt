@@ -1262,6 +1262,12 @@ fun NowPlayingScreen(
     val toggleLyrics: () -> Unit = {
         if (lyricsOpen) closeLyrics() else openLyrics()
     }
+    // A music video's picture and its lyrics never line up: the words are
+    // timed to the audio track, the video runs on its own clock. So video
+    // mode carries no lyrics at all, and the toggle is not offered there.
+    LaunchedEffect(videoMode) {
+        if (videoMode && lyricsOpen) closeLyrics()
+    }
     val toggleQueue: () -> Unit = {
         val opening = !queueOpen
         if (opening && lyricsOpen) queueSlide.floatValue = 1f
@@ -1894,6 +1900,7 @@ fun NowPlayingScreen(
     // besides the sleeve.
     val playerActions: @Composable () -> Unit = {
         PlayerActionRow(
+            lyricsAvailable = !videoMode,
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
             shuffleEnabled = shuffleEnabled,

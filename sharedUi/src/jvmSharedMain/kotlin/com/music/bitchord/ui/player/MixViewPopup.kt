@@ -272,12 +272,33 @@ internal fun MixViewContent(view: MixTransitionView, progress: State<Float>, liv
     val sweep = rememberSkeletonSweep(
         view.outgoing.analysing || view.incoming.analysing || view.outgoing.decoding || view.incoming.decoding,
     )
+    val busy = view.outgoing.analysing || view.incoming.analysing ||
+        view.outgoing.decoding || view.incoming.decoding
+    val hasWave = (view.outgoing.low.isNotEmpty() && view.outgoing.waveEnd > view.outgoing.waveStart) ||
+        (view.incoming.low.isNotEmpty() && view.incoming.waveEnd > view.incoming.waveStart)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         DeckHeader(view.outgoing, sweep, Modifier.padding(horizontal = 14.dp))
         Spacer(Modifier.height(12.dp))
         MixDecks(view, progress, live, sweep)
         Spacer(Modifier.height(12.dp))
         DeckHeader(view.incoming, sweep, Modifier.padding(horizontal = 14.dp))
+        // The same status the decks draw, said in words: a skeleton that never
+        // resolves otherwise looks like a broken picture rather than work in
+        // progress, and a failed decode says so instead of silently blanking.
+        when {
+            busy -> Text(
+                text = "Grafik sedang dianalisis…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            !hasWave -> Text(
+                text = "Grafik gagal dianalisis",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
     }
 }
 
