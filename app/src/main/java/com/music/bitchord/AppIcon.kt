@@ -92,7 +92,7 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
                 }
                 canvas.drawRect(0f, 0f, 96f, 96f, paint)
                 IconCompat.createWithBitmap(out)
-            }.getOrElse { Icon.createWithResource(context, R.drawable.ic_notification_logo) }
+            }.getOrElse { IconCompat.createWithResource(context, R.drawable.ic_notification_logo) }
             cachedSmallIcon = icon
             cachedSmallIconVariant = variant
             return icon
@@ -102,7 +102,12 @@ enum class AppIcon(val alias: String, val iconRes: Int, val labelRes: Int, val p
          * The variant's launcher icon as a plain resource id, for builders
          * that only accept an [Int] (Media3's notification provider).
          */
-        fun notificationSmallIconRes(context: Context): Int = current(context).iconRes
+        fun notificationSmallIconRes(context: Context): Int =
+            // A small icon must be a flat drawable: an adaptive launcher icon
+            // is rejected (or drawn as a blank square) by the system. The
+            // variant's foreground is the same glyph as a plain layer, so the
+            // status-bar mark still follows the chosen icon.
+            current(context).previewRes ?: R.drawable.ic_notification_logo
 
         /** Enables [icon] before disabling the rest so there is never a moment with no launcher entry. */
         fun apply(context: Context, icon: AppIcon) {
