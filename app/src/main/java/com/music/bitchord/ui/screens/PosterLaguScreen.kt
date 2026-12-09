@@ -465,9 +465,6 @@ fun PosterLaguScreen(
     ) {
         PosterHeader(
             onBack = { picking = true },
-            onHistory = {
-                Toast.makeText(context, "Belum ada riwayat poster", Toast.LENGTH_SHORT).show()
-            },
             onSave = { shareOpen = true },
         )
 
@@ -890,6 +887,12 @@ fun PosterLaguScreen(
                         },
                     )
                 }
+                TextButton(
+                    onClick = { shareOpen = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Batal")
+                }
                 Spacer(Modifier.height(26.dp))
             }
         }
@@ -899,7 +902,6 @@ fun PosterLaguScreen(
 @Composable
 private fun PosterHeader(
     onBack: () -> Unit,
-    onHistory: () -> Unit,
     onSave: () -> Unit,
 ) {
     Row(
@@ -922,13 +924,6 @@ private fun PosterHeader(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onHistory) {
-            Icon(
-                Icons.Rounded.History,
-                contentDescription = "Riwayat",
-                tint = MaterialTheme.colorScheme.onBackground,
-            )
-        }
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
@@ -1384,13 +1379,6 @@ private fun PhotoTab(
     SliderRow(SfIcons.Brightness, "Redup", "${state.dim.roundToInt()}%", state.dim, { onChange(state.copy(dim = it)) }, 0f..100f, 0)
     SliderRow(SfIcons.BlurOn, "Buram", "${state.blur.roundToInt()}%", state.blur, { onChange(state.copy(blur = it)) }, 0f..100f, 0)
     SliderRow(SfIcons.AutoAwesome, "Cahaya kartu", "${state.cardLight.roundToInt()}%", state.cardLight, { onChange(state.copy(cardLight = it)) }, 0f..100f, 0)
-    Text("Warna cahaya", style = MaterialTheme.typography.titleSmall)
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PosterLight.entries.forEach { light ->
-            PosterChip(light.label, state.light == light, onClick = { onChange(state.copy(light = light)) })
-        }
-    }
 }
 
 @Composable
