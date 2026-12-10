@@ -297,7 +297,7 @@ object AudioDecoder {
         buffer: ByteBuffer,
         info: MediaCodec.BufferInfo,
         channels: Int,
-        reuse: FloatArray,
+        reuse: FloatArray? = null,
     ): FloatArray {
         val safeChannels = max(1, channels)
         val shorts = buffer.duplicate().apply {
@@ -306,7 +306,7 @@ object AudioDecoder {
             limit(info.offset + info.size)
         }.asShortBuffer()
         val frames = shorts.remaining() / safeChannels
-        val mono = if (reuse.size == frames) reuse else FloatArray(frames)
+        val mono = if (reuse != null && reuse.size == frames) reuse else FloatArray(frames)
         when (safeChannels) {
             1 -> for (index in 0 until frames) {
                 mono[index] = shorts.get() / 32768f
