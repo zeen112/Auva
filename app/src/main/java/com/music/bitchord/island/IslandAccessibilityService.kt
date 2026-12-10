@@ -3,6 +3,7 @@ package com.music.bitchord.island
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.graphics.Rect

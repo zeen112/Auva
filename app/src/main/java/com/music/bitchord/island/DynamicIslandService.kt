@@ -405,7 +405,7 @@ class DynamicIslandService : Service(), DynamicIslandHost {
         // below the bar: the island stays tappable and expandable. The
         // accessibility host can draw above the shade and keeps its
         // cutout-centred placement.
-        statusBarPx()
+        return statusBarPx()
     }
 
     private fun islandParams(expanded: Boolean): WindowManager.LayoutParams {
