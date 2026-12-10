@@ -2187,7 +2187,10 @@ class CrossfadeController(
         val inFrom = (inStart - pad * ratio).coerceAtLeast(0.0)
         val inTo = inStart + (span + pad) * ratio
         val pair = "${outItem.mediaId}->${inItem.mediaId}"
-        if (mixWavePair != null && mixWavePair != pair) failedWaveAt.clear()
+        if (mixWavePair != null && mixWavePair != pair) {
+            failedWaveAt.clear()
+            AppSettings.smartMixFailure.value = null
+        }
         val retryMs = if (live) 1_000L else MIX_WAVE_RETRY_MS
         val outReady = !wantOut || waveFailedRecently(outItem.mediaId, retryMs) ||
             outgoingWave?.covers(outItem.mediaId, outFrom + MIX_PREFETCH_PAD_SECONDS, outTo - MIX_PREFETCH_PAD_SECONDS) == true
@@ -2208,20 +2211,29 @@ class CrossfadeController(
                     val bins = ((to - from) * MIX_WAVE_BINS_PER_SECOND).toInt().coerceIn(64, MIX_WAVE_MAX_BINS)
                     // At most a minute per deck: a decode stuck deep in a
                     // badly-seekable file must not hold the graph forever.
-                    val bands = runCatching {
+                    val decoded = runCatching {
                         kotlinx.coroutines.withTimeout(60_000L) {
                             mixWaveform(item, durationMs, from, to, bins)
                         }
                     }
                         .onFailure { Log.w(TAG, "mix waveform failed for ${item.mediaId}", it) }
                         .getOrNull()
-                        // Starting *early* is fine: the extractor seeks to
-                        // the sync point before the ask, and the bins are
-                        // placed by absolute timestamp, so the pre-window
-                        // samples are skipped. Only a late start (the head
-                        // of the window missing) is the wrong minute.
-                        ?.takeIf { it.decodedFrom <= from + 1.0 }
-                        .also { if (it == null) Log.w(TAG, "mix waveform rejected for ${item.mediaId}: seek missed", null) }
+                    // Starting *early* is fine: the extractor seeks to
+                    // the sync point before the ask, and the bins are
+                    // placed by absolute timestamp, so the pre-window
+                    // samples are skipped. Only a late start (the head
+                    // of the window missing) is the wrong minute.
+                    val bands = decoded?.takeIf { it.decodedFrom <= from + 1.0 }
+                    val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: item.mediaId
+                    if (bands == null) {
+                        // One failed deck is skipped, not retried for ever,
+                        // and the reason is published for the popup.
+                        AppSettings.smartMixFailure.value = when {
+                            decoded == null -> "Audio \"$title\" tidak bisa didecode"
+                            else -> "Posisi lagu \"$title\" tidak bisa dibaca"
+                        }
+                        Log.w(TAG, "mix waveform rejected for ${item.mediaId}: ${AppSettings.smartMixFailure.value}", null)
+                    }
                     Log.d(
                         TAG,
                         "mix waveform ${item.mediaId} " +

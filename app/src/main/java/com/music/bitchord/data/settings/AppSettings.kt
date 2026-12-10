@@ -661,6 +661,13 @@ object AppSettings {
      */
     val progressiveBlur = MutableStateFlow(false)
 
+    /**
+     * Why the Automix graph could not be analysed, if it could not: shown in
+     * the mix popup so a failed deck names its cause instead of just going
+     * blank. Session-only; cleared when a new pair starts or succeeds.
+     */
+    val smartMixFailure = MutableStateFlow<String?>(null)
+
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
 
