@@ -59,6 +59,9 @@ object AppUpdateChecker {
         "https://api.github.com/repos/zeen112/Auva/releases?per_page=10"
     private const val VERSION_FILE_URL =
         "https://raw.githubusercontent.com/zeen112/Auva/fix/splash-apk/build.gradle.kts"
+    /** A hand-published manifest: versionCode is authoritative when present. */
+    private const val VERSION_MANIFEST_URL =
+        "https://raw.githubusercontent.com/zeen112/Auva/fix/splash-apk/version.json"
     private const val ACTIONS_URL =
         "https://github.com/zeen112/Auva/actions/workflows/android.yml"
 
@@ -116,10 +119,33 @@ object AppUpdateChecker {
                 )
                 return@runCatching
             }
-            // No release (or none newer): the version number in the source is
-            // the next signal. It cannot hand out an APK, but it answers the
-            // question that matters ("is there an update?") honestly and
-            // sends the user to the build page rather than a false "latest".
+            // No release (or none newer): a published version manifest is the
+            // next signal. versionCode is the one number that changes with
+            // every shipped build, so it can't go stale the way a version
+            // name does; apkUrl is optional and may point anywhere public.
+            val manifest = fetchJson(VERSION_MANIFEST_URL) as? JsonObject
+            if (manifest != null) {
+                val code = manifest["versionCode"]?.jsonPrimitive?.longOrNull ?: 0L
+                if (code > BuildConfig.VERSION_CODE) {
+                    val name = manifest["versionName"]?.jsonPrimitive?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }
+                        ?: code.toString()
+                    _available.value = UpdateInfo(
+                        version = name,
+                        releaseUrl = manifest["releaseUrl"]?.jsonPrimitive?.contentOrNull ?: ACTIONS_URL,
+                        apkUrl = manifest["apkUrl"]?.jsonPrimitive?.contentOrNull,
+                        apkSha256 = manifest["apkSha256"]?.jsonPrimitive?.contentOrNull,
+                        apkSize = manifest["apkSize"]?.jsonPrimitive?.longOrNull,
+                        notes = manifest["notes"]?.jsonPrimitive?.contentOrNull
+                            ?: "Versi $name sudah tersedia.",
+                    )
+                    return@runCatching
+                }
+            }
+            // Still nothing: the version number in the source is the last
+            // signal. It cannot hand out an APK, but it answers the question
+            // that matters ("is there an update?") honestly and sends the
+            // user to the build page rather than a false "latest".
             val raw = fetchText(VERSION_FILE_URL) ?: return@runCatching
             val declared = Regex("""bitchordVersionName"\]\s*=\s*"([^"]+)"""")
                 .find(raw)?.groupValues?.get(1) ?: return@runCatching

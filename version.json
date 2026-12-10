@@ -1,0 +1,8 @@
+{
+  "_instructions": "Naikkan versionCode setiap kali build baru dibagikan (lebih besar dari versionCode APK yang sudah terpasang). apkUrl boleh dikosongkan; aplikasi lalu mengarah ke halaman build. versionCode 0 berarti tidak ada update.",
+  "versionCode": 0,
+  "versionName": "",
+  "apkUrl": "",
+  "releaseUrl": "https://github.com/zeen112/Auva/actions/workflows/android.yml",
+  "notes": ""
+}
