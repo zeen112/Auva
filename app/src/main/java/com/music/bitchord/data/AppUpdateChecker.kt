@@ -125,7 +125,7 @@ object AppUpdateChecker {
             // name does; apkUrl is optional and may point anywhere public.
             val manifest = fetchJson(VERSION_MANIFEST_URL) as? JsonObject
             if (manifest != null) {
-                val code = manifest["versionCode"]?.jsonPrimitive?.longOrNull ?: 0L
+                val code = manifest["versionCode"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
                 if (code > BuildConfig.VERSION_CODE) {
                     val name = manifest["versionName"]?.jsonPrimitive?.contentOrNull
                         ?.takeIf { it.isNotBlank() }
@@ -135,7 +135,7 @@ object AppUpdateChecker {
                         releaseUrl = manifest["releaseUrl"]?.jsonPrimitive?.contentOrNull ?: ACTIONS_URL,
                         apkUrl = manifest["apkUrl"]?.jsonPrimitive?.contentOrNull,
                         apkSha256 = manifest["apkSha256"]?.jsonPrimitive?.contentOrNull,
-                        apkSize = manifest["apkSize"]?.jsonPrimitive?.longOrNull,
+                        apkSize = manifest["apkSize"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
                         notes = manifest["notes"]?.jsonPrimitive?.contentOrNull
                             ?: "Versi $name sudah tersedia.",
                     )
