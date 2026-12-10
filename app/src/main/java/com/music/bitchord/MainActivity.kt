@@ -2957,6 +2957,21 @@ private fun BitChordApp(
             }
         }
 
+        // Auto-update: as soon as an update carrying an APK shows up, fetch it
+        // quietly in the background so the dialog is already at "Pasang" when
+        // opened. Installing still needs one tap, because Android's installer
+        // always asks the user first.
+        LaunchedEffect(updateNotice) {
+            val update = updateNotice
+            if (update != null &&
+                update.apkUrl != null &&
+                AppSettings.updateNotifications.value &&
+                AppUpdateChecker.download.value is AppUpdateChecker.DownloadState.Idle
+            ) {
+                AppUpdateChecker.downloadApk(context)
+            }
+        }
+
         // An invite is navigation and an action: reveal the Jam settings page now,
         // then let that page join once an account is available. Keeping the code
         // here lets a sign-in round trip return to the invite it started from.
