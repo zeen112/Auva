@@ -345,11 +345,11 @@ private fun MemoryCardRow(
     val photoFile = remember(card.photoFileName) {
         MemoryCardStore.photoFile(context, card.photoFileName)
     }
-    // A keepsake, not a list row: the picture is the card, the words sit under
-    // it, and the two actions float on the picture itself so the card stays
-    // quiet instead of ending in a strip of icons.
+    // A keepsake, not a list row. The picture is the card: a taller frame,
+    // a scrim on both edges so the floating controls and the words stay
+    // legible on any photo, and the title set large at the bottom.
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -359,7 +359,7 @@ private fun MemoryCardRow(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                    .aspectRatio(4f / 3f),
             ) {
                 AsyncImage(
                     model = photoFile ?: card.thumbnailUrl,
@@ -367,21 +367,24 @@ private fun MemoryCardRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                // Legibility for the words over any picture.
+                // Legibility at both ends: the chips sit on the top edge and
+                // the title on the bottom, so both need their own scrim.
                 Box(
                     Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.45f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.78f),
+                                0f to Color.Black.copy(alpha = 0.38f),
+                                0.28f to Color.Transparent,
+                                0.55f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.82f),
                             ),
                         ),
                 )
                 Row(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp),
+                        .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(
@@ -420,11 +423,11 @@ private fun MemoryCardRow(
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
                     Text(
                         text = card.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
@@ -432,8 +435,8 @@ private fun MemoryCardRow(
                     )
                     Text(
                         text = card.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -446,24 +449,23 @@ private fun MemoryCardRow(
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                 )
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp, top = if (card.note.isBlank()) 12.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.memory_created_on,
-                        AndroidDateFormat.getDateFormat(context).format(Date(card.createdAtMs)),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = stringResource(
+                    R.string.memory_created_on,
+                    AndroidDateFormat.getDateFormat(context).format(Date(card.createdAtMs)),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    start = 18.dp,
+                    end = 18.dp,
+                    bottom = 16.dp,
+                    top = if (card.note.isBlank()) 12.dp else 0.dp,
+                ),
+            )
         }
     }
 }
