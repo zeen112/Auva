@@ -2022,15 +2022,21 @@ fun SettingsScreen(
                         else R.string.battery_optimization_not_allowed,
                     ),
                     onClick = {
-                        if (batteryExempt) return@SettingsRow
-                        val intent = Intent(
+                        // Always the system's own battery-usage screen, as
+                        // asked: the per-app exemption dialog is only the
+                        // fallback where that screen can't be opened.
+                        val usage = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        val exemption = Intent(
                             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                         ).apply {
                             data = Uri.fromParts("package", context.packageName, null)
                         }
                         runCatching {
-                            if (intent.resolveActivity(context.packageManager) != null) {
-                                batteryExemptionLauncher.launch(intent)
+                            when {
+                                usage.resolveActivity(context.packageManager) != null ->
+                                    batteryExemptionLauncher.launch(usage)
+                                exemption.resolveActivity(context.packageManager) != null ->
+                                    batteryExemptionLauncher.launch(exemption)
                             }
                         }
                     },
