@@ -666,7 +666,7 @@ fun RowMoreButton(
         modifier = modifier
             .leftOutOfHeldPicture()
             .hangIntoGutter(ROW_MORE_OUTSET)
-            .size(36.dp)
+            .size(48.dp)
             .menuAnchor()
             .clip(CircleShape)
             .clickable(onClick = onClick),
@@ -682,7 +682,7 @@ fun RowMoreButton(
 }
 
 /** How far a row's [RowMoreButton] reaches past the content edge into the gutter. */
-val ROW_MORE_OUTSET = 14.dp
+val ROW_MORE_OUTSET = 18.dp
 
 /**
  * Lays a trailing control out [outset] narrower than it draws, so it overhangs

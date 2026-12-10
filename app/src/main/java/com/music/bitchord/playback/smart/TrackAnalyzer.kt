@@ -1529,7 +1529,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val copy = runCatching { copyToRead(trackId, analysisUri, durationSeconds) }.getOrNull() ?: return null
         val chosen = SystemClock.elapsedRealtime()
         val bands = copy.open()?.use { source ->
-            MixWaveform.build(source, fromSeconds, toSeconds, bins) { stopped }
+            MixWaveform.build(source, fromSeconds, toSeconds, bins) {
+                stopped || Thread.currentThread().isInterrupted
+            }
         }
         Log.d(
             TAG,

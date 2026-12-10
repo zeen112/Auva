@@ -153,10 +153,14 @@ object AudioDecoder {
         endSeconds: Double,
         abort: () -> Boolean = { false },
         onChunk: (samples: FloatArray, atSeconds: Double, sampleRate: Int) -> Unit,
-    ): Pair<Double, Double>? =
-        decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, rate ->
-            onChunk(toMono(buffer, info, channels), info.presentationTimeUs / 1_000_000.0, rate)
+    ): Pair<Double, Double>? {
+        var scratch = FloatArray(0)
+        return decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, rate ->
+            val mono = toMono(buffer, info, channels, scratch)
+            scratch = mono
+            onChunk(mono, info.presentationTimeUs / 1_000_000.0, rate)
         }
+    }
 
     /** Concatenates the decoded chunks into one contiguous buffer. */
     private fun flatten(chunks: List<FloatArray>): FloatArray {
@@ -289,7 +293,12 @@ object AudioDecoder {
     }
 
     /** Downmixes one 16-bit PCM output buffer to mono float in [-1, 1]. */
-    private fun toMono(buffer: ByteBuffer, info: MediaCodec.BufferInfo, channels: Int): FloatArray {
+    private fun toMono(
+        buffer: ByteBuffer,
+        info: MediaCodec.BufferInfo,
+        channels: Int,
+        reuse: FloatArray,
+    ): FloatArray {
         val safeChannels = max(1, channels)
         val shorts = buffer.duplicate().apply {
             order(ByteOrder.LITTLE_ENDIAN)
@@ -297,13 +306,21 @@ object AudioDecoder {
             limit(info.offset + info.size)
         }.asShortBuffer()
         val frames = shorts.remaining() / safeChannels
-        val mono = FloatArray(frames)
-        val frame = ShortArray(safeChannels)
-        for (index in 0 until frames) {
-            shorts.get(frame, 0, safeChannels)
-            var sum = 0
-            for (value in frame) sum += value
-            mono[index] = (sum / safeChannels.toFloat()) / 32768f
+        val mono = if (reuse.size == frames) reuse else FloatArray(frames)
+        when (safeChannels) {
+            1 -> for (index in 0 until frames) {
+                mono[index] = shorts.get() / 32768f
+            }
+            2 -> for (index in 0 until frames) {
+                val left = shorts.get()
+                val right = shorts.get()
+                mono[index] = (left + right) / 65536f
+            }
+            else -> for (index in 0 until frames) {
+                var sum = 0
+                for (channel in 0 until safeChannels) sum += shorts.get()
+                mono[index] = sum / (safeChannels * 32768f)
+            }
         }
         return mono
     }

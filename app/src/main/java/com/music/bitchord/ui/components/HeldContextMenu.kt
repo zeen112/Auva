@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -247,8 +248,10 @@ fun <T : Any> HeldContextMenu(
                     .padding(vertical = 8.dp),
             ) {
                 // Added onto the plate, on a dark one only: see [IosMenuPopover].
-                Column(Modifier.additiveChrome(dark && !plain)) {
-                    actions(menuItem)
+                CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
+                    Column(Modifier.additiveChrome(dark && !plain)) {
+                        actions(menuItem)
+                    }
                 }
             }
         },

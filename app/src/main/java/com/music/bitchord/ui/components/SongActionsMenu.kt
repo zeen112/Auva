@@ -402,7 +402,10 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null || onLyricsOffset != null || onAutomixOverview != null || onOpenPoster != null || onTogglePinSong != null || onCopyLog != null) {
+        val hasPlayerActions = showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null ||
+            onLyricsOffset != null || onAutomixOverview != null || onOpenPoster != null ||
+            onTogglePinSong != null || onCopyLog != null
+        if (hasPlayerActions) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(

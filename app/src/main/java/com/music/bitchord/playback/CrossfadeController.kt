@@ -2213,7 +2213,9 @@ class CrossfadeController(
                     // badly-seekable file must not hold the graph forever.
                     val decoded = runCatching {
                         kotlinx.coroutines.withTimeout(60_000L) {
-                            mixWaveform(item, durationMs, from, to, bins)
+                            kotlinx.coroutines.runInterruptible {
+                                mixWaveform(item, durationMs, from, to, bins)
+                            }
                         }
                     }
                         .onFailure { Log.w(TAG, "mix waveform failed for ${item.mediaId}", it) }
@@ -4214,7 +4216,7 @@ class CrossfadeController(
         const val MIX_WAVE_MAX_BINS = 3_000
 
         /** How far ahead of a transition its waveforms start decoding. */
-        const val MIX_PREFETCH_MS = 30_000L
+        const val MIX_PREFETCH_MS = 45_000L
 
         /** How often a paused track's seek-bar marker is re-planned. */
         const val PAUSED_MARKER_STEP_MS = 1_000L

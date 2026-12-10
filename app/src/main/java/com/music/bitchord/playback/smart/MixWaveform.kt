@@ -79,24 +79,30 @@ object MixWaveform {
                 lowA = (1.0 - exp(-2.0 * PI * LOW_HZ / rate)).toFloat()
                 highA = (1.0 - exp(-2.0 * PI * HIGH_HZ / rate)).toFloat()
             }
-            val firstBin = (at - fromSeconds) * binsPerSecond
             val binStep = binsPerSecond / rate
+            var position = (at - fromSeconds) * binsPerSecond
+            var bin = -1
+            var binEnd = 0.0
             for (index in samples.indices) {
                 val x = samples[index]
                 l1 += lowA * (x - l1)
                 l2 += lowA * (l1 - l2)
                 h1 += highA * (x - h1)
                 h2 += highA * (h1 - h2)
-                val position = firstBin + index * binStep
-                if (position < 0.0) continue
-                val bin = position.toInt()
-                if (bin >= bins) break
-                val lo = abs(l2)
-                val mi = abs(h2 - l2)
-                val hi = abs(x - h2)
-                if (lo > low[bin]) low[bin] = lo
-                if (mi > mid[bin]) mid[bin] = mi
-                if (hi > high[bin]) high[bin] = hi
+                if (position >= 0.0) {
+                    if (position >= binEnd) {
+                        bin = position.toInt()
+                        if (bin >= bins) break
+                        binEnd = bin + 1.0
+                    }
+                    val lo = abs(l2)
+                    val mi = abs(h2 - l2)
+                    val hi = abs(x - h2)
+                    if (lo > low[bin]) low[bin] = lo
+                    if (mi > mid[bin]) mid[bin] = mi
+                    if (hi > high[bin]) high[bin] = hi
+                }
+                position += binStep
             }
         } ?: return null
         normalizeTogether(low, mid, high)
@@ -155,7 +161,7 @@ object MixWaveform {
         override fun close() = source.close()
 
         private companion object {
-            const val BLOCK_BYTES = 256 * 1024
+            const val BLOCK_BYTES = 512 * 1024
             const val BLOCKS = 8
         }
     }
@@ -170,11 +176,31 @@ object MixWaveform {
      * One shared reference keeps their relative levels honest.
      */
     private fun normalizeTogether(low: FloatArray, mid: FloatArray, high: FloatArray) {
-        val all = ArrayList<Float>(low.size + mid.size + high.size)
-        for (band in arrayOf(low, mid, high)) for (value in band) if (value > 0f) all.add(value)
-        if (all.isEmpty()) return
-        all.sort()
-        val reference = all[(all.size * 0.97).toInt().coerceAtMost(all.size - 1)]
+        var peak = 0f
+        for (band in arrayOf(low, mid, high)) for (value in band) if (value > peak) peak = value
+        if (peak <= 1e-6f) return
+        val buckets = 512
+        val histogram = IntArray(buckets)
+        var count = 0
+        for (band in arrayOf(low, mid, high)) {
+            for (value in band) {
+                if (value <= 0f) continue
+                histogram[((value / peak) * (buckets - 1)).toInt().coerceIn(0, buckets - 1)]++
+                count++
+            }
+        }
+        if (count == 0) return
+        val target = (count * 0.97).toInt().coerceAtMost(count - 1)
+        var seen = 0
+        var bucket = 0
+        for (index in histogram.indices) {
+            seen += histogram[index]
+            if (seen > target) {
+                bucket = index
+                break
+            }
+        }
+        val reference = peak * (bucket + 1f) / buckets
         if (reference <= 1e-6f) return
         for (band in arrayOf(low, mid, high)) {
             for (index in band.indices) {

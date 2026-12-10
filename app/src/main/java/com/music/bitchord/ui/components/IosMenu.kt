@@ -11,7 +11,6 @@ import com.music.bitchord.ui.components.backdrop.effects.colorControls
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +67,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -103,29 +102,29 @@ data class IosMenuColors(
 private val DarkMenu = IosMenuColors(
     dark = true,
     fill = Color(0xFF1C1C1E),
-    rim = Color.White.copy(alpha = 0.10f),
+    rim = Color.White.copy(alpha = 0.12f),
     // Below full strength for [additiveChrome], which both panels draw their
     // rows through here: solid white would stay solid white under it.
-    label = Color.White.copy(alpha = 0.75f),
-    secondaryLabel = Color.White.copy(alpha = 0.60f),
+    label = Color.White.copy(alpha = 0.78f),
+    secondaryLabel = Color.White.copy(alpha = 0.62f),
     separator = Color.White.copy(alpha = 0.10f),
-    pressed = Color.White.copy(alpha = 0.10f),
+    pressed = Color.White.copy(alpha = 0.12f),
 )
 
 /** [DarkMenu] with "Disable blend effects" on: the rows laid over the frost at full strength again. */
 private val PlainDarkMenu = DarkMenu.copy(
     label = Color.White,
-    secondaryLabel = Color.White.copy(alpha = 0.70f),
+    secondaryLabel = Color.White.copy(alpha = 0.72f),
 )
 
 private val LightMenu = IosMenuColors(
     dark = false,
-    fill = Color(0xFFF6F6F7),
-    rim = Color.Black.copy(alpha = 0.06f),
+    fill = Color(0xFFF7F7F8),
+    rim = Color.Black.copy(alpha = 0.08f),
     label = Color(0xFF1A1A1A),
-    secondaryLabel = Color(0xFF1A1A1A).copy(alpha = 0.55f),
-    separator = Color.Black.copy(alpha = 0.09f),
-    pressed = Color.Black.copy(alpha = 0.07f),
+    secondaryLabel = Color(0xFF1A1A1A).copy(alpha = 0.58f),
+    separator = Color.Black.copy(alpha = 0.08f),
+    pressed = Color.Black.copy(alpha = 0.08f),
 )
 
 /** The panel colours for the theme in force. */
@@ -140,13 +139,13 @@ fun iosMenuColors(): IosMenuColors {
 }
 
 /** The panel's silhouette: a large, continuously curved corner. */
-val IosMenuShape: Shape = RoundedCornerShape(30.dp).continuous()
+val IosMenuShape: Shape = RoundedCornerShape(28.dp).continuous()
 
 /** [IosMenuShape]'s plain rounded-rect twin, for a shadow drawn while it scales. */
-private val IosMenuShadowShape: Shape = RoundedCornerShape(30.dp)
+private val IosMenuShadowShape: Shape = RoundedCornerShape(28.dp)
 
 /** Wide enough for "Remove from listening history" on one line or two. */
-val IosMenuWidth = 256.dp
+val IosMenuWidth = 268.dp
 
 /**
  * Shadow, slab and rim — the menu's material, without its contents.
@@ -181,7 +180,7 @@ fun Modifier.iosMenuPanel(
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
         // Thinner on a dark panel while its rows are blended, which takes them
         // further into the colour behind; plain rows want the denser slab back.
-        colors.fill.copy(alpha = if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f)
+        colors.fill.copy(alpha = if (!colors.dark) 0.74f else if (plain) 0.82f else 0.62f)
     } else {
         colors.fill
     }
@@ -201,10 +200,10 @@ fun Modifier.iosMenuPanel(
 
 /** The shadow the menu panel casts. */
 fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
-    elevation = 24.dp,
+    elevation = 20.dp,
     shape = shape,
-    ambientColor = Color.Black.copy(alpha = 0.30f),
-    spotColor = Color.Black.copy(alpha = 0.30f),
+    ambientColor = Color.Black.copy(alpha = 0.26f),
+    spotColor = Color.Black.copy(alpha = 0.28f),
 )
 
 /**
@@ -241,8 +240,7 @@ fun IosMenuSeparator(colors: IosMenuColors = iosMenuColors()) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(17.dp)
-            .padding(horizontal = 18.dp),
+            .padding(vertical = 7.dp, horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -260,9 +258,8 @@ fun IosMenuQuickActions(content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(66.dp)
-            .padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
@@ -280,32 +277,34 @@ fun RowScope.IosMenuQuickAction(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val color = if (enabled) colors.label else colors.secondaryLabel
+    val alpha = if (enabled) 1f else 0.42f
     Column(
         modifier = Modifier
             .weight(1f)
-            .fillMaxHeight()
+            .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (pressed) colors.pressed else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = null,
-            tint = tint ?: color,
-            modifier = Modifier.size(23.dp),
+            contentDescription = label,
+            tint = (tint ?: color).copy(alpha = (tint ?: color).alpha * alpha),
+            modifier = Modifier.size(22.dp),
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = label,
-            color = color,
+            color = color.copy(alpha = color.alpha * alpha),
             fontSize = 12.sp,
             lineHeight = 15.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -335,12 +334,13 @@ fun IosMenuRow(
     val colors = iosMenuColors()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val alpha = if (enabled) 1f else 0.4f
+    val alpha = if (enabled) 1f else 0.42f
     val foreground = labelColor ?: colors.label
+    val secondary = (valueColor ?: colors.secondaryLabel).copy(alpha = (valueColor ?: colors.secondaryLabel).alpha * alpha)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 1.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (pressed) colors.pressed else Color.Transparent)
             .then(
@@ -355,29 +355,29 @@ fun IosMenuRow(
                     Modifier
                 },
             )
-            .heightIn(min = 44.dp)
-            .padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+            .heightIn(min = 48.dp)
+            .padding(start = 12.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = (iconTint ?: foreground).let { it.copy(alpha = it.alpha * alpha) },
+                    tint = (iconTint ?: foreground).copy(alpha = (iconTint ?: foreground).alpha * alpha),
                     modifier = Modifier.size(21.dp),
                 )
             }
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = label,
                 color = foreground.copy(alpha = foreground.alpha * alpha),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    letterSpacing = (-0.3).sp,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = (-0.2).sp,
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -386,8 +386,8 @@ fun IosMenuRow(
                 Text(
                     text = description,
                     color = colors.secondaryLabel.copy(alpha = colors.secondaryLabel.alpha * alpha),
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -397,9 +397,10 @@ fun IosMenuRow(
             Spacer(Modifier.width(10.dp))
             Text(
                 text = value,
-                color = (valueColor ?: colors.secondaryLabel).let { it.copy(alpha = it.alpha * alpha) },
-                fontSize = 15.sp,
+                color = secondary,
+                fontSize = 14.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         trailing?.invoke()
@@ -478,12 +479,15 @@ fun <T : Any> IosMenuPopover(
                 if (reduceMotion) {
                     tween(durationMillis = 120, easing = LinearEasing)
                 } else {
-                    // Critically damped: it settles without overshooting.
-                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f)
+                    // Smooth scale+fade from anchor without bounce.
+                    spring(dampingRatio = 0.92f, stiffness = 520f)
                 },
             )
         } else {
-            progress.animateTo(0f, tween(durationMillis = if (reduceMotion) 100 else 170, easing = FastOutSlowInEasing))
+            progress.animateTo(
+                0f,
+                tween(durationMillis = if (reduceMotion) 100 else 160, easing = FastOutSlowInEasing),
+            )
             last = null
         }
     }
@@ -587,10 +591,10 @@ fun <T : Any> IosMenuPopover(
 
         val growth: GraphicsLayerScope.() -> Unit = {
             val p = progress.value
-            alpha = (p * 2.5f).coerceIn(0f, 1f)
+            alpha = (p * 1.6f).coerceIn(0f, 1f)
             if (!reduceMotion) {
                 transformOrigin = TransformOrigin(1f, if (hangsDown) 0f else 1f)
-                val scale = lerp(0.3f, 1f, p)
+                val scale = lerp(0.92f, 1f, p)
                 scaleX = scale
                 scaleY = scale
             }
