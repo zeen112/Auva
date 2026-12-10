@@ -285,36 +285,36 @@ fun AboutScreen(
             )
         }
 
-        androidx.compose.animation.AnimatedVisibility(
-            visible = notice != null,
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-        ) {
-            Row(
-                Modifier
-                    .padding(top = 14.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                        RoundedCornerShape(50),
+        // A popup, not a row below the card: the pill floats over the page
+        // (and over the player bar) so the answer to "check for updates" is
+        // always visible, whatever the page is scrolled to.
+        if (notice != null) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = onNoticeDismiss) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            RoundedCornerShape(50),
+                        )
+                        .clickable(onClick = onNoticeDismiss)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.ic_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = notice.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = notice.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
             }
         }
 
