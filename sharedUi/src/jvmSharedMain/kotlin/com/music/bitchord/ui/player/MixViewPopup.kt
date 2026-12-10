@@ -293,9 +293,7 @@ internal fun MixViewContent(view: MixTransitionView, progress: State<Float>, liv
                 modifier = Modifier.padding(top = 10.dp),
             )
             !hasWave -> Text(
-                text = com.music.bitchord.data.settings.AppSettings.smartMixFailure.value
-                    ?.let { "Grafik gagal dianalisis: $it" }
-                    ?: "Grafik gagal dianalisis",
+                text = "Grafik gagal dianalisis",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 10.dp),
