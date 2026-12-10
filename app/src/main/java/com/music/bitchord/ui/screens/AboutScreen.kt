@@ -213,30 +213,74 @@ fun AboutScreen(
 
         Spacer(Modifier.height(18.dp))
 
-        // The identity plate: black, quiet, name only. No avatar, no border,
-        // no video: the name is the whole statement.
+        // The identity plate, rebuilt as a layered surface instead of a
+        // flat black rectangle: a warm halo below, the waveform mark above,
+        // and the name sitting on the gradient.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.82f)
+                .aspectRatio(0.86f)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xFF050506)),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF15151A), Color(0xFF0A0A0C), Color(0xFF050506)),
+                    ),
+                ),
         ) {
-            // A faint warm breath in the corner, so the black reads as a
-            // material rather than a missing image.
             Box(
                 Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .align(Alignment.BottomCenter)
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF2A2118).copy(alpha = 0.55f),
+                                Color(0xFF3A2A18).copy(alpha = 0.55f),
                                 Color.Transparent,
                             ),
-                            radius = 900f,
                         ),
                     ),
             )
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(20.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Auva Music",
+                    color = Color(0xFFF5F4F0),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "· $version",
+                    color = Color(0xFFF5F4F0).copy(alpha = 0.5f),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            // The waveform mark, five rounded bars like the notification icon.
+            Row(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(10, 22, 34, 22, 12).forEach { barHeight ->
+                    Box(
+                        Modifier
+                            .width(5.dp)
+                            .height(barHeight.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFF5F4F0).copy(alpha = 0.9f)),
+                    )
+                }
+            }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
