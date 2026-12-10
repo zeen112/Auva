@@ -338,6 +338,11 @@ private fun PermissionWidget() {
                         },
                     )
                     DynamicIsland.sync(context)
+                    // Chosen but not granted: take the user straight there
+                    // instead of leaving a switch that silently does nothing.
+                    if (useAccessibility && !IslandAccessibilityService.isEnabled(context)) {
+                        IslandAccessibilityService.openAccessibilitySettings(context)
+                    }
                 },
             )
             Text(

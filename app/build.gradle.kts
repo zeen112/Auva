@@ -102,8 +102,11 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86_64")
-            isUniversalApk = true
+            // One app, one file: Auva-prod-arm64-v8a.apk. Other ABIs and the
+            // universal APK are no longer produced, so the update check has
+            // exactly one artifact to recognise.
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 

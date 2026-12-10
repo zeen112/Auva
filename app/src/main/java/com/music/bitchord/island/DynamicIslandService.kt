@@ -400,14 +400,12 @@ class DynamicIslandService : Service(), DynamicIslandHost {
     private fun topMarginPx(): Int {
         // Pony (notch): the island hangs from the top edge itself.
         if (AppSettings.islandShapeMode.value == com.music.bitchord.data.settings.IslandShapeMode.NOTCH) return 0
-        val minTop = 0
-        val rect = displayCutoutRect()
-        return if (rect != null) {
-            (rect.centerY() - (collapsedHeightPx() / 2)).coerceAtLeast(minTop)
-        } else {
-            val sb = statusBarPx()
-            (sb - collapsedHeightPx()).coerceAtLeast(minTop)
-        }
+        // A plain application overlay cannot receive touches inside the
+        // status bar's strip (the shade wins them), so this host starts
+        // below the bar: the island stays tappable and expandable. The
+        // accessibility host can draw above the shade and keeps its
+        // cutout-centred placement.
+        statusBarPx()
     }
 
     private fun islandParams(expanded: Boolean): WindowManager.LayoutParams {

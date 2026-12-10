@@ -216,13 +216,27 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
             }
         }
 
+        /**
+         * Opens accessibility settings. The details screen for our own service
+         * is tried first (it lands on Auva instead of the top of a long list);
+         * the plain list is the fallback when the OEM doesn't expose it.
+         */
         fun openAccessibilitySettings(context: Context) {
+            val component = ComponentName(context, IslandAccessibilityService::class.java)
+            val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                putExtra(Intent.EXTRA_COMPONENT_NAME, component)
+                data = android.net.Uri.parse("package:${context.packageName}")
+            }
+            val list = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
             runCatching {
-                context.startActivity(
-                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    },
-                )
+                if (details.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(details)
+                } else {
+                    context.startActivity(list)
+                }
             }
         }
     }
