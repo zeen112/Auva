@@ -97,8 +97,15 @@ android {
         // AppUpdateChecker.apkAssetUrl.
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"Auva-\"")
         // The branch this build's update manifest is read from. CI sets
-        // GITHUB_REF_NAME; a local build falls back to main.
-        val updateChannel = providers.environmentVariable("GITHUB_REF_NAME").orElse("main").get()
+        // GITHUB_REF_NAME; a local build follows the branch it is built from.
+        val gitBranch = providers.exec {
+            commandLine("git", "rev-parse", "--abbrev-ref", "HEAD")
+            workingDir(rootDir)
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().takeIf { it.isNotEmpty() && it != "HEAD" }
+        val updateChannel = providers.environmentVariable("GITHUB_REF_NAME")
+            .orElse(gitBranch ?: "main")
+            .get()
         buildConfigField("String", "UPDATE_CHANNEL", "\"$updateChannel\"")
     }
 

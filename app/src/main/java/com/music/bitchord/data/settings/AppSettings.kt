@@ -862,8 +862,11 @@ object AppSettings {
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
 
-    /** Left panel content in ambient player mode. */
-    val ambientLeftPanel = MutableStateFlow(AmbientLeftPanel.CLOCK)
+    /** Content shown in ambient player mode. */
+    val ambientPanelContent = MutableStateFlow(AmbientPanelContent.CLOCK)
+
+    /** Clock style used when ambient content is clock. */
+    val ambientClockStyle = MutableStateFlow(AmbientClockStyle.DIGITAL)
 
     /**
      * Time-synced lyrics on the player, lit up as they are sung.
@@ -1443,11 +1446,16 @@ object AppSettings {
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
             )
         }.getOrDefault(LastPlayerScreen.MAIN)
-        ambientLeftPanel.value = runCatching {
-            AmbientLeftPanel.valueOf(
-                prefs.getString(KEY_AMBIENT_LEFT_PANEL, null) ?: AmbientLeftPanel.CLOCK.name,
+        ambientPanelContent.value = runCatching {
+            AmbientPanelContent.valueOf(
+                prefs.getString(KEY_AMBIENT_PANEL_CONTENT, null) ?: AmbientPanelContent.CLOCK.name,
             )
-        }.getOrDefault(AmbientLeftPanel.CLOCK)
+        }.getOrDefault(AmbientPanelContent.CLOCK)
+        ambientClockStyle.value = runCatching {
+            AmbientClockStyle.valueOf(
+                prefs.getString(KEY_AMBIENT_CLOCK_STYLE, null) ?: AmbientClockStyle.DIGITAL.name,
+            )
+        }.getOrDefault(AmbientClockStyle.DIGITAL)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
@@ -2404,10 +2412,16 @@ object AppSettings {
         prefs.edit().putString(KEY_LAST_PLAYER_SCREEN, value.name).apply()
     }
 
-    fun setAmbientLeftPanel(value: AmbientLeftPanel) {
-        if (ambientLeftPanel.value == value) return
-        ambientLeftPanel.value = value
-        prefs.edit().putString(KEY_AMBIENT_LEFT_PANEL, value.name).apply()
+    fun setAmbientPanelContent(value: AmbientPanelContent) {
+        if (ambientPanelContent.value == value) return
+        ambientPanelContent.value = value
+        prefs.edit().putString(KEY_AMBIENT_PANEL_CONTENT, value.name).apply()
+    }
+
+    fun setAmbientClockStyle(value: AmbientClockStyle) {
+        if (ambientClockStyle.value == value) return
+        ambientClockStyle.value = value
+        prefs.edit().putString(KEY_AMBIENT_CLOCK_STYLE, value.name).apply()
     }
 
     /**
@@ -2978,7 +2992,8 @@ object AppSettings {
     private const val KEY_PLAYER_THEME = "player_theme"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
-    private const val KEY_AMBIENT_LEFT_PANEL = "ambient_left_panel"
+    private const val KEY_AMBIENT_PANEL_CONTENT = "ambient_left_panel"
+    private const val KEY_AMBIENT_CLOCK_STYLE = "ambient_clock_style"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"

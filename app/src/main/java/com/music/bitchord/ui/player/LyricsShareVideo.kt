@@ -301,18 +301,22 @@ private object SongAudio
 private class ShareAudio(val factory: DataSource.Factory, val uri: Uri, val timeline: ShareTimeline)
 
 /**
- * The song's YouTube Opus, whatever it is playing from right now.
- *
- * A share is cut from the same rendition every time — the Opus YouTube serves
- * and the player fetches first — rather than from whichever stream playback
- * settled on: Direct Source Stream's addon file, JioSaavn, a lossless upgrade.
- * A YouTube track reads its own; an addon or JioSaavn row (and a file on the
- * device) is matched to its YouTube recording first, the way Automix's analysis
- * is, and has no audio when nothing matches. See [AudioCache.opusShareSource].
+ * Sumber audio untuk video poster/lirik.
+ * Prioritas: lokal/URI langsung, lalu Opus YouTube yang bisa di-resolve.
  */
-private suspend fun shareOpusFor(song: Song): Pair<DataSource.Factory, Uri>? {
+private suspend fun shareAudioFor(song: Song, context: Context): Pair<DataSource.Factory, Uri>? {
+    song.localUri?.takeIf { it.isNotBlank() }?.let { local ->
+        return androidx.media3.datasource.DefaultDataSource.Factory(context) to Uri.parse(local)
+    }
     val id = youTubeIdOf(song) ?: return null
     return AudioCache.opusShareSource(id)
+}
+
+internal suspend fun posterHasShareAudio(song: Song?): Boolean {
+    val selected = song ?: return false
+    if (!selected.localUri.isNullOrBlank()) return true
+    val id = youTubeIdOf(selected) ?: return false
+    return AudioCache.opusShareSource(id) != null
 }
 
 private suspend fun youTubeIdOf(song: Song): String? {
@@ -496,20 +500,27 @@ internal suspend fun exportPosterVideo(
         val video = EditedMediaItemSequence.Builder(still).build()
 
         val audio = if (withAudio) {
-            val selectedSong = song ?: return false
-            val resolved = shareOpusFor(selectedSong) ?: return false
-            val (factory, uri) = resolved
-            ShareAudio(
-                factory,
-                uri,
-                ShareTimeline(
-                    segments = listOf(startMs to startMs + durationMs),
-                    windows = emptyList(),
-                    durationMs = durationMs,
-                ),
-            )
+            val selectedSong = song
+            val source = if (selectedSong == null) null else shareAudioFor(selectedSong, context)
+            if (source == null) {
+                null
+            } else {
+                val (factory, uri) = source
+                ShareAudio(
+                    factory,
+                    uri,
+                    ShareTimeline(
+                        segments = listOf(startMs to startMs + durationMs),
+                        windows = emptyList(),
+                        durationMs = durationMs,
+                    ),
+                )
+            }
         } else {
             null
+        }
+        if (withAudio && audio == null) {
+            Log.w(TAG, "poster video: no audio source, exporting without audio")
         }
         transform(context, video, audio, overlay, out)
     } finally {

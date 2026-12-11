@@ -1311,23 +1311,52 @@ fun SettingsScreen(
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
-            val ambientLeftPanelTitle = stringResource(R.string.ambient_left_panel)
-            val ambientLeftPanel by AppSettings.ambientLeftPanel.collectAsStateWithLifecycle()
-            row(ambientLeftPanelTitle, "ambient", "clock", "lyrics", "jam", "lirik") {
+            val ambientContentTitle = stringResource(R.string.ambient_content)
+            val ambientPanelContent by AppSettings.ambientPanelContent.collectAsStateWithLifecycle()
+            val ambientClockStyle by AppSettings.ambientClockStyle.collectAsStateWithLifecycle()
+            row(ambientContentTitle, "ambient", "clock", "lyrics", "jam", "lirik", "digital", "analog") {
                 SettingsRow(
                     icon = SfIcons.Clock,
-                    title = ambientLeftPanelTitle,
-                    subtitle = when (ambientLeftPanel) {
-                        com.music.bitchord.data.settings.AmbientLeftPanel.CLOCK -> stringResource(R.string.ambient_show_clock)
-                        com.music.bitchord.data.settings.AmbientLeftPanel.LYRICS -> stringResource(R.string.ambient_show_lyrics)
+                    title = ambientContentTitle,
+                    subtitle = when (ambientPanelContent) {
+                        com.music.bitchord.data.settings.AmbientPanelContent.CLOCK -> stringResource(R.string.ambient_show_clock)
+                        com.music.bitchord.data.settings.AmbientPanelContent.LYRICS -> stringResource(R.string.ambient_show_lyrics)
                     },
                 )
                 SegmentedControl(
-                    options = listOf(stringResource(R.string.ambient_show_clock), stringResource(R.string.ambient_show_lyrics)),
-                    selectedIndex = com.music.bitchord.data.settings.AmbientLeftPanel.entries.indexOf(ambientLeftPanel),
-                    onSelect = { AppSettings.setAmbientLeftPanel(com.music.bitchord.data.settings.AmbientLeftPanel.entries[it]) },
+                    options = listOf(stringResource(R.string.ambient_show_lyrics), stringResource(R.string.ambient_show_clock)),
+                    selectedIndex = if (ambientPanelContent == com.music.bitchord.data.settings.AmbientPanelContent.CLOCK) 1 else 0,
+                    onSelect = {
+                        AppSettings.setAmbientPanelContent(
+                            if (it == 1) com.music.bitchord.data.settings.AmbientPanelContent.CLOCK
+                            else com.music.bitchord.data.settings.AmbientPanelContent.LYRICS
+                        )
+                    },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
+                if (ambientPanelContent == com.music.bitchord.data.settings.AmbientPanelContent.CLOCK) {
+                    val clockStyleTitle = stringResource(R.string.ambient_clock_style)
+                    SettingsRow(
+                        icon = SfIcons.Clock,
+                        title = clockStyleTitle,
+                        subtitle = when (ambientClockStyle) {
+                            com.music.bitchord.data.settings.AmbientClockStyle.DIGITAL -> stringResource(R.string.ambient_clock_digital)
+                            com.music.bitchord.data.settings.AmbientClockStyle.ANALOG -> stringResource(R.string.ambient_clock_analog)
+                        },
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                    SegmentedControl(
+                        options = listOf(stringResource(R.string.ambient_clock_digital), stringResource(R.string.ambient_clock_analog)),
+                        selectedIndex = if (ambientClockStyle == com.music.bitchord.data.settings.AmbientClockStyle.ANALOG) 1 else 0,
+                        onSelect = {
+                            AppSettings.setAmbientClockStyle(
+                                if (it == 1) com.music.bitchord.data.settings.AmbientClockStyle.ANALOG
+                                else com.music.bitchord.data.settings.AmbientClockStyle.DIGITAL
+                            )
+                        },
+                        modifier = Modifier.padding(start = ROW_INSET + 12.dp, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
             }
             val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
             // Carries the keywords of the rows that only appear once it is on,

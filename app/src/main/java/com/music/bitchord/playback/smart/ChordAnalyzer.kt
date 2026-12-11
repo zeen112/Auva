@@ -43,10 +43,16 @@ class ChordAnalyzer(
         }
     }
 
+    fun snapshot(): List<ChordSegment> {
+        if (frames.isEmpty()) return emptyList()
+        val smoothed = smooth(frames, window = 3)
+        return merge(smoothed, flushTail = true)
+    }
+
     fun finish(): List<ChordSegment> {
         if (frames.isEmpty()) return emptyList()
         val smoothed = smooth(frames, window = 3)
-        return merge(smoothed)
+        return merge(smoothed, flushTail = true)
     }
 
     private fun readFrame(): FloatArray {
@@ -207,7 +213,7 @@ class ChordAnalyzer(
         return out
     }
 
-    private fun merge(votes: List<FrameVote>): List<ChordSegment> {
+    private fun merge(votes: List<FrameVote>, flushTail: Boolean): List<ChordSegment> {
         if (votes.isEmpty()) return emptyList()
         val segments = ArrayList<ChordSegment>()
         var currentName = votes.first().name
@@ -235,14 +241,18 @@ class ChordAnalyzer(
                 lastSec = v.centerSec
             }
         }
-        flush(lastSec + frameDurationSecEstimate())
+        if (flushTail) {
+            flush(lastSec + frameDurationSecEstimate())
+        } else if (votes.size > 1) {
+            flush(lastSec)
+        }
         // Drop very short segments by merging into previous/next where possible.
-        return coalesceShort(segments)
+        return coalesceShort(segments, allowSingle = true)
     }
 
     private fun frameDurationSecEstimate(): Double = frameSize / 44100.0
 
-    private fun coalesceShort(input: List<ChordSegment>): List<ChordSegment> {
+    private fun coalesceShort(input: List<ChordSegment>, allowSingle: Boolean): List<ChordSegment> {
         if (input.isEmpty()) return input
         val out = ArrayList<ChordSegment>()
         for (seg in input) {
@@ -262,7 +272,7 @@ class ChordAnalyzer(
             val first = out.removeAt(0)
             out[0] = out[0].copy(startMs = first.startMs)
         }
-        return out.filter { it.endMs - it.startMs >= MIN_SEGMENT_MS || out.size == 1 }
+        return out.filter { it.endMs - it.startMs >= MIN_SEGMENT_MS || (allowSingle && out.size == 1) }
     }
 
     internal data class FrameVote(

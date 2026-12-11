@@ -117,7 +117,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val syncedLyrics get() = AppSettings.syncedLyrics
         override val translationLanguage get() = AppSettings.translationLanguage
         override val versionAlignmentInProgress get() = AppSettings.versionAlignmentInProgress
-        override val ambientLeftPanel get() = AppSettings.ambientLeftPanel
+        override val ambientPanelContent get() = AppSettings.ambientPanelContent
+        override val ambientClockStyle get() = AppSettings.ambientClockStyle
 
         override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
         override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)

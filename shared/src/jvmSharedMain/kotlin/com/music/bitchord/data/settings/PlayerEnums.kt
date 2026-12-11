@@ -49,8 +49,14 @@ enum class LastPlayerScreen {
     QUEUE,
 }
 
-/** Left panel content in ambient player mode. */
-enum class AmbientLeftPanel {
+/** Content shown in ambient player mode. */
+enum class AmbientPanelContent {
     CLOCK,
     LYRICS,
+}
+
+/** Clock style for ambient mode. */
+enum class AmbientClockStyle {
+    DIGITAL,
+    ANALOG,
 }

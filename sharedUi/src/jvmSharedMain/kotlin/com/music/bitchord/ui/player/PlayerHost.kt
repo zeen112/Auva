@@ -319,7 +319,8 @@ interface PlayerSettingsSource {
     val syncedLyrics: StateFlow<Boolean>
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
-    val ambientLeftPanel: StateFlow<com.music.bitchord.data.settings.AmbientLeftPanel>
+    val ambientPanelContent: StateFlow<com.music.bitchord.data.settings.AmbientPanelContent>
+    val ambientClockStyle: StateFlow<com.music.bitchord.data.settings.AmbientClockStyle>
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)

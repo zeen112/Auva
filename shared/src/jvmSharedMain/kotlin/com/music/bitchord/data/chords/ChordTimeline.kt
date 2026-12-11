@@ -25,6 +25,9 @@ object ChordTimelineStore {
 
     fun request(videoId: String) {
         if (videoId.isBlank()) return
+        if (_requested.value == videoId) {
+            _requested.value = null
+        }
         _requested.value = videoId
     }
 
@@ -58,12 +61,14 @@ fun List<ChordSegment>.chordAt(timeMs: Long): String? {
         val seg = this[mid]
         when {
             timeMs < seg.startMs -> hi = mid - 1
-            timeMs >= seg.endMs -> lo = mid + 1
+            timeMs > seg.endMs -> lo = mid + 1
             else -> {
                 found = seg
                 break
             }
         }
     }
-    return found?.name
+    if (found != null) return found.name
+    val candidate = this.getOrNull(lo.coerceIn(0, lastIndex)) ?: this.lastOrNull() ?: return null
+    return candidate.takeIf { kotlin.math.abs(it.startMs - timeMs) <= 120L || kotlin.math.abs(it.endMs - timeMs) <= 120L }?.name
 }

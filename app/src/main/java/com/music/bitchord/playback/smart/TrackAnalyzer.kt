@@ -1547,25 +1547,42 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      * Estimates a chord timeline for [trackId] by streaming decoded mono PCM.
      * Returns null when no readable audio source is available.
      */
-    fun chordTimeline(trackId: String, uri: Uri, durationSeconds: Double): List<ChordSegment>? {
+    fun chordTimeline(
+        trackId: String,
+        uri: Uri,
+        durationSeconds: Double,
+        startSeconds: Double = 0.0,
+        onPartial: (List<ChordSegment>) -> Unit = {},
+    ): List<ChordSegment>? {
         if (trackId.isBlank()) return null
         if (stopped) return null
-        val maxSeconds = durationSeconds.takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_CHORD_SECONDS)
+        val totalSeconds = durationSeconds.takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_CHORD_SECONDS)
             ?: MAX_CHORD_SECONDS
         val copy = runCatching { copyToRead(trackId, uri, durationSeconds) }.getOrNull() ?: return null
         val analyzer = ChordAnalyzer()
+        var lastPartialAt = -10.0
         val decoded = copy.open()?.use { source ->
             AudioDecoder.streamRegion(
                 source = source,
                 startSeconds = 0.0,
-                endSeconds = maxSeconds.toDouble(),
+                endSeconds = totalSeconds.toDouble(),
                 abort = { stopped || Thread.currentThread().isInterrupted },
             ) { samples, atSeconds, sampleRate ->
                 analyzer.feed(samples, atSeconds, sampleRate)
+                val shouldEmit = lastPartialAt < 0.0 || atSeconds - lastPartialAt >= 2.0
+                if (shouldEmit) {
+                    val snapshot = analyzer.snapshot()
+                    if (snapshot.isNotEmpty()) {
+                        onPartial(snapshot)
+                        lastPartialAt = atSeconds
+                    }
+                }
             }
         } ?: return null
-        Log.d(TAG, "Chord timeline $trackId: decoded from ${"%.1f".format(Locale.ROOT, decoded.second)}s")
-        return analyzer.finish()
+        val finalSegments = analyzer.finish()
+        if (finalSegments.isNotEmpty()) onPartial(finalSegments)
+        Log.d(TAG, "Chord timeline $trackId: decoded from ${"%.1f".format(Locale.ROOT, decoded.second)}s, startHint ${"%.1f".format(Locale.ROOT, startSeconds)}s")
+        return finalSegments
     }
 
     fun release() {

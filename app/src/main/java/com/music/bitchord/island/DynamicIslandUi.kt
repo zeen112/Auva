@@ -251,27 +251,26 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             }
         }
         // 6 preset styles (Apple-like)
+        val coverAccent = if (accentArgb != 0) Color(accentArgb) else Color(0xFF6CB8FF)
         val background = when (preset) {
             DynamicIslandPreset.KLASIK -> Color(0xFF000000).copy(alpha = opacity)
-            DynamicIslandPreset.KACA -> Color(0xFF0A0A0A).copy(alpha = opacity.coerceAtMost(0.72f))
-            DynamicIslandPreset.WARNA_SAMPUL -> (if (accentArgb != 0) Color(accentArgb) else IslandCream).copy(alpha = opacity.coerceAtMost(0.90f))
-            DynamicIslandPreset.TERANG -> Color(0xFFF7F7F7).copy(alpha = opacity)
-            DynamicIslandPreset.KACA_CAIR -> Color(0xFF0B1020).copy(alpha = opacity.coerceAtMost(0.62f))
+            DynamicIslandPreset.KACA -> Color(0xFF101010).copy(alpha = opacity.coerceAtMost(0.68f))
+            DynamicIslandPreset.WARNA_SAMPUL -> coverAccent.copy(alpha = opacity.coerceAtMost(0.92f))
+            DynamicIslandPreset.TERANG -> Color(0xFFF5F5F5).copy(alpha = opacity)
+            DynamicIslandPreset.KACA_CAIR -> Color(0xFF0B1220).copy(alpha = opacity.coerceAtMost(0.58f))
             DynamicIslandPreset.WARNA_SENDIRI -> {
                 val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
-                val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else a.copy(alpha = 0.6f)
-                // blend-ish: use a as base (gradient effect not directly here; keep solid base)
                 a.copy(alpha = opacity.coerceAtMost(0.94f))
             }
         }
         val rim = when {
             edgeColorArgb != 0 -> Color(edgeColorArgb)
-            preset == DynamicIslandPreset.KLASIK -> Color.White.copy(alpha = 0.12f)
-            preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E).copy(alpha = 0.18f)
-            preset == DynamicIslandPreset.KACA -> Color.White.copy(alpha = 0.35f)
-            preset == DynamicIslandPreset.KACA_CAIR -> Color.White.copy(alpha = 0.55f)
-            preset == DynamicIslandPreset.WARNA_SAMPUL -> Color.White.copy(alpha = 0.25f)
-            preset == DynamicIslandPreset.WARNA_SENDIRI -> Color.White.copy(alpha = 0.28f)
+            preset == DynamicIslandPreset.KLASIK -> Color.White.copy(alpha = 0.14f)
+            preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E).copy(alpha = 0.16f)
+            preset == DynamicIslandPreset.KACA -> Color.White.copy(alpha = 0.30f)
+            preset == DynamicIslandPreset.KACA_CAIR -> Color.White.copy(alpha = 0.45f)
+            preset == DynamicIslandPreset.WARNA_SAMPUL -> Color.White.copy(alpha = 0.28f)
+            preset == DynamicIslandPreset.WARNA_SENDIRI -> Color.White.copy(alpha = 0.26f)
             else -> Color.White.copy(alpha = 0.12f)
         }
         val textColor = when {
@@ -279,14 +278,23 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
             preset == DynamicIslandPreset.TERANG -> Color(0xFF111111)
             else -> IslandCream
         }
-        val backgroundBrush: Brush = if (preset == DynamicIslandPreset.WARNA_SENDIRI) {
-            val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
-            val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else a.copy(alpha = 0.55f)
-            Brush.linearGradient(
-                listOf(a.copy(alpha = opacity.coerceAtMost(0.94f)), b.copy(alpha = opacity.coerceAtMost(0.94f))),
-            )
-        } else {
-            SolidColor(background)
+        val backgroundBrush: Brush = when (preset) {
+            DynamicIslandPreset.WARNA_SENDIRI -> {
+                val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
+                val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else Color(0xFF8A5CFF)
+                Brush.linearGradient(
+                    listOf(a.copy(alpha = opacity.coerceAtMost(0.94f)), b.copy(alpha = opacity.coerceAtMost(0.94f))),
+                )
+            }
+            DynamicIslandPreset.WARNA_SAMPUL -> {
+                Brush.linearGradient(
+                    listOf(
+                        coverAccent.copy(alpha = opacity.coerceAtMost(0.96f)),
+                        coverAccent.copy(alpha = (opacity * 0.72f).coerceAtMost(0.88f)),
+                    ),
+                )
+            }
+            else -> SolidColor(background)
         }
         // One surface sized by two animated values, like the reference:
         // the capsule is 170x37 at any state (playing or paused alike), the
@@ -295,10 +303,8 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
         // Content crossfades inside that surface, so opening and closing
         // travel the same path and neither steps through layout changes.
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
-        // Left-right only: the card spans the window edge to edge, while
-        // its height keeps tracking the content. No fixed cap, so a wide
-        // phone gets the full width instead of stopping short of both edges.
-        val expandedWidth = (screenWidthDp - 2).dp
+        // Leave a small side margin so the expanded card does not feel edge-to-edge.
+        val expandedWidth = (screenWidthDp - 18).dp
         val morphSpec = tween<androidx.compose.ui.unit.Dp>(
             durationMillis = if (expanded) ISLAND_OPEN_MS else ISLAND_CLOSE_MS,
             easing = IslandMorphEasing,
@@ -423,6 +429,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                         when (showScene) {
                             0 -> IdleIsland(
                                 accent = accent,
+                                textColor = textColor,
                                 size = size,
                                 onOpen = host::openApp,
                             )
@@ -471,6 +478,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
 @Composable
 private fun IdleIsland(
     accent: Color,
+    textColor: Color,
     size: Float,
     onOpen: () -> Unit,
 ) {
@@ -521,7 +529,7 @@ private fun IdleIsland(
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = IslandCream,
+            color = textColor,
             modifier = Modifier.weight(1f),
         )
         StaticEqBars(accent = accent, size = size)
@@ -612,6 +620,7 @@ private fun ExpandedIsland(
     onOpenApp: () -> Unit,
     onContentHeight: (Float) -> Unit = {},
 ) {
+    val controlTint = textColor
     val song = player.song ?: return
     val positionMs = player.position.positionMs
     val durationMs = player.durationMs
@@ -832,7 +841,7 @@ private fun ExpandedIsland(
                     .height(46.dp)
                     .padding(top = 2.dp)
                     .clip(RoundedCornerShape(23.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(textColor.copy(alpha = 0.10f)),
             )
         } else {
         Row(
@@ -853,7 +862,7 @@ private fun ExpandedIsland(
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = null,
-                        tint = IslandCream.copy(alpha = 0.7f),
+                        tint = if (player.shuffleMode) accent else controlTint.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -876,7 +885,7 @@ private fun ExpandedIsland(
                         },
                         contentDescription = null,
                         tint = if (player.repeatMode == Player.REPEAT_MODE_OFF) {
-                            IslandCream.copy(alpha = 0.6f)
+                            controlTint.copy(alpha = 0.6f)
                         } else {
                             accent
                         },
@@ -911,7 +920,7 @@ private fun ExpandedIsland(
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = null,
-                        tint = IslandCream,
+                        tint = if (player.hasPrevious) controlTint else controlTint.copy(alpha = 0.35f),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -939,7 +948,7 @@ private fun ExpandedIsland(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = null,
-                        tint = IslandCream,
+                        tint = if (player.hasNext) controlTint else controlTint.copy(alpha = 0.35f),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -964,7 +973,7 @@ private fun ExpandedIsland(
                             Icon(
                                 imageVector = if (liked) SfIcons.HeartFill else SfIcons.Heart,
                                 contentDescription = if (liked) "Hapus dari yang disukai" else "Suka",
-                                tint = if (liked) accent else IslandCream.copy(alpha = 0.7f),
+                                tint = if (liked) accent else controlTint.copy(alpha = 0.7f),
                                 modifier = Modifier.size(21.dp),
                             )
                         }
@@ -979,7 +988,7 @@ private fun ExpandedIsland(
                         Icon(
                             imageVector = SfIcons.MusicNote,
                             contentDescription = "Tampilkan/sembunyikan lirik",
-                            tint = if (lyricShown) accent else IslandCream.copy(alpha = 0.5f),
+                            tint = if (lyricShown) accent else controlTint.copy(alpha = 0.5f),
                             modifier = Modifier.size(22.dp),
                         )
                     }

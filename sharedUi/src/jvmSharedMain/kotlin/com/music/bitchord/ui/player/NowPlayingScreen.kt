@@ -72,6 +72,14 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -672,11 +680,17 @@ private fun AmbientLyricsMenu(
     onSearch: () -> Unit,
     onCopy: () -> Unit,
     onTranslation: () -> Unit,
+    translationActive: Boolean,
     onRomanization: () -> Unit,
+    romanizationActive: Boolean,
     onSource: () -> Unit,
     onTiming: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val panel = Color(0xFF1F2B2B).copy(alpha = 0.96f)
+    val separator = Color.White.copy(alpha = 0.10f)
+    val label = Color.White.copy(alpha = 0.92f)
+    val secondary = Color.White.copy(alpha = 0.62f)
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -687,43 +701,114 @@ private fun AmbientLyricsMenu(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 8.dp, end = 8.dp)
-                .widthIn(min = 220.dp, max = 300.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF1E2A2A).copy(alpha = 0.96f))
+                .widthIn(min = 292.dp, max = 340.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(panel)
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { }
-                .padding(vertical = 8.dp),
+                .padding(vertical = 10.dp),
         ) {
-            AmbientMenuRow(stringResource(Res.string.ambient_edit), onEdit)
-            AmbientMenuRow(stringResource(Res.string.ambient_search_again), onSearchAgain)
-            AmbientMenuRow(stringResource(Res.string.ambient_search), onSearch)
-            AmbientMenuRow(stringResource(Res.string.ambient_copy), onCopy)
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-            Spacer(Modifier.height(6.dp))
-            AmbientMenuRow(stringResource(Res.string.ambient_translation), onTranslation)
-            AmbientMenuRow(stringResource(Res.string.ambient_line_position), {}, enabled = false)
-            AmbientMenuRow(stringResource(Res.string.ambient_instrumental_breaks), {}, enabled = false)
-            AmbientMenuRow(stringResource(Res.string.ambient_romanization_this_song), onRomanization)
-            AmbientMenuRow(stringResource(Res.string.ambient_lyrics_source), onSource)
-            AmbientMenuRow(stringResource(Res.string.ambient_lyrics_timing), onTiming)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AmbientMenuTile(Icons.Rounded.Edit, stringResource(Res.string.ambient_edit), onEdit, Modifier.weight(1f), label)
+                AmbientMenuTile(Icons.Rounded.Refresh, stringResource(Res.string.ambient_search_again), onSearchAgain, Modifier.weight(1f), label)
+                AmbientMenuTile(Icons.Rounded.Search, stringResource(Res.string.ambient_search), onSearch, Modifier.weight(1f), label)
+                AmbientMenuTile(Icons.Rounded.ContentCopy, stringResource(Res.string.ambient_copy), onCopy, Modifier.weight(1f), label)
+            }
+            AmbientMenuDivider(separator)
+            AmbientMenuActionRow(
+                icon = Icons.Rounded.Translate,
+                label = stringResource(Res.string.ambient_translation),
+                value = if (translationActive) stringResource(Res.string.ambient_on) else stringResource(Res.string.ambient_off),
+                onClick = onTranslation,
+                labelColor = label,
+                valueColor = secondary,
+            )
+            AmbientMenuActionRow(
+                icon = Icons.Rounded.Language,
+                label = stringResource(Res.string.ambient_romanization_this_song),
+                value = if (romanizationActive) stringResource(Res.string.ambient_on) else stringResource(Res.string.ambient_off),
+                onClick = onRomanization,
+                labelColor = label,
+                valueColor = secondary,
+            )
+            AmbientMenuDivider(separator)
+            AmbientMenuActionRow(
+                icon = Icons.Rounded.MusicNote,
+                label = stringResource(Res.string.ambient_lyrics_source),
+                value = null,
+                onClick = onSource,
+                labelColor = label,
+                valueColor = secondary,
+            )
+            AmbientMenuActionRow(
+                icon = Icons.Rounded.Schedule,
+                label = stringResource(Res.string.ambient_lyrics_timing),
+                value = null,
+                onClick = onTiming,
+                labelColor = label,
+                valueColor = secondary,
+            )
         }
     }
 }
 
 @Composable
-private fun AmbientMenuRow(
+private fun AmbientMenuTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
 ) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.bodyLarge,
-        color = Color.White.copy(alpha = if (enabled) 0.92f else 0.38f),
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(text = label, color = tint, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@Composable
+private fun AmbientMenuActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String?,
+    onClick: () -> Unit,
+    labelColor: Color,
+    valueColor: Color,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (enabled) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = labelColor, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text = label, color = labelColor, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (value != null) {
+            Text(text = value, color = valueColor, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun AmbientMenuDivider(color: Color) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .height(1.dp)
+            .background(color),
     )
 }
 
@@ -1145,7 +1230,8 @@ fun NowPlayingScreen(
     val ambientMode by AmbientModeState.enabled.collectAsStateWithLifecycle()
     var showAmbientMenu by remember { mutableStateOf(false) }
     var showLocalLyricsOffset by remember { mutableStateOf(false) }
-    val ambientLeftPanel by PlayerSettings.ambientLeftPanel.collectAsStateWithLifecycle()
+    val ambientPanelContent by PlayerSettings.ambientPanelContent.collectAsStateWithLifecycle()
+    val ambientClockStyle by PlayerSettings.ambientClockStyle.collectAsStateWithLifecycle()
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
     LaunchedEffect(ambientMode) {
         if (ambientMode) {
@@ -1314,6 +1400,9 @@ fun NowPlayingScreen(
     }
     var lyricsImmersive by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(lyricsOpen) { if (!lyricsOpen) lyricsImmersive = false }
+    LaunchedEffect(ambientMode) {
+        if (!ambientMode) lyricsImmersive = false
+    }
     var queueControlsOpen by remember { mutableStateOf(true) }
     var queuePaneMounted by remember { mutableStateOf(false) }
     LaunchedEffect(queueSelection.active) {
@@ -2724,15 +2813,75 @@ fun NowPlayingScreen(
                         )
                     },
                     lyricsPane = {
-                        val ambientClock = ambientMode && ambientLeftPanel == com.music.bitchord.data.settings.AmbientLeftPanel.CLOCK
-                        Row(Modifier.fillMaxSize()) {
-                            if (ambientClock) {
+                        val showAmbientClock = ambientMode && ambientPanelContent == com.music.bitchord.data.settings.AmbientPanelContent.CLOCK
+                        if (showAmbientClock) {
+                            Box(Modifier.fillMaxSize()) {
                                 AmbientClockPanel(
-                                    modifier = Modifier.weight(0.95f).fillMaxHeight(),
+                                    modifier = Modifier.fillMaxSize(),
                                     accent = Color.White,
+                                    style = ambientClockStyle,
                                 )
+                                Row(
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .additiveChrome(LocalPlayerChrome.current)
+                                            .background(Color.White.copy(alpha = 0.18f))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { showAmbientMenu = !showAmbientMenu },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreHoriz,
+                                            contentDescription = stringResource(Res.string.more),
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .additiveChrome(LocalPlayerChrome.current)
+                                            .background(Color.White.copy(alpha = 0.18f))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { AmbientModeState.disable() },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(Res.string.ambient_exit),
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
+                                        )
+                                    }
+                                }
+                                if (showAmbientMenu) {
+                                    AmbientLyricsMenu(
+                                        onDismiss = { showAmbientMenu = false },
+                                        onEdit = { showAmbientMenu = false; showLocalLyricsOffset = true },
+                                        onSearchAgain = { showAmbientMenu = false; showLyricsProviders = true },
+                                        onSearch = { showAmbientMenu = false; showLyricsProviders = true },
+                                        onCopy = { showAmbientMenu = false; lyricPicker.beginPicking() },
+                                        onTranslation = { showAmbientMenu = false; lyricsTranslation.toggleTranslation() },
+                                        translationActive = lyricsTranslation.showingTranslation,
+                                        onRomanization = { showAmbientMenu = false; lyricsTranslation.toggleRomanization() },
+                                        romanizationActive = lyricsTranslation.showingRomanization,
+                                        onSource = { showAmbientMenu = false; showLyricsProviders = true },
+                                        onTiming = { showAmbientMenu = false; showLocalLyricsOffset = true },
+                                        modifier = Modifier.align(Alignment.TopEnd),
+                                    )
+                                }
                             }
-                            Box(Modifier.weight(if (ambientClock) 1.05f else 1f).fillMaxHeight()) {
+                        } else {
                         LandscapeLyricsPane(
                             hasLyrics = lyricsTranslation.displayedLyrics.isNotEmpty(),
                             placeholder = if (lyricsUnavailable) {
@@ -2784,33 +2933,25 @@ fun NowPlayingScreen(
                                 }
                             },
                             translationToggle = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    TranslationToggleButton(
-                                        state = lyricsTranslation.translationState,
-                                        showingTranslation = lyricsTranslation.showingTranslation,
-                                        enabled = !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleTranslation,
-                                    )
-                                    if (ambientMode) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .additiveChrome(LocalPlayerChrome.current)
-                                                .background(Color.White.copy(alpha = 0.18f))
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null,
-                                                ) { AmbientModeState.disable() },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = stringResource(Res.string.ambient_exit),
-                                                tint = Color.White.copy(alpha = 0.9f),
-                                                modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
-                                            )
-                                        }
+                                if (ambientMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .additiveChrome(LocalPlayerChrome.current)
+                                            .background(Color.White.copy(alpha = 0.18f))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { AmbientModeState.disable() },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(Res.string.ambient_exit),
+                                            tint = Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
+                                        )
                                     }
                                 }
                             },
@@ -2820,12 +2961,6 @@ fun NowPlayingScreen(
                                 reduceMotion = lyricsTranslation.reduceMotion,
                                 modifier = panelModifier,
                             ) { particleProgress ->
-                                // [controlsOpen] is a constant `true`: that flag
-                                // exists because the portrait player hides its
-                                // transport behind the lyrics and needs a tap to
-                                // bring it back. Here there is nothing hidden for
-                                // a tap to reveal, and leaving the reveal gesture
-                                // armed would only eat taps meant for the lines.
                                 Box(Modifier.fillMaxSize()) {
                                     LyricsPanel(
                                         lines = lyrics.orEmpty(),
@@ -2857,7 +2992,9 @@ fun NowPlayingScreen(
                                             onSearch = { showAmbientMenu = false; showLyricsProviders = true },
                                             onCopy = { showAmbientMenu = false; lyricPicker.beginPicking() },
                                             onTranslation = { showAmbientMenu = false; lyricsTranslation.toggleTranslation() },
+                                            translationActive = lyricsTranslation.showingTranslation,
                                             onRomanization = { showAmbientMenu = false; lyricsTranslation.toggleRomanization() },
+                                            romanizationActive = lyricsTranslation.showingRomanization,
                                             onSource = { showAmbientMenu = false; showLyricsProviders = true },
                                             onTiming = { showAmbientMenu = false; showLocalLyricsOffset = true },
                                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
@@ -2866,7 +3003,6 @@ fun NowPlayingScreen(
                                 }
                             }
                         }
-                            }
                         }
                     },
                     queuePane = {
@@ -4464,26 +4600,7 @@ fun NowPlayingScreen(
                                 hazeState = playerHaze,
                                 overlayOpen = { overlayOpen.value },
                             ) {
-                                if (lyricsOpen && collapseDone) {
-                                    CircleGlyph(
-                                        icon = if (lyricsImmersive) {
-                                            Icons.Rounded.FullscreenExit
-                                        } else {
-                                            Icons.Rounded.Fullscreen
-                                        },
-                                        contentDescription = stringResource(
-                                            if (lyricsImmersive) {
-                                                Res.string.lyrics_exit_fullscreen
-                                            } else {
-                                                Res.string.lyrics_fullscreen
-                                            },
-                                        ),
-                                        onClick = { lyricsImmersive = !lyricsImmersive },
-                                        active = lyricsImmersive,
-                                        haptic = Haptic.Tap,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                } else if (signedIn || song.localUri != null) {
+                                if (signedIn || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
                                         icon = if (liked) BitChordIcons.HeartFilled else BitChordIcons.Heart,
@@ -4665,34 +4782,20 @@ fun NowPlayingScreen(
                                             .size(34.dp)
                                             .clip(CircleShape)
                                             .additiveChrome(LocalPlayerChrome.current)
-                                            .background(Color.White.copy(alpha = if (ambientMode) 0.34f else 0.18f))
+                                            .background(Color.White.copy(alpha = if (lyricsImmersive) 0.34f else 0.18f))
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = null,
-                                            ) { AmbientModeState.toggle() },
+                                            ) { lyricsImmersive = !lyricsImmersive },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Fullscreen,
-                                            contentDescription = stringResource(if (ambientMode) Res.string.ambient_exit else Res.string.ambient_mode),
+                                            imageVector = if (lyricsImmersive) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                            contentDescription = stringResource(if (lyricsImmersive) Res.string.lyrics_exit_fullscreen else Res.string.lyrics_fullscreen),
                                             tint = Color.White.copy(alpha = 0.9f),
                                             modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
                                         )
                                     }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .graphicsLayer { alpha = translateFade },
-                                ) {
-                                    TranslationToggleButton(
-                                        state = lyricsTranslation.translationState,
-                                        showingTranslation = lyricsTranslation.showingTranslation,
-                                        // Not tappable on the way out: a disc at 20%
-                                        // opacity is on its way to gone, not a target.
-                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleTranslation,
-                                    )
                                 }
                             }
                             // The bar arrives and leaves without a transition of its own:

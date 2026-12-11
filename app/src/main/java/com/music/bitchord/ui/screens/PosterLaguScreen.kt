@@ -85,6 +85,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,16 +219,14 @@ fun PosterLaguScreen(
     var picking by remember { mutableStateOf(true) }
     val posterSongs = picked
 
-    // Set when a photo is picked: the subject cutout runs in preparePosterArtwork,
-    // and once it lands the poster moves off the raw photo onto a styled
-    // background so the cut-out subject is actually what you see (with the
-    // photo one tap away again through "Kembalikan latar").
+    // Set when a photo is picked so the cutout can run; background tetap foto asli.
     var autoCutoutPending by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             photoUri = uri
             videoUri = null
             autoCutoutPending = true
+            state = state.copy(background = BackgroundMode.ORIGINAL)
         }
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -258,8 +259,6 @@ fun PosterLaguScreen(
         if (autoCutoutPending && art != null && art.photo != null) {
             autoCutoutPending = false
             if (art.person != null && state.background == BackgroundMode.ORIGINAL) {
-                // Pindah ke latar blur sampul agar subjek cutout langsung terlihat;
-                // foto asli tetap bisa dipilih kembali dari tab Latar.
                 state = state.copy(background = BackgroundMode.BLURRED_COVER)
             }
         }
@@ -282,12 +281,30 @@ fun PosterLaguScreen(
             previewBuffers[1] = null
         }
     }
-    // Text is drawn as Compose layers over the preview (so it can be
-    // dragged), never into the preview bitmap: two copies would show at
-    // once, and every text edit would re-render 540px of poster.
-    val previewArtwork = artwork?.copy(state = state.copy(texts = emptyList()))
-    val preview by produceState<Pair<Bitmap, Int>?>(null, previewArtwork, state.aspect, previewTick, previewWidthPx) {
-        value = withContext(Dispatchers.Default) {
+    // Offset foto digambar lewat graphicsLayer; bitmap dirender pada offset 0 agar drag/slider tidak memicu render ulang.
+    val previewOffsetX = remember { Animatable(state.offsetX) }
+    val previewOffsetY = remember { Animatable(state.offsetY) }
+    LaunchedEffect(state.offsetX) {
+        previewOffsetX.animateTo(
+            state.offsetX,
+            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        )
+    }
+    LaunchedEffect(state.offsetY) {
+        previewOffsetY.animateTo(
+            state.offsetY,
+            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        )
+    }
+    val renderBaseState = state.copy(
+        texts = emptyList(),
+        offsetX = 0f,
+        offsetY = 0f,
+    )
+    val previewArtwork = artwork?.copy(state = renderBaseState)
+    var preview by remember { mutableStateOf<Pair<Bitmap, Int>?>(null) }
+    LaunchedEffect(previewArtwork, state.aspect, previewTick, previewWidthPx) {
+        val rendered = withContext(Dispatchers.Default) {
             previewLock.withLock {
                 previewArtwork?.let {
                     val width = previewWidthPx
@@ -306,6 +323,7 @@ fun PosterLaguScreen(
                 }
             }
         }
+        if (rendered != null) preview = rendered
     }
     val cardPlacements = posterCards(posterSongs.size, state.cardSeed, state.arrangement)
 
@@ -503,12 +521,9 @@ fun PosterLaguScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                // Shared with the controls below rather than fixed: on a short
-                // screen a 300dp preview left the settings with no height at
-                // all, which is what read as a black block over them.
                 .weight(1f, fill = false)
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .heightIn(max = 380.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .heightIn(min = 260.dp, max = 560.dp)
                 .aspectRatio(state.aspect.ratio, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -518,7 +533,12 @@ fun PosterLaguScreen(
                     bitmap = image.asImageBitmap(),
                     contentDescription = "Pratinjau poster",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = (previewOffsetX.value / 100f) * size.width
+                            translationY = (previewOffsetY.value / 100f) * size.height
+                        },
                 )
             } else {
                 Text(
@@ -528,9 +548,6 @@ fun PosterLaguScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
-            // Cards stay grabbable over the preview whatever tab is open; the
-            // card itself follows the finger and the offset is committed on
-            // release.
             PosterCardDragLayer(
                 songs = posterSongs,
                 covers = covers,
@@ -542,8 +559,6 @@ fun PosterLaguScreen(
                 maxWidth = maxWidth,
                 maxHeight = maxHeight,
             )
-            // Text layers are only interactive while their tab is open, so
-            // they can't steal a drag meant for a card.
             run {
                 state.texts.forEach { layer ->
                     PosterTextLayer(
@@ -921,20 +936,16 @@ fun PosterLaguScreen(
                                     if (ok) {
                                         val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out!!) }
                                         exportProgress = 1f
-                                        Toast.makeText(
-                                            context,
-                                            if (saved) "Video poster disimpan" else "Gagal menyimpan video",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        // Closed only once the file is really saved.
-                                        if (saved) shareOpen = false
-                                    } else {
-                                        val message = if (audio == ShareAudio.SONG) {
-                                            "Gagal membuat video. Pastikan lagu bisa diputar/dimuat."
-                                        } else {
-                                            "Gagal membuat video"
+                                        val noAudioSource = audio == ShareAudio.SONG && selectedSong?.localUri.isNullOrBlank() && withContext(Dispatchers.IO) { com.music.bitchord.ui.player.posterHasShareAudio(selectedSong) } == false
+                                        val message = when {
+                                            !saved -> "Gagal menyimpan video"
+                                            audio == ShareAudio.SONG && noAudioSource -> "Video disimpan tanpa audio (sumber audio tidak tersedia)"
+                                            else -> "Video poster disimpan"
                                         }
                                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        if (saved) shareOpen = false
+                                    } else {
+                                        Toast.makeText(context, "Gagal membuat video", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             } finally {
@@ -958,7 +969,8 @@ fun PosterLaguScreen(
                     )
                 }
                 TextButton(
-                    onClick = { shareOpen = false },
+                    onClick = { if (!exporting && !saving) shareOpen = false },
+                    enabled = !exporting && !saving,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Batal")

@@ -1519,12 +1519,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             var chordJob: Job? = null
             var analyzedId: String? = null
+            val failedAt = mutableMapOf<String, Long>()
+            val completed = mutableSetOf<String>()
             ChordTimelineStore.requested.collectLatest { requestedId ->
                 val videoId = requestedId ?: return@collectLatest
                 val active = player ?: return@collectLatest
                 val item = active.currentMediaItem ?: return@collectLatest
-                if (item.mediaId != videoId) return@collectLatest
-                if (ChordTimelineStore.byTrack.value.containsKey(videoId)) return@collectLatest
+                val itemVideoId = item.toSong().videoId.takeIf { it.isNotBlank() } ?: item.mediaId
+                if (item.mediaId != videoId && itemVideoId != videoId) return@collectLatest
+                if (completed.contains(videoId)) return@collectLatest
+                val lastFailed = failedAt[videoId]
+                if (lastFailed != null && SystemClock.elapsedRealtime() - lastFailed < 30_000L) return@collectLatest
                 if (analyzedId == videoId && chordJob?.isActive == true) return@collectLatest
                 chordJob?.cancel()
                 analyzedId = videoId
@@ -1532,11 +1537,30 @@ class PlaybackService : MediaLibraryService() {
                 val durationSeconds = active.duration.takeIf { it > 0 }?.div(1000.0)
                     ?: item.mediaMetadata.durationMs?.div(1000.0)
                     ?: 0.0
+                val startSeconds = active.currentPosition.takeIf { it > 0 }?.div(1000.0) ?: 0.0
                 chordJob = launch(Dispatchers.IO) {
                     ChordTimelineStore.markAnalyzing(videoId, true)
                     try {
-                        val segments = trackAnalyzer.chordTimeline(videoId, uri, durationSeconds).orEmpty()
-                        ChordTimelineStore.set(videoId, segments)
+                        val segments = trackAnalyzer.chordTimeline(
+                            trackId = videoId,
+                            uri = uri,
+                            durationSeconds = durationSeconds,
+                            startSeconds = startSeconds,
+                            onPartial = { partial ->
+                                if (partial.isNotEmpty()) {
+                                    ChordTimelineStore.set(videoId, partial)
+                                }
+                            },
+                        ).orEmpty()
+                        if (segments.isNotEmpty()) {
+                            ChordTimelineStore.set(videoId, segments)
+                            completed += videoId
+                            failedAt.remove(videoId)
+                        } else {
+                            failedAt[videoId] = SystemClock.elapsedRealtime()
+                        }
+                    } catch (_: Throwable) {
+                        failedAt[videoId] = SystemClock.elapsedRealtime()
                     } finally {
                         ChordTimelineStore.markAnalyzing(videoId, false)
                     }

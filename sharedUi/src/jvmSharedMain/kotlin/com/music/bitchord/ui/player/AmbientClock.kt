@@ -39,6 +39,7 @@ import kotlin.math.sin
 internal fun AmbientClockPanel(
     modifier: Modifier = Modifier,
     accent: Color = Color.White,
+    style: com.music.bitchord.data.settings.AmbientClockStyle = com.music.bitchord.data.settings.AmbientClockStyle.DIGITAL,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -66,34 +67,46 @@ internal fun AmbientClockPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        AnalogClock(
-            hour = hour,
-            minute = minute,
-            second = second,
-            color = accent,
-            modifier = Modifier.size(170.dp),
-        )
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = timeText,
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Light,
-                fontSize = 42.sp,
-                letterSpacing = 2.sp,
-            ),
-            color = accent.copy(alpha = 0.96f),
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = secondsText,
-            style = MaterialTheme.typography.titleMedium,
-            color = accent.copy(alpha = 0.55f),
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
+        if (style == com.music.bitchord.data.settings.AmbientClockStyle.ANALOG) {
+            AnalogClock(
+                hour = hour,
+                minute = minute,
+                second = second,
+                color = accent,
+                modifier = Modifier.size(190.dp),
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "$timeText:$secondsText",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp,
+                ),
+                color = accent.copy(alpha = 0.82f),
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.Light,
+                    fontSize = 72.sp,
+                    letterSpacing = 2.sp,
+                ),
+                color = accent.copy(alpha = 0.96f),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = secondsText,
+                style = MaterialTheme.typography.titleLarge,
+                color = accent.copy(alpha = 0.55f),
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
             text = dayText,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = accent.copy(alpha = 0.72f),
             textAlign = TextAlign.Center,
         )

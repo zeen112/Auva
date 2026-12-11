@@ -23,10 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +119,8 @@ private fun IslandPreview() {
     val preset by AppSettings.dynamicIslandPreset.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
     val accent = if (accentArgb != 0) Color(accentArgb) else MaterialTheme.colorScheme.primary
+    val lyricsShown by AppSettings.islandLyricsShown.collectAsState()
+    val controlsEnabled = controller != null
 
     WidgetCard(title = "Pratinjau (real-time)") {
         Text("Di layar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +204,11 @@ private fun IslandPreview() {
                 }
             }
             Text(
-                text = if (song != null) "♪ Lirik sedang menyanyi (pratinjau)" else "Tidak ada lirik",
+                text = when {
+                    !lyricsShown -> "Lirik disembunyikan"
+                    song != null -> "♪ Lirik sedang menyanyi (pratinjau)"
+                    else -> "Tidak ada lirik"
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
@@ -235,27 +247,52 @@ private fun IslandPreview() {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { controller?.seekToPrevious() }) {
-                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Sebelumnya", tint = Color(0xFFF5F4F0))
+                IconButton(
+                    onClick = { controller?.seekToPreviousMediaItem() },
+                    enabled = controlsEnabled,
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipPrevious,
+                        contentDescription = "Sebelumnya",
+                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
+                    )
                 }
-                IconButton(onClick = { if (player.isPlaying) controller?.pause() else controller?.play() }) {
+                IconButton(
+                    onClick = { if (player.isPlaying) controller?.pause() else controller?.play() },
+                    enabled = controlsEnabled,
+                ) {
                     Icon(
                         if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Putar/Jeda",
-                        tint = Color(0xFFF5F4F0),
+                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
                         modifier = Modifier.size(32.dp),
                     )
                 }
-                IconButton(onClick = { controller?.seekToNext() }) {
-                    Icon(Icons.Rounded.SkipNext, contentDescription = "Berikutnya", tint = Color(0xFFF5F4F0))
+                IconButton(
+                    onClick = { controller?.seekToNextMediaItem() },
+                    enabled = controlsEnabled,
+                ) {
+                    Icon(
+                        Icons.Rounded.SkipNext,
+                        contentDescription = "Berikutnya",
+                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
+                    )
                 }
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
+                        .background(
+                            if (lyricsShown) Color.White.copy(alpha = 0.22f)
+                            else Color.White.copy(alpha = 0.10f),
+                        )
+                        .clickable { AppSettings.setIslandLyricsShown(!lyricsShown) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
-                    Text("Lirik", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF5F4F0))
+                    Text(
+                        "Lirik",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF5F4F0).copy(alpha = if (lyricsShown) 1f else 0.7f),
+                    )
                 }
             }
         }
@@ -286,28 +323,48 @@ private fun IslandSettingsWidget() {
     val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
     val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
     val shapeMode by AppSettings.islandShapeMode.collectAsState()
-    val lyricsShown by AppSettings.islandLyricsShown.collectAsState()
+    var presetMenuExpanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // TAMPLIAN
         SettingsSection(title = "TAMPILAN") {
             SettingsRowLabel("Gaya")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                    DynamicIslandPreset.entries.take(3).forEach { option ->
-                        ChoiceChipFull(
-                            label = presetLabel(option),
-                            selected = option == preset,
-                            onClick = { AppSettings.setDynamicIslandPreset(option) },
-                        )
-                    }
+            Box(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { presetMenuExpanded = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = presetLabel(preset),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                    DynamicIslandPreset.entries.drop(3).forEach { option ->
-                        ChoiceChipFull(
-                            label = presetLabel(option),
-                            selected = option == preset,
-                            onClick = { AppSettings.setDynamicIslandPreset(option) },
+                DropdownMenu(
+                    expanded = presetMenuExpanded,
+                    onDismissRequest = { presetMenuExpanded = false },
+                ) {
+                    DynamicIslandPreset.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = presetLabel(option),
+                                    fontWeight = if (option == preset) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = {
+                                AppSettings.setDynamicIslandPreset(option)
+                                presetMenuExpanded = false
+                            },
                         )
                     }
                 }
@@ -338,7 +395,6 @@ private fun IslandSettingsWidget() {
             }
         }
 
-        // KEPADATAN TINGKAH (hanya yang ada)
         SettingsSection(title = "KEPADATAN TINGKAH") {
             SettingsRowLabel("Model")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -371,15 +427,8 @@ private fun IslandSettingsWidget() {
                     )
                 }
             }
-            // Baris yang belum ada setting-nya: tidak ditampilkan (sesuai batasan).
         }
 
-        // KARTU DIPERLUAS
-        SettingsSection(title = "KARTU DIPERLUAS") {
-            ToggleRow("Tampilkan lirik", lyricsShown) { AppSettings.setIslandLyricsShown(it) }
-        }
-
-        // POSISI & UKURAN (ringkas)
         SettingsSection(title = "POSISI DAN UKURAN") {
             Text(
                 "Atur via Posisi + geser X/Y di atas.",

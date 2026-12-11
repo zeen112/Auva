@@ -1608,4 +1608,8 @@
     <string name="ambient_left_panel">Ambient left panel</string>
     <string name="ambient_show_clock">Clock</string>
     <string name="ambient_show_lyrics">Lyrics</string>
+    <string name="ambient_content">Ambient content</string>
+    <string name="ambient_clock_style">Clock style</string>
+    <string name="ambient_clock_digital">Digital</string>
+    <string name="ambient_clock_analog">Analog</string>
 </resources>

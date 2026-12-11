@@ -1672,4 +1672,8 @@
     <string name="ambient_left_panel">Panel kiri ambient</string>
     <string name="ambient_show_clock">Jam</string>
     <string name="ambient_show_lyrics">Lirik</string>
+    <string name="ambient_content">Isi mode ambient</string>
+    <string name="ambient_clock_style">Gaya jam</string>
+    <string name="ambient_clock_digital">Digital</string>
+    <string name="ambient_clock_analog">Analog</string>
 </resources>
