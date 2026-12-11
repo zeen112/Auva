@@ -25,7 +25,12 @@ class ChordAnalyzer(
     private var ringSize = 0
     private var ringPos = 0
     private var totalSamples = 0L
-    private val frames = ArrayList<FrameVote>()
+    private val frames = ArrayList<FrameVote>(256)
+    private val frameScratch = FloatArray(frameSize)
+    private val windowedScratch = FloatArray(frameSize)
+    private val fftRe = FloatArray(frameSize)
+    private val fftIm = FloatArray(frameSize)
+    private val magScratch = FloatArray(frameSize / 2)
 
     fun feed(samples: FloatArray, atSeconds: Double, sampleRate: Int) {
         if (samples.isEmpty() || sampleRate <= 0) return
@@ -36,9 +41,9 @@ class ChordAnalyzer(
             if (ringSize < frameSize) ringSize++
             totalSamples++
             if (ringSize == frameSize && (totalSamples - frameSize) % hopSize == 0L) {
-                val frame = readFrame()
+                readFrameInto(frameScratch)
                 val centerSec = (totalSamples - frameSize / 2.0) / sampleRate.toDouble()
-                analyzeFrame(frame, centerSec, sampleRate)?.let(frames::add)
+                analyzeFrame(frameScratch, centerSec, sampleRate)?.let(frames::add)
             }
         }
     }
@@ -55,23 +60,22 @@ class ChordAnalyzer(
         return merge(smoothed, flushTail = true)
     }
 
-    private fun readFrame(): FloatArray {
-        val out = FloatArray(frameSize)
+    private fun readFrameInto(out: FloatArray) {
         val start = if (ringSize < frameSize) 0 else ringPos
         for (i in 0 until frameSize) {
             out[i] = ring[(start + i) % frameSize]
         }
-        return out
     }
 
     internal fun analyzeFrame(frame: FloatArray, centerSec: Double, sampleRate: Int): FrameVote? {
-        if (frame.all { it == 0f }) return null
-        val windowed = FloatArray(frameSize)
+        var nonZero = false
+        for (v in frame) { if (v != 0f) { nonZero = true; break } }
+        if (!nonZero) return null
         for (i in frame.indices) {
             val w = 0.5 - 0.5 * cos(2.0 * PI * i / (frameSize - 1))
-            windowed[i] = (frame[i] * w).toFloat()
+            windowedScratch[i] = (frame[i] * w).toFloat()
         }
-        val spectrum = fftMagnitudes(windowed)
+        val spectrum = fftMagnitudes(windowedScratch)
         val chroma = chromaFromSpectrum(spectrum, sampleRate)
         val sum = chroma.sum()
         if (sum < MIN_ENERGY) return null
@@ -82,17 +86,14 @@ class ChordAnalyzer(
 
     internal fun fftMagnitudes(frame: FloatArray): FloatArray {
         val n = frame.size
-        val re = FloatArray(n)
-        val im = FloatArray(n)
-        for (i in 0 until n) re[i] = frame[i]
-        fftInPlace(re, im)
-        val mags = FloatArray(n / 2)
-        for (k in mags.indices) {
-            val rk = re[k]
-            val ik = im[k]
-            mags[k] = sqrt(rk * rk + ik * ik)
+        for (i in 0 until n) { fftRe[i] = frame[i]; fftIm[i] = 0f }
+        fftInPlace(fftRe, fftIm)
+        for (k in magScratch.indices) {
+            val rk = fftRe[k]
+            val ik = fftIm[k]
+            magScratch[k] = sqrt(rk * rk + ik * ik)
         }
-        return mags
+        return magScratch
     }
 
     private fun fftInPlace(re: FloatArray, im: FloatArray) {
@@ -142,18 +143,35 @@ class ChordAnalyzer(
 
     internal fun chromaFromSpectrum(mags: FloatArray, sampleRate: Int): FloatArray {
         val chroma = FloatArray(12)
+        val bass = FloatArray(12)
         val nFft = frameSize
         for (k in 1 until mags.size) {
             val freq = k.toDouble() * sampleRate / nFft
             if (freq < MIN_FREQ || freq > MAX_FREQ) continue
+            val mag = mags[k]
+            // Downweight vocal-dominant mid band moderately; keep harmonic evidence.
+            val vocalBandWeight = when {
+                freq in 300.0..3000.0 -> 0.65f
+                freq < 120.0 -> 1.15f
+                else -> 1.0f
+            }
             val pc = pitchClass(freq)
-            chroma[pc] += mags[k]
+            val weighted = mag * vocalBandWeight
+            chroma[pc] += weighted
+            if (freq <= 220.0) bass[pc] += weighted
         }
-        // Normalize to reduce loudness bias.
         val maxV = chroma.maxOrNull() ?: 0f
         if (maxV > 0f) {
             for (i in chroma.indices) chroma[i] = chroma[i] / maxV
         }
+        val maxBass = bass.maxOrNull() ?: 0f
+        if (maxBass > 0f) {
+            for (i in bass.indices) bass[i] = bass[i] / maxBass
+        }
+        // Fold bass evidence lightly into chroma to bias root toward instrument bass.
+        for (i in 0 until 12) chroma[i] = chroma[i] * 0.82f + bass[i] * 0.18f
+        val max2 = chroma.maxOrNull() ?: 0f
+        if (max2 > 0f) for (i in chroma.indices) chroma[i] = chroma[i] / max2
         return chroma
     }
 
@@ -168,8 +186,8 @@ class ChordAnalyzer(
         var bestScore = Float.NEGATIVE_INFINITY
         var second = Float.NEGATIVE_INFINITY
         for (root in 0 until 12) {
-            val major = scoreTemplate(chroma, root, MAJOR_INTERVALS)
-            val minor = scoreTemplate(chroma, root, MINOR_INTERVALS)
+            val major = scoreTemplate(chroma, root, MAJOR_INTERVALS) + bassBias(chroma, root) * 0.18f
+            val minor = scoreTemplate(chroma, root, MINOR_INTERVALS) + bassBias(chroma, root) * 0.18f
             val majorName = NOTE_NAMES[root]
             val minorName = NOTE_NAMES[root] + "m"
             if (major > bestScore) { second = max(second, bestScore); bestScore = major; bestName = majorName }
@@ -178,9 +196,14 @@ class ChordAnalyzer(
             else if (minor > second) second = minor
         }
         val name = bestName ?: return null
-        // Confidence: prefer clear winners.
         val confidence = if (second.isFinite()) bestScore - second * 0.85f else bestScore
         return name to confidence
+    }
+
+    private fun bassBias(chroma: FloatArray, root: Int): Float {
+        val bass = chroma[root]
+        val fifth = chroma[(root + 7) % 12] * 0.5f
+        return bass + fifth
     }
 
     private fun scoreTemplate(chroma: FloatArray, root: Int, intervals: IntArray): Float {
@@ -205,7 +228,9 @@ class ChordAnalyzer(
             val counts = LinkedHashMap<String, Float>()
             for (j in (i - radius)..(i + radius)) {
                 val v = votes.getOrNull(j) ?: continue
-                counts[v.name] = (counts[v.name] ?: 0f) + v.score
+                val distance = kotlin.math.abs(i - j)
+                val w = (radius + 1 - distance).toFloat()
+                counts[v.name] = (counts[v.name] ?: 0f) + v.score * w
             }
             val winner = counts.maxByOrNull { it.value }?.key ?: votes[i].name
             out += votes[i].copy(name = winner)
@@ -287,8 +312,8 @@ class ChordAnalyzer(
         private const val MIN_FREQ = 55.0
         private const val MAX_FREQ = 2000.0
         private const val MIN_ENERGY = 0.05f
-        private const val MIN_SCORE = 0.18f
-        private const val MIN_SEGMENT_MS = 250L
+        private const val MIN_SCORE = 0.22f
+        private const val MIN_SEGMENT_MS = 600L
         private val NOTE_NAMES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
         private val MAJOR_INTERVALS = intArrayOf(0, 4, 7)
         private val MINOR_INTERVALS = intArrayOf(0, 3, 7)

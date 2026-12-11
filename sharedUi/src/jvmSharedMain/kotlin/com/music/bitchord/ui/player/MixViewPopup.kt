@@ -547,13 +547,17 @@ private fun DrawScope.drawDeck(
     // The beat grid, under everything, and only where it means something:
     // on the incoming deck, and only when the pair is actually beat-matched.
     if (!outgoing && view.beats > 0) clipRect(boxLeft, top, boxRight, floor) {
+        val strong = 1.dp.toPx()
+        val weak = 1.dp.toPx()
         view.beatMarks.forEachIndexed { index, mark ->
             val x = boxLeft + boxWidth * mark
+            val major = index % 4 == 0
             drawLine(
-                color = Color.White.copy(alpha = if (index % 4 == 0) 0.14f else 0.06f),
+                color = Color.White,
                 start = Offset(x, top),
                 end = Offset(x, floor),
-                strokeWidth = 1.dp.toPx(),
+                strokeWidth = if (major) strong else weak,
+                alpha = if (major) 0.14f else 0.06f,
             )
         }
     }
@@ -568,9 +572,12 @@ private fun DrawScope.drawDeck(
         val secondsPerBin = (deck.waveEnd - deck.waveStart) / bins
         val column = (secondsPerBin * pxPerSecond).toFloat()
         val swap = view.bassSwapAt
-        for (bin in 0 until bins) {
+        val lane = half * 0.58f
+        val columnWidth = if (column < 1f) column else column + 0.6f
+        val startBin = (((0f - column - ((deck.waveStart - shownStart) * pxPerSecond).toFloat()) / column).toInt() - 1).coerceAtLeast(0)
+        val endBin = (((size.width - ((deck.waveStart - shownStart) * pxPerSecond).toFloat()) / column).toInt() + 1).coerceAtMost(bins - 1)
+        for (bin in startBin..endBin) {
             val x = ((deck.waveStart + bin * secondsPerBin - shownStart) * pxPerSecond).toFloat()
-            if (x + column < 0f || x > size.width) continue
             val mid = x + column / 2f
             val inBlend = mid in boxLeft..boxRight
             val blend = ((mid - boxLeft) / boxWidth).coerceIn(0f, 1f)
@@ -586,14 +593,12 @@ private fun DrawScope.drawDeck(
                 outgoing -> blend < swap
                 else -> blend >= swap
             }
-            val width = if (column < 1f) column else column + 0.6f
             // Three lanes rather than three heights from one centre: with all
             // of them stacked on the same line the loudest band hid the other
             // two. Lows at the bottom, mids in the middle, highs on top.
-            val lane = half * 0.58f
-            if (lowsOn) bar(x, width, centre + lane, deck.low[bin] * lane, colors.low.copy(alpha = alpha))
-            bar(x, width, centre, deck.mid[bin] * lane, colors.mid.copy(alpha = alpha))
-            bar(x, width, centre - lane, deck.high[bin] * lane, colors.high.copy(alpha = alpha))
+            if (lowsOn) bar(x, columnWidth, centre + lane, deck.low[bin] * lane, colors.low, alpha)
+            bar(x, columnWidth, centre, deck.mid[bin] * lane, colors.mid, alpha)
+            bar(x, columnWidth, centre - lane, deck.high[bin] * lane, colors.high, alpha)
         }
     } else if (deck.analysing || deck.decoding) {
         // Still being analysed or decoded: a skeleton of a waveform where this one will be.
@@ -613,7 +618,7 @@ private fun DrawScope.drawDeck(
             if (x == 0f) envelope.moveTo(x, y) else envelope.lineTo(x, y)
             x += step
         }
-        drawPath(envelope, colors.mid.copy(alpha = 0.5f), style = Stroke(1.5.dp.toPx()))
+        drawPath(envelope, colors.mid, alpha = 0.5f, style = Stroke(1.5.dp.toPx()))
         val mirror = Path()
         x = 0f
         while (x <= size.width) {
@@ -623,7 +628,7 @@ private fun DrawScope.drawDeck(
             if (x == 0f) mirror.moveTo(x, y) else mirror.lineTo(x, y)
             x += step
         }
-        drawPath(mirror, colors.mid.copy(alpha = 0.25f), style = Stroke(1.5.dp.toPx()))
+        drawPath(mirror, colors.mid, alpha = 0.25f, style = Stroke(1.5.dp.toPx()))
     } else {
         // Nothing coming: the decode failed. Dashed, with a cross, so it reads
         // as "unavailable" rather than as a track of silence.
@@ -632,25 +637,28 @@ private fun DrawScope.drawDeck(
         var x = 0f
         while (x < size.width) {
             drawLine(
-                color = colors.mid.copy(alpha = 0.30f),
+                color = colors.mid,
                 start = Offset(x, centre),
                 end = Offset((x + dash).coerceAtMost(size.width), centre),
                 strokeWidth = 1.dp.toPx(),
+                alpha = 0.30f,
             )
             x += dash + gap
         }
         val cross = 5.dp.toPx()
         drawLine(
-            color = colors.mid.copy(alpha = 0.55f),
+            color = colors.mid,
             start = Offset(size.width / 2 - cross, centre - cross),
             end = Offset(size.width / 2 + cross, centre + cross),
             strokeWidth = 1.5.dp.toPx(),
+            alpha = 0.55f,
         )
         drawLine(
-            color = colors.mid.copy(alpha = 0.55f),
+            color = colors.mid,
             start = Offset(size.width / 2 + cross, centre - cross),
             end = Offset(size.width / 2 - cross, centre + cross),
             strokeWidth = 1.5.dp.toPx(),
+            alpha = 0.55f,
         )
     }
 
@@ -797,9 +805,9 @@ private fun DrawScope.drawWaveSkeleton(centre: Float, half: Float, sweep: Float)
 }
 
 /** One mirrored column of a waveform layer. */
-private fun DrawScope.bar(x: Float, width: Float, centre: Float, extent: Float, color: Color) {
+private fun DrawScope.bar(x: Float, width: Float, centre: Float, extent: Float, color: Color, alpha: Float) {
     if (extent <= 0.3f) return
-    drawRect(color, topLeft = Offset(x, centre - extent), size = Size(width, extent * 2f))
+    drawRect(color, topLeft = Offset(x, centre - extent), size = Size(width, extent * 2f), alpha = alpha)
 }
 
 /** [curve] read at [at] 0..1, linearly between its samples. */

@@ -407,12 +407,20 @@ private fun alignedTransitionStart(
 ): Double {
     val interval = analysis.beatInterval.orZero().takeIf { it > 0 }
         ?: if (analysis.bpm.orZero() > 0) 60 / analysis.bpm else 0.0
+    val confidence = analysis.beatConfidence.orZero()
+    if (interval <= 0.0 || confidence < MIN_DJ_CONFIDENCE) {
+        return clamp(target, minimum, end)
+    }
     val phraseTolerance = max(1.0, interval * 4)
     val downbeatTolerance = max(0.75, interval * 2)
-    val phrase = if (preferEarlier) {
-        timedValueNearOrBefore(analysis.phraseBoundaries, target, phraseTolerance, minimum)
+    val phrase = if (confidence >= MIN_BEATMATCH_CONFIDENCE) {
+        if (preferEarlier) {
+            timedValueNearOrBefore(analysis.phraseBoundaries, target, phraseTolerance, minimum)
+        } else {
+            nearestTimedValue(analysis.phraseBoundaries, target, phraseTolerance, minimum)
+        }
     } else {
-        nearestTimedValue(analysis.phraseBoundaries, target, phraseTolerance, minimum)
+        null
     }
     val downbeat = if (preferEarlier) {
         timedValueNearOrBefore(analysis.downbeats, target, downbeatTolerance, minimum)
@@ -444,13 +452,22 @@ fun latestIncomingCue(length: Double): Double =
 
     val interval = analysis.beatInterval.orZero().takeIf { it > 0 }
         ?: if (analysis.bpm.orZero() > 0) 60 / analysis.bpm else 0.0
+    val confidence = analysis.beatConfidence.orZero()
     val downbeats = analysis.downbeats
-    fun within(time: Double): Double =
-        if (time <= latest) time else nearestAtOrBefore(downbeats, latest) ?: latest
+    val gridTrusted = interval > 0.0 && confidence >= MIN_DJ_CONFIDENCE && downbeats.isNotEmpty()
+    fun within(time: Double): Double {
+        if (!gridTrusted) return time.coerceAtMost(latest)
+        return if (time <= latest) time else nearestAtOrBefore(downbeats, latest) ?: latest
+    }
 
     val analyzedMixIn = analysis.mixInTime
     if (analyzedMixIn.isFinite() && analyzedMixIn > 0) {
-        return within(nearestTimedValue(downbeats, analyzedMixIn, max(0.5, interval * 2)) ?: analyzedMixIn)
+        val snapped = if (gridTrusted) {
+            nearestTimedValue(downbeats, analyzedMixIn, max(0.5, interval * 2))
+        } else {
+            null
+        }
+        return within(snapped ?: analyzedMixIn)
     }
 
     val pickup = max(
@@ -461,11 +478,14 @@ fun latestIncomingCue(length: Double): Double =
     )
     val duration = analysis.duration.orZero().takeIf { it != 0.0 } ?: 300.0
     if (pickup > 0 && pickup < duration - 10) {
-        downbeats.firstOrNull { it >= pickup }?.let { return within(it) }
+        if (gridTrusted) downbeats.firstOrNull { it >= pickup }?.let { return within(it) }
+        return within(pickup)
     }
     val phrases = analysis.phraseBoundaries
-    if (phrases.size > 1 && phrases[1] > 4) return within(phrases[1])
-    if (downbeats.size >= 8) return within(downbeats[min(8, downbeats.size - 1)].orZero())
+    if (gridTrusted && confidence >= MIN_BEATMATCH_CONFIDENCE && phrases.size > 1 && phrases[1] > 4) {
+        return within(phrases[1])
+    }
+    if (gridTrusted && downbeats.size >= 8) return within(downbeats[min(8, downbeats.size - 1)].orZero())
     return within(pickup)
 }
 

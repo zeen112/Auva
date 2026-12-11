@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
@@ -35,14 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,13 +50,10 @@ import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
-import java.util.Locale
-import kotlin.math.roundToInt
 import com.music.bitchord.ui.components.AuvaIconSize
 
 /**
- * Where the music is coming out, and how loud.
+ * Where the music is coming out.
  *
  * Replaces two things that did not work. On Android 14 and up the headphones
  * glyph opened the *system* output switcher — a panel this app does not control,
@@ -77,9 +67,8 @@ import com.music.bitchord.ui.components.AuvaIconSize
  * effect — see [AudioRouting].
  *
  * A [PlayerDrawer] off the bottom edge, as the rest of the app's sheets are.
- * Outputs come first and volume follows. Every available device stays visible:
- * on a phone there are usually two, so a disclosure would cost a tap merely to
- * reveal a single row.
+ * Every available device stays visible: on a phone there are usually two, so a
+ * disclosure would cost a tap merely to reveal a single row.
  */
 @Composable
 internal fun AudioOutputSheet(
@@ -129,9 +118,6 @@ internal fun AudioOutputSheet(
         }
 
         Spacer(Modifier.height(10.dp))
-        VolumeRow(routeKey = outputs)
-
-        Spacer(Modifier.height(6.dp))
         AudioPipelineRow(onClick = onOpenPipeline)
     }
 }
@@ -420,71 +406,6 @@ private fun OutputRow(
     }
 }
 
-/**
- * The phone's media volume, on the player's own slider rather than Material's.
- *
- * Two things move it, and only one of them announces itself. The hardware keys
- * broadcast `VOLUME_CHANGED_ACTION`, which is easy. A *route* change does not:
- * Android keeps one media volume index per output and silently swaps which one
- * is in force, so the number behind this bar changes with no event at all. Read
- * once at composition, as this was, the bar went on showing the level of the
- * device the listener had just moved away from.
- *
- * So [routeKey] — the outputs and the current choice — re-reads it, and re-reads
- * it again a beat later, because the framework swaps the index a moment after
- * the device list changes rather than in the same breath.
- */
-@Composable
-private fun VolumeRow(routeKey: Any) {
-    val system = PlayerPlatform.host.volume
-    val systemLevel by system.level.collectAsStateWithLifecycle()
-    var level by remember(system) { mutableFloatStateOf(systemLevel) }
-    var dragging by remember { mutableStateOf(false) }
-
-    // The hardware keys move the system level; follow it, but never over a
-    // finger: the listener's own drag is the one source of truth this must
-    // not fight.
-    LaunchedEffect(systemLevel) {
-        if (!dragging) level = systemLevel
-    }
-
-    LaunchedEffect(routeKey) {
-        repeat(VOLUME_REREADS) {
-            if (!dragging) system.refresh()
-            delay(VOLUME_REREAD_GAP_MS)
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = 0.05f))
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = if (level > 0f) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(AuvaIconSize.Medium),
-        )
-        Spacer(Modifier.width(12.dp))
-        ThinSlider(
-            value = level,
-            onValueChange = {
-                dragging = true
-                level = it
-                system.set(it)
-            },
-            onValueChangeFinished = { dragging = false },
-            idleHeight = 6.dp,
-            activeHeight = 10.dp,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
 private fun iconFor(device: AudioOutputDevice): ImageVector = when (device.kind) {
     AudioOutputKind.PHONE -> Icons.Rounded.PhoneAndroid
     AudioOutputKind.WIRED -> Icons.Rounded.Headphones
@@ -501,6 +422,3 @@ private fun iconFor(device: AudioOutputDevice): ImageVector = when (device.kind)
     AudioOutputKind.OTHER -> Icons.Rounded.Speaker
 }
 
-/** How many times the level is re-read after a route change, and how far apart. */
-private const val VOLUME_REREADS = 4
-private const val VOLUME_REREAD_GAP_MS = 250L

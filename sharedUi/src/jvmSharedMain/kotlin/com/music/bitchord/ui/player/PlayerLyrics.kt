@@ -139,6 +139,7 @@ import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.data.chords.ChordSegment
 import com.music.bitchord.data.chords.chordAt
+import com.music.bitchord.data.chords.chordsInRange
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -2082,48 +2083,17 @@ internal fun LyricsPanel(
     var showChordSheet by rememberSaveable(trackKey) { mutableStateOf(false) }
     var chordSheetState by remember(trackKey) { mutableStateOf(ChordSheetState()) }
     val chordModeActive = chords.isNotEmpty() || chordStatus != null
-    Box(modifier = modifier) {
-    if (chordModeActive) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 8.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.Black.copy(alpha = 0.18f))
-                .clickable { showChordSheet = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = BitChordIcons.Guitar,
-                contentDescription = stringResource(Res.string.chord_settings),
-                tint = Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.size(16.dp),
-            )
-            if (chordStatus != null) {
-                Text(
-                    text = chordStatus,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
-                )
-            } else {
-                Text(
-                    text = stringResource(Res.string.chord_sheet_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.82f),
-                )
-            }
+    val chordKeyName = remember(chords, chordSheetState) {
+        val original = ChordLibrary.keyFromChords(chords) ?: ChordLibrary.parse(chords.firstOrNull()?.name)?.let { ChordTone(it.rootIndex, ChordQuality.MAJOR) }
+        val root = original?.rootIndex ?: 0
+        val transpose = when (chordSheetState.mode) {
+            ChordMode.KEY_C -> ((0 - root) % 12 + 12) % 12
+            ChordMode.EASY, ChordMode.ORIGINAL -> chordSheetState.transpose
         }
+        val preferFlat = ChordLibrary.preferFlatForKey(root, transpose)
+        ChordLibrary.noteName((root + transpose) % 12, preferFlat)
     }
-    if (showChordSheet) {
-        ChordSettingsSheet(
-            chords = chords,
-            state = chordSheetState,
-            onStateChange = { chordSheetState = it },
-            onDismiss = { showChordSheet = false },
-        )
-    }
+    Box(modifier = modifier) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -2146,7 +2116,7 @@ internal fun LyricsPanel(
             top = if (centered) {
                 with(LocalDensity.current) { viewportHeight.toDp() } * 0.5f
             } else {
-                40.dp - GLOW_ROOM
+                56.dp - GLOW_ROOM
             },
             bottom = with(LocalDensity.current) { viewportHeight.toDp() } * 0.8f,
             start = PLAYER_GUTTER - GLOW_ROOM,
@@ -2462,9 +2432,8 @@ internal fun LyricsPanel(
                     lineHeight = SUB_LYRIC_LINE_HEIGHT,
                     fontWeight = FontWeight.Bold,
                 )
-                val chordRaw = remember(chords, line.timeMs) { chords.chordAt(line.timeMs) }
-                val chordName = remember(chordRaw, chordSheetState) {
-                    val raw = chordRaw ?: return@remember null
+                val lineChords = remember(chords, line.timeMs, line.endMs, chordSheetState) {
+                    if (chords.isEmpty()) return@remember emptyList()
                     val transpose = when (chordSheetState.mode) {
                         ChordMode.KEY_C -> {
                             val key = ChordLibrary.keyFromChords(chords)
@@ -2473,7 +2442,20 @@ internal fun LyricsPanel(
                         ChordMode.EASY, ChordMode.ORIGINAL -> chordSheetState.transpose
                     }
                     val simplify = chordSheetState.mode == ChordMode.EASY || chordSheetState.simplify
-                    ChordLibrary.transformedName(raw, transpose, simplify)
+                    val rangeEnd = if (line.endMs > line.timeMs) line.endMs else line.timeMs + 1L
+                    val hits = chords.chordsInRange(line.timeMs, rangeEnd)
+                    val source = if (hits.isNotEmpty()) hits else chords.chordAt(line.timeMs)?.let { name ->
+                        listOf(ChordSegment(line.timeMs, rangeEnd, name))
+                    }.orEmpty()
+                    val out = ArrayList<Pair<Long, String>>(source.size)
+                    for (seg in source) {
+                        val name = ChordLibrary.transformedName(seg.name, transpose, simplify) ?: continue
+                        if (name.isBlank()) continue
+                        val at = seg.startMs.coerceAtLeast(line.timeMs)
+                        if (out.lastOrNull()?.second == name) continue
+                        out.add(at to name)
+                    }
+                    out
                 }
                 // The answering voice is only on screen while it is being sung,
                 // the way Apple Music keeps it: it opens on its own clock, just
@@ -2520,16 +2502,17 @@ internal fun LyricsPanel(
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Column(modifier = shape) {
-                    if (chordName != null) {
-                        Text(
-                            text = chordName,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = Color(0xFFFFD28A).copy(alpha = if (isActive || sung) 0.95f else 0.55f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = 2.dp),
+                    if (lineChords.isNotEmpty()) {
+                        ChordLane(
+                            chords = lineChords,
+                            lineStartMs = line.timeMs,
+                            lineEndMs = if (line.endMs > line.timeMs) line.endMs else line.timeMs + 4000L,
+                            active = isActive || sung,
+                            alignEnd = alignEnd,
+                            laneLocked = duet,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = 2.dp),
                         )
                     }
                     PanelVoice(
@@ -2652,6 +2635,50 @@ internal fun LyricsPanel(
             panelPlaying && browsingByDrag && !activeOnScreen && isSynced
         }
     }
+    if (chordModeActive) {
+        val modeLabel = when (chordSheetState.mode) {
+            ChordMode.EASY -> stringResource(Res.string.chord_mode_easy)
+            ChordMode.KEY_C -> stringResource(Res.string.chord_mode_key_c)
+            ChordMode.ORIGINAL -> stringResource(Res.string.chord_mode_original)
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 8.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xFF2A2F37).copy(alpha = 0.92f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = LocalIndication.current,
+                    onClick = { showChordSheet = true },
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = BitChordIcons.Guitar,
+                contentDescription = stringResource(Res.string.chord_settings),
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = if (chordStatus != null) chordStatus else "$modeLabel · ${stringResource(Res.string.chord_base_key, chordKeyName)}",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (showChordSheet) {
+        ChordSettingsSheet(
+            chords = chords,
+            state = chordSheetState,
+            onStateChange = { chordSheetState = it },
+            onDismiss = { showChordSheet = false },
+        )
+    }
     androidx.compose.animation.AnimatedVisibility(
         visible = showResync,
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
@@ -2677,6 +2704,54 @@ internal fun LyricsPanel(
     }
 }
 
+
+@Composable
+private fun ChordLane(
+    chords: List<Pair<Long, String>>,
+    lineStartMs: Long,
+    lineEndMs: Long,
+    active: Boolean,
+    alignEnd: Boolean,
+    laneLocked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (chords.isEmpty()) return
+    val density = LocalDensity.current
+    val textStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+    )
+    BoxWithConstraints(modifier = modifier.height(20.dp)) {
+        val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val span = (lineEndMs - lineStartMs).coerceAtLeast(1L).toFloat()
+        val placed = ArrayList<Triple<Float, String, Int>>(chords.size)
+        var lastRight = -Float.MAX_VALUE
+        val minGapPx = with(density) { 34.dp.toPx() }
+        chords.forEachIndexed { idx, (atMs, name) ->
+            val raw = ((atMs - lineStartMs).toFloat() / span) * widthPx
+            val x = raw.coerceIn(0f, (widthPx - minGapPx).coerceAtLeast(0f))
+            val finalX = if (x < lastRight + minGapPx) lastRight + minGapPx else x
+            if (finalX <= widthPx + 1f) {
+                placed.add(Triple(finalX, name, idx))
+                lastRight = finalX
+            }
+        }
+        placed.forEach { (xPx, name, _) ->
+            val xDp = with(density) { xPx.toDp() }
+            Text(
+                text = name,
+                style = textStyle,
+                color = Color(0xFFFFD28A).copy(alpha = if (active) 0.96f else 0.58f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+                modifier = Modifier
+                    .offset(x = xDp)
+                    .padding(end = 4.dp),
+            )
+        }
+    }
+}
 /**
  * One voice of a row in [LyricsPanel] — the lead, or the answering line drawn
  * under it.

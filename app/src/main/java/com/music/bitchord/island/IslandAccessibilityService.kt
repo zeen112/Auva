@@ -170,9 +170,10 @@ class IslandAccessibilityService : AccessibilityService(), DynamicIslandHost {
     }
 
     override fun onVisibilityChanged(visible: Boolean) {
-        // Show the island outside Auva; hide it while Auva itself is on screen.
-        overlayView?.visibility =
-            if (visible && !IslandAppState.appOpen.value) View.VISIBLE else View.GONE
+        val active = AppSettings.dynamicIslandEnabled.value &&
+            AppSettings.islandHost.value == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY &&
+            !IslandAppState.appOpen.value
+        overlayView?.visibility = if (visible && active) View.VISIBLE else View.GONE
     }
 
     override fun onExpandedChanged(expanded: Boolean) = Unit

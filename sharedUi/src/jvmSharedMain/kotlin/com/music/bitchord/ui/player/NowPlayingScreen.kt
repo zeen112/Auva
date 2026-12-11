@@ -164,6 +164,7 @@ import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.theme.HideStatusBar
+import com.music.bitchord.ui.theme.HideSystemBars
 import com.music.bitchord.ui.theme.rememberScreenOrientation
 import com.music.bitchord.ui.theme.StatusBarIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
@@ -1125,6 +1126,7 @@ fun NowPlayingScreen(
      * screen, on the very frame the menu starts to grow.
      */
     menuOpen: () -> Boolean = { false },
+    onCloseMenu: () -> Unit = {},
     /**
      * Whether a full-screen Spotify Canvas is the player's picture. It keeps
      * playing under the host's ⋯ menu, so that menu blurs the player live
@@ -1150,10 +1152,6 @@ fun NowPlayingScreen(
     // top treatment below, rather than a window-flag flip per cover, provides
     // their contrast and stays visually stable through artwork transitions.
     StatusBarIcons(dark = false)
-    // Composed only while the player is, so closing it brings the bar back.
-    // The layout below reads [stableStatusBarInsets] and keeps its place.
-    val hideStatusBar by PlayerSettings.hideStatusBar.collectAsStateWithLifecycle()
-    HideStatusBar(hideStatusBar)
 
     // Kept local to the player: a modal player is not in the page's Haze
     // source tree, so it needs its own source for the same frosted material as
@@ -1235,6 +1233,7 @@ fun NowPlayingScreen(
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
     LaunchedEffect(ambientMode) {
         if (ambientMode) {
+            onCloseMenu()
             screenOrientation.landscape()
         } else if (!fullscreenRequested) {
             screenOrientation.portrait()
@@ -1278,6 +1277,10 @@ fun NowPlayingScreen(
         if (!fullscreenInPlace || !videoMode) inPlaceFullscreen = false
     }
     val videoFullscreen = videoMode && if (fullscreenInPlace) inPlaceFullscreen else sideways
+    val hideStatusBar by PlayerSettings.hideStatusBar.collectAsStateWithLifecycle()
+    val hideSystemBars = ambientMode || videoFullscreen
+    HideSystemBars(hideSystemBars)
+    HideStatusBar(hideStatusBar && !hideSystemBars)
     val enterFullscreen = {
         if (fullscreenInPlace) {
             inPlaceFullscreen = true
@@ -1398,10 +1401,8 @@ fun NowPlayingScreen(
     var lyricsControlsOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
-    var lyricsImmersive by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(lyricsOpen) { if (!lyricsOpen) lyricsImmersive = false }
     LaunchedEffect(ambientMode) {
-        if (!ambientMode) lyricsImmersive = false
+        if (!ambientMode) showAmbientMenu = false
     }
     var queueControlsOpen by remember { mutableStateOf(true) }
     var queuePaneMounted by remember { mutableStateOf(false) }
@@ -2923,6 +2924,25 @@ fun NowPlayingScreen(
                                                 modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
                                             )
                                         }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .additiveChrome(LocalPlayerChrome.current)
+                                                .background(Color.White.copy(alpha = 0.18f))
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                ) { AmbientModeState.disable() },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(Res.string.ambient_exit),
+                                                tint = Color.White.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
+                                            )
+                                        }
                                     }
                                     RomanizationToggleButton(
                                         state = lyricsTranslation.romanizationState,
@@ -2932,29 +2952,7 @@ fun NowPlayingScreen(
                                     )
                                 }
                             },
-                            translationToggle = {
-                                if (ambientMode) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .additiveChrome(LocalPlayerChrome.current)
-                                            .background(Color.White.copy(alpha = 0.18f))
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) { AmbientModeState.disable() },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(Res.string.ambient_exit),
-                                            tint = Color.White.copy(alpha = 0.9f),
-                                            modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
-                                        )
-                                    }
-                                }
-                            },
+                            translationToggle = {},
                         ) { panelModifier ->
                             LyricsTranslationMotion(
                                 trigger = lyricsTranslation.transition,
@@ -4470,7 +4468,6 @@ fun NowPlayingScreen(
 
 
                         // ---- Title + menu ----
-                        if (!lyricsImmersive) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4684,7 +4681,7 @@ fun NowPlayingScreen(
                                     reduceMotion = lyricsTranslation.reduceMotion,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(top = if (lyricsImmersive) 0.dp else HEADER_HEIGHT)
+                                        .padding(top = HEADER_HEIGHT)
                                         // Keep the prepared list measured but completely
                                         // outside hit-testing/drawing until it is needed.
                                         .offset {
@@ -4725,23 +4722,7 @@ fun NowPlayingScreen(
                                             onTogglePick = lyricPicker.toggle,
                                             modifier = Modifier.fillMaxSize(),
                                         )
-                                        if (lyricsImmersive) {
-                                            Box(
-                                                Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(12.dp),
-                                            ) {
-                                                CircleGlyph(
-                                                    icon = Icons.Rounded.FullscreenExit,
-                                                    contentDescription = stringResource(
-                                                        Res.string.lyrics_exit_fullscreen,
-                                                    ),
-                                                    onClick = { lyricsImmersive = false },
-                                                    active = true,
-                                                    haptic = Haptic.Tap,
-                                                )
-                                            }
-                                        }
+
                                     }
                                 }
 
@@ -4782,16 +4763,16 @@ fun NowPlayingScreen(
                                             .size(34.dp)
                                             .clip(CircleShape)
                                             .additiveChrome(LocalPlayerChrome.current)
-                                            .background(Color.White.copy(alpha = if (lyricsImmersive) 0.34f else 0.18f))
+                                            .background(Color.White.copy(alpha = if (ambientMode) 0.34f else 0.18f))
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = null,
-                                            ) { lyricsImmersive = !lyricsImmersive },
+                                            ) { AmbientModeState.toggle() },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = if (lyricsImmersive) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                                            contentDescription = stringResource(if (lyricsImmersive) Res.string.lyrics_exit_fullscreen else Res.string.lyrics_fullscreen),
+                                            imageVector = if (ambientMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                            contentDescription = stringResource(if (ambientMode) Res.string.ambient_exit else Res.string.ambient_mode),
                                             tint = Color.White.copy(alpha = 0.9f),
                                             modifier = Modifier.size(com.music.bitchord.ui.components.AuvaIconSize.Medium),
                                         )

@@ -246,6 +246,78 @@ fun renderPosterFrame(
     return bitmap
 }
 
+fun renderPosterPhotoLayer(
+    artwork: PosterArtwork,
+    width: Int,
+    height: Int,
+    timeMs: Long,
+    into: Bitmap? = null,
+    fast: Boolean = false,
+): Bitmap {
+    val state = artwork.state
+    val bitmap = into ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    if (into != null) into.eraseColor(Color.TRANSPARENT)
+    val canvas = Canvas(bitmap)
+    val seconds = timeMs / 1000f
+    val moving = state.motion == PosterMotion.MOVE
+    drawBackground(canvas, artwork, width, height)
+    drawPhoto(canvas, artwork, width, height, if (moving) seconds else 0f)
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill(Color.BLACK, state.dim / 100f * 255))
+    if (state.vignette > 0f) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                width / 2f, height / 2f, max(width, height) * 0.72f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.BLACK),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            alpha = (state.vignette / 100f * 210).toInt()
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+    }
+    return bitmap
+}
+
+fun renderPosterOverlayLayer(
+    artwork: PosterArtwork,
+    width: Int,
+    height: Int,
+    timeMs: Long,
+    into: Bitmap? = null,
+    fast: Boolean = false,
+): Bitmap {
+    val state = artwork.state
+    val bitmap = into ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    if (into != null) into.eraseColor(Color.TRANSPARENT)
+    val canvas = Canvas(bitmap)
+    val seconds = timeMs / 1000f
+    val moving = state.motion == PosterMotion.MOVE
+    drawCards(canvas, artwork, width, height, seconds, moving, fast)
+    drawTexts(canvas, artwork, width, height)
+    drawStickers(canvas, artwork, width, height, seconds)
+    drawWatermark(canvas, width, height, artwork.appIcon)
+    drawLook(canvas, state, width, height)
+    return bitmap
+}
+
+fun renderPosterPersonLayer(
+    artwork: PosterArtwork,
+    width: Int,
+    height: Int,
+    timeMs: Long,
+    into: Bitmap? = null,
+    fast: Boolean = false,
+): Bitmap {
+    val state = artwork.state
+    val bitmap = into ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    if (into != null) into.eraseColor(Color.TRANSPARENT)
+    val canvas = Canvas(bitmap)
+    val seconds = timeMs / 1000f
+    val moving = state.motion == PosterMotion.MOVE
+    drawPerson(canvas, artwork, width, height, if (moving) seconds else 0f)
+    return bitmap
+}
+
 private fun drawBackground(canvas: Canvas, artwork: PosterArtwork, width: Int, height: Int) {
     val state = artwork.state
     val firstCover = artwork.songs.firstOrNull()?.cover

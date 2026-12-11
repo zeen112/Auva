@@ -55,20 +55,47 @@ fun List<ChordSegment>.chordAt(timeMs: Long): String? {
     if (isEmpty() || timeMs < 0) return null
     var lo = 0
     var hi = lastIndex
-    var found: ChordSegment? = null
     while (lo <= hi) {
         val mid = (lo + hi) ushr 1
         val seg = this[mid]
         when {
             timeMs < seg.startMs -> hi = mid - 1
-            timeMs > seg.endMs -> lo = mid + 1
-            else -> {
-                found = seg
-                break
+            timeMs >= seg.endMs -> {
+                if (timeMs == seg.endMs) return seg.name
+                lo = mid + 1
             }
+            else -> return seg.name
         }
     }
-    if (found != null) return found.name
-    val candidate = this.getOrNull(lo.coerceIn(0, lastIndex)) ?: this.lastOrNull() ?: return null
-    return candidate.takeIf { kotlin.math.abs(it.startMs - timeMs) <= 120L || kotlin.math.abs(it.endMs - timeMs) <= 120L }?.name
+    val prev = this.getOrNull((lo - 1).coerceIn(0, lastIndex))
+    if (prev != null && timeMs >= prev.startMs && timeMs < prev.endMs) return prev.name
+    val candidate = this.getOrNull(lo.coerceIn(0, lastIndex))
+    return candidate?.takeIf { kotlin.math.abs(it.startMs - timeMs) <= 120L }?.name
+}
+
+/** Returns all chord segments overlapping startMs until endMs. */
+fun List<ChordSegment>.chordsInRange(startMs: Long, endMs: Long): List<ChordSegment> {
+    if (isEmpty()) return emptyList()
+    val from = minOf(startMs, endMs)
+    val to = maxOf(startMs, endMs)
+    if (to < 0) return emptyList()
+    var lo = 0
+    var hi = lastIndex
+    var first = size
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (this[mid].endMs <= from) lo = mid + 1 else {
+            first = mid
+            hi = mid - 1
+        }
+    }
+    if (first >= size) return emptyList()
+    val out = ArrayList<ChordSegment>(4)
+    for (i in first until size) {
+        val seg = this[i]
+        if (seg.startMs >= to && out.isNotEmpty()) break
+        if (seg.endMs > from && seg.startMs < to) out.add(seg)
+        if (seg.startMs >= to && out.isEmpty()) break
+    }
+    return out
 }

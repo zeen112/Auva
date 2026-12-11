@@ -1392,11 +1392,16 @@ class CrossfadeController(
     private fun requestAnalysisAround(player: ExoPlayer, duration: Long) {
         val currentItem = player.currentMediaItem ?: return
         val nextIndex = player.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
-        val nextItem = player.getMediaItemAt(nextIndex)
-        if (currentItem.isVideoOrigin || nextItem.isVideoOrigin) return
-        requestAnalysis(currentItem, duration)
-        requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
+        val nextItem = if (nextIndex == C.INDEX_UNSET) null else player.getMediaItemAt(nextIndex)
+        val currentDone = currentItem?.let { analysisFor(it).isUsable } == true
+        val nextDone = nextItem?.let { analysisFor(it).isUsable } == true
+        if (currentDone && nextDone) return
+        if (currentItem == null) return
+        if (nextItem != null && (currentItem.isVideoOrigin || nextItem.isVideoOrigin)) return
+        if (!currentDone && !currentItem.isVideoOrigin) requestAnalysis(currentItem, duration)
+        if (nextItem != null && !nextDone && !nextItem.isVideoOrigin) {
+            requestAnalysis(nextItem, nextItemDurationMs(nextIndex, nextItem))
+        }
     }
 
     /**

@@ -2,6 +2,9 @@ package com.music.bitchord.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -373,10 +376,35 @@ object AppUpdateChecker {
         // and TV dialogs call this straight from a click handler, so an
         // exception here would crash the app (e.g. a dev build offered the
         // release package).
-        val archive = runCatching { context.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archive = runCatching {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
+        }.getOrNull()
         if (!isExpectedPackage(archive?.packageName, context.packageName)) {
             file.delete()
             _download.value = DownloadState.Failed("Downloaded APK is not ${context.packageName}")
+            return
+        }
+        val installed = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, flags)
+        }.getOrNull()
+        val archiveCode = archive?.versionCodeLong() ?: -1L
+        val installedCode = installed?.versionCodeLong() ?: -1L
+        if (archiveCode <= installedCode) {
+            file.delete()
+            _download.value = DownloadState.Failed("Downloaded APK is not newer than the installed one")
+            return
+        }
+        val archiveSigs = archive?.signingCertificates()
+        val installedSigs = installed?.signingCertificates()
+        if (archiveSigs.isNullOrEmpty() || installedSigs.isNullOrEmpty() || archiveSigs != installedSigs) {
+            file.delete()
+            _download.value = DownloadState.Failed("Downloaded APK is signed with a different key")
             return
         }
         val uri = runCatching {
@@ -406,6 +434,22 @@ object AppUpdateChecker {
     /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */
     internal fun isExpectedPackage(archivePackage: String?, ownPackage: String): Boolean =
         archivePackage != null && archivePackage == ownPackage
+
+    private fun PackageInfo.versionCodeLong(): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            versionCode.toLong()
+        }
+
+    private fun PackageInfo.signingCertificates(): Set<Signature>? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            signingInfo?.apkContentsSigners?.toSet()
+        } else {
+            @Suppress("DEPRECATION")
+            signatures?.toSet()
+        }
 
     /** A version split into its numeric dotted parts and whether it carries a "-suffix" (e.g. "-beta2"). */
     private data class ParsedVersion(val parts: List<Int>, val isPreRelease: Boolean)

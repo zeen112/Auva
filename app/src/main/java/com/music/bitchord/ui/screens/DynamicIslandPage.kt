@@ -45,7 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +61,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DynamicIslandPosition
 import com.music.bitchord.data.settings.DynamicIslandPreset
 import com.music.bitchord.island.DynamicIsland
+import com.music.bitchord.island.IslandAccentDefault
+import com.music.bitchord.island.IslandCream
 import com.music.bitchord.island.IslandAccessibilityService
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
@@ -116,63 +122,166 @@ private fun IslandPreview() {
     val duration = player.durationMs
     val position = player.position.positionMs
     val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+
     val preset by AppSettings.dynamicIslandPreset.collectAsState()
     val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
-    val accent = if (accentArgb != 0) Color(accentArgb) else MaterialTheme.colorScheme.primary
+    val textColorArgb by AppSettings.dynamicIslandTextColor.collectAsState()
+    val secondaryColorArgb by AppSettings.dynamicIslandSecondaryColor.collectAsState()
+    val edgeThickness by AppSettings.dynamicIslandEdgeThickness.collectAsState()
+    val edgeColorArgb by AppSettings.dynamicIslandEdgeColor.collectAsState()
+    val glowEnabled by AppSettings.dynamicIslandGlowEnabled.collectAsState()
+    val glowIntensity by AppSettings.dynamicIslandGlowIntensity.collectAsState()
+    val glowColorArgb by AppSettings.dynamicIslandGlowColor.collectAsState()
+    val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
+    val size by AppSettings.dynamicIslandSize.collectAsState()
+    val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
+    val shapeMode by AppSettings.islandShapeMode.collectAsState()
+    val notchTop by AppSettings.islandNotchTopRadius.collectAsState()
+    val artShape by AppSettings.dynamicIslandArtShape.collectAsState()
     val lyricsShown by AppSettings.islandLyricsShown.collectAsState()
-    val controlsEnabled = controller != null
+
+    val accent = when {
+        accentArgb != 0 -> Color(accentArgb)
+        preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E)
+        else -> IslandAccentDefault
+    }
+    val coverAccent = if (accentArgb != 0) Color(accentArgb) else Color(0xFF6CB8FF)
+    val background = when (preset) {
+        DynamicIslandPreset.KLASIK -> Color(0xFF000000).copy(alpha = opacity)
+        DynamicIslandPreset.KACA -> Color(0xFF101010).copy(alpha = opacity.coerceAtMost(0.68f))
+        DynamicIslandPreset.WARNA_SAMPUL -> coverAccent.copy(alpha = opacity.coerceAtMost(0.92f))
+        DynamicIslandPreset.TERANG -> Color(0xFFF5F5F5).copy(alpha = opacity)
+        DynamicIslandPreset.KACA_CAIR -> Color(0xFF0B1220).copy(alpha = opacity.coerceAtMost(0.58f))
+        DynamicIslandPreset.WARNA_SENDIRI -> {
+            val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
+            a.copy(alpha = opacity.coerceAtMost(0.94f))
+        }
+    }
+    val rim = when {
+        edgeColorArgb != 0 -> Color(edgeColorArgb)
+        preset == DynamicIslandPreset.KLASIK -> Color.White.copy(alpha = 0.14f)
+        preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E).copy(alpha = 0.16f)
+        preset == DynamicIslandPreset.KACA -> Color.White.copy(alpha = 0.30f)
+        preset == DynamicIslandPreset.KACA_CAIR -> Color.White.copy(alpha = 0.45f)
+        preset == DynamicIslandPreset.WARNA_SAMPUL -> Color.White.copy(alpha = 0.28f)
+        preset == DynamicIslandPreset.WARNA_SENDIRI -> Color.White.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.12f)
+    }
+    val textColor = when {
+        textColorArgb != 0 -> Color(textColorArgb)
+        preset == DynamicIslandPreset.TERANG -> Color(0xFF111111)
+        else -> IslandCream
+    }
+    val subTextColor = textColor.copy(alpha = if (preset == DynamicIslandPreset.TERANG) 0.68f else 0.72f)
+    val backgroundBrush: Brush = when (preset) {
+        DynamicIslandPreset.WARNA_SENDIRI -> {
+            val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
+            val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else Color(0xFF8A5CFF)
+            Brush.linearGradient(listOf(a.copy(alpha = opacity.coerceAtMost(0.94f)), b.copy(alpha = opacity.coerceAtMost(0.94f))))
+        }
+        DynamicIslandPreset.WARNA_SAMPUL -> {
+            Brush.linearGradient(
+                listOf(
+                    coverAccent.copy(alpha = opacity.coerceAtMost(0.96f)),
+                    coverAccent.copy(alpha = (opacity * 0.72f).coerceAtMost(0.88f)),
+                ),
+            )
+        }
+        else -> SolidColor(background)
+    }
+    val expandedCorner = (36 * size).dp
+    val shape: Shape = if (shapeMode == com.music.bitchord.data.settings.IslandShapeMode.NOTCH) {
+        RoundedCornerShape(
+            topStart = (notchTop * size).dp,
+            topEnd = (notchTop * size).dp,
+            bottomEnd = expandedCorner,
+            bottomStart = expandedCorner,
+        )
+    } else {
+        RoundedCornerShape(expandedCorner)
+    }
+    val pillShape: Shape = if (shapeMode == com.music.bitchord.data.settings.IslandShapeMode.NOTCH) {
+        RoundedCornerShape(
+            topStart = (notchTop * size).dp,
+            topEnd = (notchTop * size).dp,
+            bottomEnd = (cornerRadius * size).dp,
+            bottomStart = (cornerRadius * size).dp,
+        )
+    } else {
+        RoundedCornerShape((cornerRadius * size).dp)
+    }
+    val borderWidth = edgeThickness.coerceIn(0, 6).dp
+    val glowMod = if (glowEnabled && glowIntensity > 0f) {
+        Modifier.border(
+            width = (borderWidth.value + 2f).dp,
+            color = (if (glowColorArgb != 0) Color(glowColorArgb) else accent).copy(alpha = 0.18f * glowIntensity),
+            shape = pillShape,
+        )
+    } else Modifier
+    val artClip = if (artShape == 1) CircleShape else RoundedCornerShape((9 * size).dp)
+    val artClipLarge = if (artShape == 1) CircleShape else RoundedCornerShape((14 * size).dp)
 
     WidgetCard(title = "Pratinjau (real-time)") {
         Text("Di layar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
-        // Mini pill
-        Row(
+        Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(Color(0xFF121212))
+                .then(glowMod)
+                .clip(pillShape)
+                .background(backgroundBrush, pillShape)
+                .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, rim, pillShape) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
-                model = song?.thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-            Text(
-                text = song?.title ?: "Auva",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF5F4F0),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 10.dp),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-                listOf(8f, 14f, 10f, 16f).forEach { bar ->
-                    Box(
-                        Modifier
-                            .width(3.dp)
-                            .height(bar.dp)
-                            .background(accent, RoundedCornerShape(2.dp)),
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = song?.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size((30 * size).dp)
+                        .clip(artClip)
+                        .background(textColor.copy(alpha = 0.12f)),
+                )
+                Text(
+                    text = song?.title ?: "Auva",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                    listOf(8f, 14f, 10f, 16f).forEach { bar ->
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height((bar * size).dp)
+                                .background(accent, RoundedCornerShape(2.dp)),
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(14.dp))
         Text("Kartu diperluas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
-        // Expanded card preview (real-time)
+        val glowModExpanded = if (glowEnabled && glowIntensity > 0f) {
+            Modifier.border(
+                width = (borderWidth.value + 2f).dp,
+                color = (if (glowColorArgb != 0) Color(glowColorArgb) else accent).copy(alpha = 0.18f * glowIntensity),
+                shape = shape,
+            )
+        } else Modifier
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xFF121212))
+                .then(glowModExpanded)
+                .clip(shape)
+                .background(backgroundBrush, shape)
+                .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, rim, shape) else Modifier)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -181,25 +290,25 @@ private fun IslandPreview() {
                     model = song?.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .size((56 * size).dp)
+                        .clip(artClipLarge)
+                        .background(textColor.copy(alpha = 0.12f)),
                 )
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Column(Modifier.weight(1f).padding(start = 10.dp, top = 6.dp)) {
                     Text(
                         text = song?.title ?: "Judul lagu",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF5F4F0),
+                        color = textColor,
                     )
                     Text(
                         text = song?.artist ?: "Artis",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFF5F4F0).copy(alpha = 0.72f),
+                        color = subTextColor,
                     )
                 }
             }
@@ -212,13 +321,13 @@ private fun IslandPreview() {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFF5F4F0).copy(alpha = 0.85f),
+                color = textColor.copy(alpha = 0.85f),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = formatTime(position),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                    color = subTextColor,
                     modifier = Modifier.width(40.dp),
                 )
                 Box(
@@ -226,7 +335,7 @@ private fun IslandPreview() {
                         .weight(1f)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.18f)),
+                        .background(textColor.copy(alpha = 0.18f)),
                 ) {
                     Box(
                         Modifier
@@ -239,7 +348,7 @@ private fun IslandPreview() {
                 Text(
                     text = "-" + formatTime((duration - position).coerceAtLeast(0L)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                    color = subTextColor,
                 )
             }
             Row(
@@ -247,58 +356,42 @@ private fun IslandPreview() {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = { controller?.seekToPreviousMediaItem() },
-                    enabled = controlsEnabled,
-                ) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = "Sebelumnya",
-                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
-                    )
-                }
-                IconButton(
-                    onClick = { if (player.isPlaying) controller?.pause() else controller?.play() },
-                    enabled = controlsEnabled,
-                ) {
-                    Icon(
-                        if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Putar/Jeda",
-                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { controller?.seekToNextMediaItem() },
-                    enabled = controlsEnabled,
-                ) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = "Berikutnya",
-                        tint = Color(0xFFF5F4F0).copy(alpha = if (controlsEnabled) 1f else 0.38f),
-                    )
-                }
+                PreviewControlIcon(
+                    icon = { Icon(Icons.Rounded.SkipPrevious, contentDescription = null, tint = textColor.copy(alpha = 0.9f)) },
+                )
+                PreviewControlIcon(
+                    icon = {
+                        Icon(
+                            if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = textColor.copy(alpha = 0.95f),
+                            modifier = Modifier.size(32.dp),
+                        )
+                    },
+                )
+                PreviewControlIcon(
+                    icon = { Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = textColor.copy(alpha = 0.9f)) },
+                )
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (lyricsShown) Color.White.copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.10f),
+                            if (lyricsShown) textColor.copy(alpha = 0.18f)
+                            else textColor.copy(alpha = 0.08f),
                         )
-                        .clickable { AppSettings.setIslandLyricsShown(!lyricsShown) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     Text(
                         "Lirik",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFF5F4F0).copy(alpha = if (lyricsShown) 1f else 0.7f),
+                        color = textColor.copy(alpha = if (lyricsShown) 1f else 0.7f),
                     )
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Pratinjau memakai data lagu yang sedang diputar (real-time).",
+            text = "Pratinjau memakai data lagu yang sedang diputar (real-time). Kontrol hanya tampilan.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -464,20 +557,24 @@ private fun presetLabel(p: DynamicIslandPreset): String = when (p) {
 @Composable
 private fun PermissionWidget() {
     val context = LocalContext.current
+    val host by AppSettings.islandHost.collectAsState()
+    val usingAccessibility = host == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY
+    val accessibilityEnabled = IslandAccessibilityService.isEnabled(context)
     WidgetCard(title = "Izin") {
         Text(
-            text = if (IslandAccessibilityService.isEnabled(context)) {
-                "Aksesibilitas aktif: island bisa tampil di atas panel notifikasi."
-            } else {
-                "Aktifkan aksesibilitas agar island tidak tertimpa panel notifikasi dan tampil di atas semua aplikasi."
+            text = when {
+                usingAccessibility && accessibilityEnabled ->
+                    "Aksesibilitas aktif: island bisa tampil di atas panel notifikasi."
+                usingAccessibility ->
+                    "Mode aksesibilitas dipilih, tetapi layanan aksesibilitas belum aktif."
+                accessibilityEnabled ->
+                    "Mode overlay dipakai. Layanan aksesibilitas sistem masih aktif, tetapi overlay aksesibilitas Auva sudah dihentikan."
+                else ->
+                    "Mode overlay dipakai. Aktifkan aksesibilitas bila ingin island tampil di atas panel notifikasi."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val host by AppSettings.islandHost.collectAsState()
-        val usingAccessibility = host == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY
-        // One control instead of two chips: the title states what is in use,
-        // the switch moves between them (left overlay, right accessibility).
         Text(
             text = "Tampilan Dynamic Island memakai: " +
                 if (usingAccessibility) "aksesibilitas" else "overlay",
@@ -508,11 +605,6 @@ private fun PermissionWidget() {
                         },
                     )
                     DynamicIsland.sync(context)
-                    // Chosen but not granted: take the user straight there
-                    // instead of leaving a switch that silently does nothing.
-                    if (useAccessibility && !IslandAccessibilityService.isEnabled(context)) {
-                        IslandAccessibilityService.openAccessibilitySettings(context)
-                    }
                 },
             )
             Text(
@@ -539,6 +631,19 @@ private fun PermissionWidget() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PreviewControlIcon(icon: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon()
     }
 }
 

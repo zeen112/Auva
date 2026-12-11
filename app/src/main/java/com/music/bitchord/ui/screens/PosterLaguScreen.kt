@@ -129,6 +129,9 @@ import com.music.bitchord.ui.poster.ShareQuality
 import com.music.bitchord.ui.poster.posterCards
 import com.music.bitchord.ui.poster.preparePosterArtwork
 import com.music.bitchord.ui.poster.renderPosterFrame
+import com.music.bitchord.ui.poster.renderPosterOverlayLayer
+import com.music.bitchord.ui.poster.renderPosterPersonLayer
+import com.music.bitchord.ui.poster.renderPosterPhotoLayer
 import com.music.bitchord.ui.player.exportPosterVideo
 import com.music.bitchord.ui.player.shareVideoIntent
 import com.music.bitchord.ui.replay.cacheForSharing
@@ -264,66 +267,133 @@ fun PosterLaguScreen(
         }
     }
 
-    // Two bitmaps alternate: while frame N+1 is drawn into the back buffer,
-    // the front buffer is still what Compose shows. Reusing one bitmap made
-    // the displayed frame flicker as it was erased and repainted in place.
-    val previewBuffers = remember { arrayOfNulls<Bitmap>(2) }
-    var previewBufferIndex by remember { mutableIntStateOf(0) }
-    // Renders are serialised: a slider firing faster than the renderer would
-    // otherwise have two coroutines writing the same pixels at once.
-    val previewLock = remember { Mutex() }
     // Satu kunci untuk semua ekspor/simpan agar file output tidak saling menimpa.
     val exportLock = remember { Mutex() }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose {
-            previewBuffers.forEach { it?.recycle() }
-            previewBuffers[0] = null
-            previewBuffers[1] = null
-        }
-    }
     // Offset foto digambar lewat graphicsLayer; bitmap dirender pada offset 0 agar drag/slider tidak memicu render ulang.
     val previewOffsetX = remember { Animatable(state.offsetX) }
     val previewOffsetY = remember { Animatable(state.offsetY) }
-    LaunchedEffect(state.offsetX) {
-        previewOffsetX.animateTo(
-            state.offsetX,
-            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
-        )
+    LaunchedEffect(state.offsetX, interacting) {
+        if (!interacting && previewOffsetX.value != state.offsetX) {
+            previewOffsetX.animateTo(
+                state.offsetX,
+                spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+            )
+        }
     }
-    LaunchedEffect(state.offsetY) {
-        previewOffsetY.animateTo(
-            state.offsetY,
-            spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
-        )
+    LaunchedEffect(state.offsetY, interacting) {
+        if (!interacting && previewOffsetY.value != state.offsetY) {
+            previewOffsetY.animateTo(
+                state.offsetY,
+                spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+            )
+        }
     }
-    val renderBaseState = state.copy(
-        texts = emptyList(),
-        offsetX = 0f,
-        offsetY = 0f,
-    )
+    val renderBaseState = remember(
+        state.aspect, state.quality, state.scale, state.fillScreen, state.rotation, state.mirror,
+        state.motion, state.dim, state.blur, state.cardLight, state.light, state.arrangement,
+        state.cardSeed, state.cardOffsets, state.glass, state.perspective, state.thickness,
+        state.glassBlur, state.turbidity, state.corner, state.reflection, state.focusDepth,
+        state.shadowStrength, state.shadowBlur, state.shadowDistance, state.shadowAngle,
+        state.background, state.vignette, state.look, state.color, state.keyLight, state.glow,
+        state.stickers, state.format,
+    ) {
+        state.copy(texts = emptyList(), offsetX = 0f, offsetY = 0f)
+    }
     val previewArtwork = artwork?.copy(state = renderBaseState)
-    var preview by remember { mutableStateOf<Pair<Bitmap, Int>?>(null) }
-    LaunchedEffect(previewArtwork, state.aspect, previewTick, previewWidthPx) {
+    var previewPhoto by remember { mutableStateOf<Pair<Bitmap, Int>?>(null) }
+    var previewPerson by remember { mutableStateOf<Pair<Bitmap, Int>?>(null) }
+    var previewOverlay by remember { mutableStateOf<Pair<Bitmap, Int>?>(null) }
+    val previewPhotoBuffers = remember { arrayOfNulls<Bitmap>(2) }
+    val previewPersonBuffers = remember { arrayOfNulls<Bitmap>(2) }
+    val previewOverlayBuffers = remember { arrayOfNulls<Bitmap>(2) }
+    var previewPhotoIndex by remember { mutableIntStateOf(0) }
+    var previewPersonIndex by remember { mutableIntStateOf(0) }
+    var previewOverlayIndex by remember { mutableIntStateOf(0) }
+    val previewPhotoLock = remember { Mutex() }
+    val previewPersonLock = remember { Mutex() }
+    val previewOverlayLock = remember { Mutex() }
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            previewPhotoBuffers.forEach { it?.recycle() }
+            previewPersonBuffers.forEach { it?.recycle() }
+            previewOverlayBuffers.forEach { it?.recycle() }
+            previewPhotoBuffers[0] = null
+            previewPhotoBuffers[1] = null
+            previewPersonBuffers[0] = null
+            previewPersonBuffers[1] = null
+            previewOverlayBuffers[0] = null
+            previewOverlayBuffers[1] = null
+        }
+    }
+
+    LaunchedEffect(loaded?.photo, loaded?.songs, renderBaseState.aspect, renderBaseState.quality, renderBaseState.scale, renderBaseState.fillScreen, renderBaseState.rotation, renderBaseState.mirror, renderBaseState.motion, renderBaseState.dim, renderBaseState.blur, renderBaseState.background, renderBaseState.vignette, previewTick, previewWidthPx) {
         val rendered = withContext(Dispatchers.Default) {
-            previewLock.withLock {
+            previewPhotoLock.withLock {
                 previewArtwork?.let {
                     val width = previewWidthPx
                     val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                    val oldWidth = previewBuffers[0]?.width
-                    val oldHeight = previewBuffers[0]?.height
+                    val oldWidth = previewPhotoBuffers[0]?.width
+                    val oldHeight = previewPhotoBuffers[0]?.height
                     if (oldWidth != width || oldHeight != height) {
-                        previewBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        previewBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        previewBufferIndex = 0
+                        previewPhotoBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewPhotoBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewPhotoIndex = 0
                     }
-                    val index = previewBufferIndex
-                    previewBufferIndex = 1 - index
-                    val target = previewBuffers[index]!!
-                    renderPosterFrame(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
+                    val index = previewPhotoIndex
+                    previewPhotoIndex = 1 - index
+                    val target = previewPhotoBuffers[index]!!
+                    renderPosterPhotoLayer(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
                 }
             }
         }
-        if (rendered != null) preview = rendered
+        if (rendered != null) previewPhoto = rendered
+    }
+
+    LaunchedEffect(loaded?.person, loaded?.photo, renderBaseState.aspect, renderBaseState.scale, renderBaseState.fillScreen, renderBaseState.rotation, renderBaseState.mirror, renderBaseState.motion, previewTick, previewWidthPx) {
+        val rendered = withContext(Dispatchers.Default) {
+            previewPersonLock.withLock {
+                previewArtwork?.let {
+                    val width = previewWidthPx
+                    val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
+                    val oldWidth = previewPersonBuffers[0]?.width
+                    val oldHeight = previewPersonBuffers[0]?.height
+                    if (oldWidth != width || oldHeight != height) {
+                        previewPersonBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewPersonBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewPersonIndex = 0
+                    }
+                    val index = previewPersonIndex
+                    previewPersonIndex = 1 - index
+                    val target = previewPersonBuffers[index]!!
+                    renderPosterPersonLayer(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
+                }
+            }
+        }
+        if (rendered != null) previewPerson = rendered
+    }
+
+    LaunchedEffect(previewArtwork, state.aspect, previewTick, previewWidthPx) {
+        val rendered = withContext(Dispatchers.Default) {
+            previewOverlayLock.withLock {
+                previewArtwork?.let {
+                    val width = previewWidthPx
+                    val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
+                    val oldWidth = previewOverlayBuffers[0]?.width
+                    val oldHeight = previewOverlayBuffers[0]?.height
+                    if (oldWidth != width || oldHeight != height) {
+                        previewOverlayBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewOverlayBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        previewOverlayIndex = 0
+                    }
+                    val index = previewOverlayIndex
+                    previewOverlayIndex = 1 - index
+                    val target = previewOverlayBuffers[index]!!
+                    renderPosterOverlayLayer(it, width, height, previewTick * 250L, into = target, fast = true) to previewTick
+                }
+            }
+        }
+        if (rendered != null) previewOverlay = rendered
     }
     val cardPlacements = posterCards(posterSongs.size, state.cardSeed, state.arrangement)
 
@@ -516,7 +586,8 @@ fun PosterLaguScreen(
             onSave = { shareOpen = true },
         )
 
-        val image = preview?.first
+        val photoImage = previewPhoto?.first
+        val overlayImage = previewOverlay?.first
         val covers = artwork?.songs?.map { it.cover }.orEmpty()
         BoxWithConstraints(
             modifier = Modifier
@@ -528,10 +599,11 @@ fun PosterLaguScreen(
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            if (image != null) {
+            val canDragPhoto = photoUri != null || videoUri != null
+            if (photoImage != null) {
                 Image(
-                    bitmap = image.asImageBitmap(),
-                    contentDescription = "Pratinjau poster",
+                    bitmap = photoImage.asImageBitmap(),
+                    contentDescription = "Pratinjau foto poster",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -548,6 +620,72 @@ fun PosterLaguScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
+            if (overlayImage != null) {
+                Image(
+                    bitmap = overlayImage.asImageBitmap(),
+                    contentDescription = "Pratinjau elemen poster",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            val personImage = previewPerson?.first
+            if (personImage != null) {
+                Image(
+                    bitmap = personImage.asImageBitmap(),
+                    contentDescription = "Pratinjau subjek poster",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = (previewOffsetX.value / 100f) * size.width
+                            translationY = (previewOffsetY.value / 100f) * size.height
+                        },
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (canDragPhoto) {
+                            Modifier.pointerInput(canDragPhoto, maxWidth, maxHeight) {
+                                detectDragGestures(
+                                    onDragStart = { interacting = true },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        val dx = amount.x / size.width * 100f
+                                        val dy = amount.y / size.height * 100f
+                                        val nx = (previewOffsetX.value + dx).coerceIn(-50f, 50f)
+                                        val ny = (previewOffsetY.value + dy).coerceIn(-50f, 50f)
+                                        scope.launch { previewOffsetX.snapTo(nx) }
+                                        scope.launch { previewOffsetY.snapTo(ny) }
+                                    },
+                                    onDragEnd = {
+                                        val nx = previewOffsetX.value.coerceIn(-50f, 50f)
+                                        val ny = previewOffsetY.value.coerceIn(-50f, 50f)
+                                        scope.launch {
+                                            previewOffsetX.snapTo(nx)
+                                            previewOffsetY.snapTo(ny)
+                                        }
+                                        state = state.copy(offsetX = nx, offsetY = ny)
+                                        interacting = false
+                                    },
+                                    onDragCancel = {
+                                        val nx = previewOffsetX.value.coerceIn(-50f, 50f)
+                                        val ny = previewOffsetY.value.coerceIn(-50f, 50f)
+                                        scope.launch {
+                                            previewOffsetX.snapTo(nx)
+                                            previewOffsetY.snapTo(ny)
+                                        }
+                                        state = state.copy(offsetX = nx, offsetY = ny)
+                                        interacting = false
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
             PosterCardDragLayer(
                 songs = posterSongs,
                 covers = covers,

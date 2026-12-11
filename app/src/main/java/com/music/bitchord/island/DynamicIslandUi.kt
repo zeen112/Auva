@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -223,8 +224,11 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     }
 
     BitChordTheme(darkTheme = true) {
-        val accent =
-            if (accentArgb == 0) IslandAccentDefault else Color(accentArgb)
+        val accent = when {
+            accentArgb != 0 -> Color(accentArgb)
+            preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E)
+            else -> IslandAccentDefault
+        }
         // The corner animates with the morph, like the reference's shape:
         // it reads at draw time, so a state change repaints the outline
         // instead of rebuilding the island.
@@ -458,6 +462,7 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                                 artwork = artwork,
                                 accent = accent,
                                 size = size,
+                                artShape = artShape,
                                 eqLevels = (host as? DynamicIslandService)?.eqLevels,
                                 visualizerLive = (host as? DynamicIslandService)?.visualizerLive,
                                 onExpand = {
@@ -566,6 +571,7 @@ private fun MiniIsland(
     artwork: String?,
     accent: Color,
     size: Float,
+    artShape: Int,
     eqLevels: StateFlow<FloatArray>?,
     visualizerLive: StateFlow<Boolean>?,
     onExpand: () -> Unit,
@@ -585,7 +591,7 @@ private fun MiniIsland(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(((if (active) 23 else 20) * size).dp)
-                .clip(RoundedCornerShape((6 * size).dp)),
+                .clip(if (artShape == 1) CircleShape else RoundedCornerShape((6 * size).dp)),
         )
         // Push the bars to the right edge: with the title gone the row
         // otherwise packed them right beside the sleeve.
@@ -679,6 +685,7 @@ private fun ExpandedIsland(
             // off (they drew over the seek row). Measured freely, the height
             // is the content's real one and the window grows to match.
             .wrapContentHeight(unbounded = true)
+            .animateContentSize(animationSpec = tween(220, easing = IslandMorphEasing))
             .onSizeChanged { measured ->
                 // This Column wraps its content, so this is the card's real
                 // height (lyrics off included), not the surface it sits in.
@@ -697,13 +704,13 @@ private fun ExpandedIsland(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size((60 * size).dp)
-                    .clip(RoundedCornerShape((14 * size).dp))
+                    .clip(if (artShape == 1) CircleShape else RoundedCornerShape((14 * size).dp))
                     .clickable { onOpenApp() },
             )
             Column(
                 Modifier
                     .weight(1f)
-                    .padding(start = 10.dp),
+                    .padding(start = 10.dp, top = 6.dp),
             ) {
                 Text(
                     text = song.title,
@@ -783,28 +790,35 @@ private fun ExpandedIsland(
             ?: song.artist
         AnimatedVisibility(
             visible = lyricShown,
-            enter = fadeIn(tween(200, easing = IslandMorphEasing)),
-            exit = fadeOut(tween(160)),
+            enter = fadeIn(tween(180, easing = IslandMorphEasing)) +
+                expandVertically(
+                    animationSpec = tween(220, easing = IslandMorphEasing),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(tween(140)) +
+                shrinkVertically(
+                    animationSpec = tween(180, easing = IslandMorphEasing),
+                    shrinkTowards = Alignment.Top,
+                ),
         ) {
-        AnimatedContent(
-            targetState = lyricText,
-            transitionSpec = {
-                (fadeIn(tween(200, easing = IslandMorphEasing)) +
-                    slideInVertically(tween(ISLAND_OPEN_MS, easing = IslandMorphEasing)) { it / 6 }) togetherWith
-                    fadeOut(tween(140)) using
-                    SizeTransform(clip = true) { _, _ -> tween(ISLAND_OPEN_MS, easing = IslandMorphEasing) }
-            },
-            label = "islandLyric",
-        ) { text ->
-            Text(
-                text = text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = accent,
-                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-            )
-        }
+            AnimatedContent(
+                targetState = lyricText,
+                transitionSpec = {
+                    (fadeIn(tween(180, easing = IslandMorphEasing)) +
+                        slideInVertically(tween(220, easing = IslandMorphEasing)) { it / 4 }) togetherWith
+                        fadeOut(tween(120))
+                },
+                label = "islandLyric",
+            ) { text ->
+                Text(
+                    text = text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = accent,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                )
+            }
         }
         if (markers.isNotEmpty()) {
             Row(

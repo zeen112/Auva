@@ -56,20 +56,12 @@ import kotlin.math.roundToInt
 object DynamicIsland {
     fun sync(context: Context) {
         val intent = Intent(context, DynamicIslandService::class.java)
-        // With the accessibility service on, it owns the overlay: it can draw
-        // above the notification shade, which a plain app overlay cannot.
-        if (AppSettings.islandHost.value == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY &&
-            IslandAccessibilityService.isEnabled(context)
-        ) {
+        val host = AppSettings.islandHost.value
+        if (host == com.music.bitchord.data.settings.IslandHost.ACCESSIBILITY) {
             runCatching { context.stopService(intent) }
             return
         }
         if (AppSettings.dynamicIslandEnabled.value && canDrawOverlays(context)) {
-            // startForegroundService throws on API 31+ when the app is in the
-            // background without an exemption — a sync can fire while the app
-            // is backgrounded, and a floating pill must never take the app
-            // down with it, so a refused start just leaves the island off
-            // until the next sync.
             runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure {
                     android.util.Log.w("DynamicIsland", "foreground-service start refused", it)

@@ -235,8 +235,8 @@ internal fun ChordSheet(
                 checked = targetSimplify,
                 onCheckedChange = { checked ->
                     val mode = when {
-                        checked -> ChordMode.EASY
-                        effectiveState.mode == ChordMode.EASY -> ChordMode.ORIGINAL
+                        checked && effectiveState.mode != ChordMode.KEY_C -> ChordMode.EASY
+                        !checked && effectiveState.mode == ChordMode.EASY -> ChordMode.ORIGINAL
                         else -> effectiveState.mode
                     }
                     onStateChange(effectiveState.copy(mode = mode, simplify = checked))
