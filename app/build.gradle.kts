@@ -588,3 +588,7 @@ if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findPro
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }
 }
+
+tasks.configureEach {
+    if (name.contains("GoogleServices") && name.contains("Dev")) enabled = false
+}
