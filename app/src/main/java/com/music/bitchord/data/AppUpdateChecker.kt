@@ -53,15 +53,13 @@ object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/zeen112/Auva/releases/latest"
     private const val RELEASES_URL =
         "https://api.github.com/repos/zeen112/Auva/releases?per_page=10"
-    private const val VERSION_FILE_URL =
-        "https://raw.githubusercontent.com/zeen112/Auva/fix/splash-apk/build.gradle.kts"
+    private val RAW_BASE =
+        "https://raw.githubusercontent.com/zeen112/Auva/${BuildConfig.UPDATE_CHANNEL}"
+    private val VERSION_FILE_URL = "$RAW_BASE/build.gradle.kts"
     /** A hand-published manifest: versionCode is authoritative when present. */
-    private const val VERSION_MANIFEST_URL =
-        "https://raw.githubusercontent.com/zeen112/Auva/fix/splash-apk/version.json"
+    private val VERSION_MANIFEST_URL = "$RAW_BASE/version.json"
     private const val ACTIONS_URL =
         "https://github.com/zeen112/Auva/actions/workflows/android.yml"
 
@@ -142,20 +140,32 @@ object AppUpdateChecker {
                     return@runCatching
                 }
             }
-            // Still nothing: the version number in the source is the last
-            // signal. It cannot hand out an APK, but it answers the question
-            // that matters ("is there an update?") honestly and sends the
-            // user to the build page rather than a false "latest".
+            // Still nothing: the version in the source is the last signal.
+            // versionCode is compared too, because many builds share one
+            // versionName and a name-only check would call them all current.
             val raw = fetchText(VERSION_FILE_URL) ?: return@runCatching
-            val declared = Regex("""bitchordVersionName"\]\s*=\s*"([^"]+)"""")
-                .find(raw)?.groupValues?.get(1) ?: return@runCatching
-            if (isNewer(declared, BuildConfig.VERSION_NAME)) {
+            val declaredCode = Regex("""bitchordVersionCode"\]\s*=\s*(\d+)""")
+                .find(raw)?.groupValues?.get(1)?.toLongOrNull()
+            val declaredName = Regex("""bitchordVersionName"\]\s*=\s*"([^"]+)"""")
+                .find(raw)?.groupValues?.get(1)
+            val newer = when {
+                declaredCode != null && declaredCode > BuildConfig.VERSION_CODE -> true
+                declaredCode == BuildConfig.VERSION_CODE && declaredName != null ->
+                    isNewer(declaredName, BuildConfig.VERSION_NAME)
+                declaredCode == null && declaredName != null ->
+                    isNewer(declaredName, BuildConfig.VERSION_NAME)
+                else -> false
+            }
+            if (newer) {
+                val declared = declaredName ?: "code ${declaredCode ?: 0}"
                 _available.value = UpdateInfo(
                     version = declared,
                     releaseUrl = ACTIONS_URL,
                     apkUrl = null,
                     notes = "Versi $declared sudah ada di repo. Unduh APK terbaru dari halaman build.",
                 )
+            } else {
+                _available.value = null
             }
         }
     }
@@ -185,24 +195,11 @@ object AppUpdateChecker {
     }
 
     /**
-     * One release carries the phone app and the TV app, each as a universal
-     * APK plus per-ABI splits:
-     *
-     *     Auva-v1.8.apk     Auva-v1.8_arm64-v8a.apk     ...
-     *     AuvaTV-v1.8.apk   AuvaTV-v1.8_arm64-v8a.apk   ...
-     *
-     * so this app's APKs are the ones named with its own
-     * [BuildConfig.UPDATE_APK_PREFIX] — "Auva-" never matches a TV file,
-     * since the prefix ends at the hyphen. The universal build (no `_ABI`
-     * suffix) is taken first, as it installs anywhere; failing that, the split
-     * for this device's ABI. A release with neither leaves
-     * [UpdateInfo.apkUrl] null and the UI falls back to opening the releases
-     * page.
-     */
-    /**
      * Pick this device's APK: its own ABI split first, then the universal file.
-     * Every asset's published digest and size travel with it so the download
-     * can be verified before the installer sees it.
+     * A release with neither leaves [UpdateInfo.apkUrl] null, so the UI falls
+     * back to the releases page instead of downloading an APK this device
+     * cannot install. Every asset's published digest and size travel with it
+     * so the download can be verified before the installer sees it.
      */
     internal fun selectUpdateApk(
         release: JsonObject,
@@ -232,20 +229,24 @@ object AppUpdateChecker {
             }
             .orEmpty()
 
-        supportedAbis.forEach { abi ->
+        for (abi in supportedAbis) {
             apks.firstOrNull {
                 it.name.startsWith(prefix, ignoreCase = true) &&
                     it.name.contains(abi, ignoreCase = true)
             }?.let { return it }
         }
-        supportedAbis.forEach { abi ->
+        for (abi in supportedAbis) {
             apks.firstOrNull { it.name.contains(abi, ignoreCase = true) }?.let { return it }
         }
         return apks.firstOrNull { asset ->
-            asset.name.startsWith(prefix, ignoreCase = true) &&
+            KNOWN_ABIS.none { asset.name.contains(it, ignoreCase = true) } &&
                 asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
-        } ?: apks.firstOrNull()
+        }
     }
+
+    private val KNOWN_ABIS = listOf(
+        "arm64-v8a", "armeabi-v7a", "armeabi", "x86_64", "x86", "riscv64", "mips",
+    )
 
     /**
      * Streams the current update's APK into the app cache, reporting progress
@@ -254,6 +255,7 @@ object AppUpdateChecker {
      * download.
      */
     suspend fun downloadApk(context: Context): Unit = withContext(Dispatchers.IO) {
+        if (_download.value is DownloadState.Downloading) return@withContext
         val info = _available.value ?: return@withContext
         val url = info.apkUrl ?: return@withContext
         downloadCancelled = false
@@ -263,7 +265,8 @@ object AppUpdateChecker {
             val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
             // Drop anything left over from an earlier attempt.
             dir.listFiles()?.forEach { it.delete() }
-            val target = File(dir, "Auva-${info.version}.apk")
+            val safeVersion = info.version.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val target = File(dir, "Auva-$safeVersion.apk")
 
             val request = Request.Builder().url(url).build()
             val digest = MessageDigest.getInstance("SHA-256")
@@ -309,6 +312,11 @@ object AppUpdateChecker {
                 target.delete()
                 error(failure)
             }
+            if (downloadCancelled) {
+                target.delete()
+                _download.value = DownloadState.Idle
+                return@withContext
+            }
             _download.value = DownloadState.Ready(target)
         }.onFailure { error ->
             _download.value = if (downloadCancelled) {
@@ -348,6 +356,11 @@ object AppUpdateChecker {
                         .setData(Uri.parse("package:${context.packageName}"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
+            }.isSuccess || runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
             }.isSuccess
             if (opened) return
         }
@@ -365,17 +378,28 @@ object AppUpdateChecker {
             _download.value = DownloadState.Failed("Downloaded APK is not ${context.packageName}")
             return
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                ),
-        )
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }.getOrNull()
+        if (uri == null) {
+            _download.value = DownloadState.Failed("APK tidak bisa dibagikan ke pemasang")
+            return
+        }
+        val started = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_INSTALL_PACKAGE)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                    .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                    .addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                    ),
+            )
+        }.isSuccess
+        if (!started) {
+            _download.value = DownloadState.Failed("Tidak ada pemasang APK di perangkat ini")
+        }
     }
 
     /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */

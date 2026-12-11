@@ -39,7 +39,24 @@ class UpdateAssetSelectionTest {
     fun `the TV APK is never selected by the phone prefix`() {
         val asset = AppUpdateChecker.selectUpdateApk(release, listOf("arm64-v8a"), "BitChord-")
         assertEquals("BitChord-v1.9.1_arm64-v8a.apk", asset?.name)
-        assertNull(AppUpdateChecker.selectUpdateApk(release, emptyList(), "NoSuchPrefix-"))
+        assertEquals("BitChord-v1.9.1.apk", AppUpdateChecker.selectUpdateApk(release, emptyList(), "NoSuchPrefix-")?.name)
+    }
+
+    @Test
+    fun `an incompatible device gets no download rather than a wrong ABI`() {
+        val splitsOnly = Json.parseToJsonElement(
+            """
+            {"assets":[
+              {"name":"app-prod-arm64-v8a-release.apk","browser_download_url":"https://x/arm64","state":"uploaded"},
+              {"name":"app-prod-armeabi-v7a-release.apk","browser_download_url":"https://x/arm","state":"uploaded"}
+            ]}
+            """.trimIndent(),
+        ).jsonObject
+        assertNull(AppUpdateChecker.selectUpdateApk(splitsOnly, listOf("x86_64"), "Auva-"))
+        assertEquals(
+            "app-prod-arm64-v8a-release.apk",
+            AppUpdateChecker.selectUpdateApk(splitsOnly, listOf("arm64-v8a"), "Auva-")?.name,
+        )
     }
 
     @Test
