@@ -258,9 +258,9 @@ fun PosterLaguScreen(
         if (autoCutoutPending && art != null && art.photo != null) {
             autoCutoutPending = false
             if (art.person != null && state.background == BackgroundMode.ORIGINAL) {
-                // The user's own picture is the default background: the
-                // extracted subject still draws in front of the cards.
-                state = state.copy(background = BackgroundMode.ORIGINAL)
+                // Pindah ke latar blur sampul agar subjek cutout langsung terlihat;
+                // foto asli tetap bisa dipilih kembali dari tab Latar.
+                state = state.copy(background = BackgroundMode.BLURRED_COVER)
             }
         }
     }
@@ -273,6 +273,15 @@ fun PosterLaguScreen(
     // Renders are serialised: a slider firing faster than the renderer would
     // otherwise have two coroutines writing the same pixels at once.
     val previewLock = remember { Mutex() }
+    // Satu kunci untuk semua ekspor/simpan agar file output tidak saling menimpa.
+    val exportLock = remember { Mutex() }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            previewBuffers.forEach { it?.recycle() }
+            previewBuffers[0] = null
+            previewBuffers[1] = null
+        }
+    }
     // Text is drawn as Compose layers over the preview (so it can be
     // dragged), never into the preview bitmap: two copies would show at
     // once, and every text edit would re-render 540px of poster.
@@ -283,7 +292,9 @@ fun PosterLaguScreen(
                 previewArtwork?.let {
                     val width = previewWidthPx
                     val height = (width / it.state.aspect.ratio).roundToInt().coerceAtLeast(2)
-                    if (previewBuffers[0]?.width != width || previewBuffers[0]?.height != height) {
+                    val oldWidth = previewBuffers[0]?.width
+                    val oldHeight = previewBuffers[0]?.height
+                    if (oldWidth != width || oldHeight != height) {
                         previewBuffers[0] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         previewBuffers[1] = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         previewBufferIndex = 0
@@ -307,55 +318,73 @@ fun PosterLaguScreen(
     }
 
     fun save() {
-        if (saving) return
+        if (saving || exporting) return
         saving = true
         saveProgress = 0f
         scope.launch {
+            var snapshotBitmap: Bitmap? = null
+            var reusable: Bitmap? = null
+            var outFile: File? = null
             try {
-            // The Gerakan setting decides what a save means: a still image
-            // for Diam, a short looping video for Bergerak. Saving a still
-            // while the preview moved was the reported mismatch.
-            if (state.motion == PosterMotion.MOVE) {
-                val art = artwork ?: return@launch
-                val (w, h) = videoSize(state.aspect, ShareQuality.HD720)
-                val file = File(context.cacheDir, "shared/Auva-poster.mp4").apply {
-                    parentFile?.mkdirs()
+                exportLock.withLock {
+                    val art = artwork
+                    if (art == null) {
+                        Toast.makeText(context, "Poster belum siap", Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+                    // The Gerakan setting decides what a save means: a still image
+                    // for Diam, a short looping video for Bergerak. Saving a still
+                    // while the preview moved was the reported mismatch.
+                    if (state.motion == PosterMotion.MOVE) {
+                        val (w, h) = videoSize(state.aspect, ShareQuality.HD720)
+                        val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                        outFile = File(folder, "Auva-poster-${System.currentTimeMillis()}.mp4")
+                        reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        val frameBitmap = reusable!!
+                        // 16 seconds: the shortest a poster clip is worth saving as
+                        // a video, and long enough for the slow drift to read.
+                        val durationMs = 16_000L
+                        val ok = exportPosterVideo(
+                            context = context,
+                            song = posterSongs.firstOrNull(),
+                            startMs = 0L,
+                            durationMs = durationMs,
+                            withAudio = false,
+                            width = w,
+                            height = h,
+                            fps = 30,
+                            out = outFile!!,
+                        ) { timeMs ->
+                            saveProgress = (timeMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                            renderPosterFrame(art, w, h, timeMs, into = frameBitmap, fast = true)
+                        }
+                        val saved = ok && withContext(Dispatchers.IO) { savePosterVideo(context, outFile!!) }
+                        Toast.makeText(
+                            context,
+                            if (saved) "Video poster disimpan" else "Gagal menyimpan video",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    } else {
+                        saveProgress = 0.3f
+                        snapshotBitmap = withContext(Dispatchers.Default) { snapshot(true) }
+                        val bitmap = snapshotBitmap
+                        if (bitmap == null) {
+                            Toast.makeText(context, "Poster belum siap", Toast.LENGTH_SHORT).show()
+                            return@withLock
+                        }
+                        saveProgress = 0.8f
+                        val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
+                        Toast.makeText(
+                            context,
+                            if (saved) "Berhasil disimpan" else "Gagal menyimpan",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
-                val reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                // 16 seconds: the shortest a poster clip is worth saving as
-                // a video, and long enough for the slow drift to read.
-                val durationMs = 16_000L
-                val ok = exportPosterVideo(
-                    context = context,
-                    song = posterSongs.firstOrNull(),
-                    startMs = 0L,
-                    durationMs = durationMs,
-                    withAudio = false,
-                    width = w,
-                    height = h,
-                    out = file,
-                ) { timeMs ->
-                    saveProgress = (timeMs.toFloat() / durationMs).coerceIn(0f, 1f)
-                    renderPosterFrame(art, w, h, timeMs, into = reusable, fast = true)
-                }
-                val saved = ok && withContext(Dispatchers.IO) { savePosterVideo(context, file) }
-                Toast.makeText(
-                    context,
-                    if (saved) "Video poster disimpan" else "Gagal menyimpan video",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } else {
-                saveProgress = 0.3f
-                val bitmap = withContext(Dispatchers.Default) { snapshot(true) } ?: return@launch
-                saveProgress = 0.8f
-                val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
-                Toast.makeText(
-                    context,
-                    if (saved) "Berhasil disimpan" else "Gagal menyimpan",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
             } finally {
+                runCatching { reusable?.recycle() }
+                runCatching { snapshotBitmap?.recycle() }
+                runCatching { outFile?.delete() }
                 saving = false
                 saveProgress = 0f
             }
@@ -674,7 +703,7 @@ fun PosterLaguScreen(
             // Swiping it away mid-export would strand the job: the sheet
             // only hides once the work is done.
             confirmValueChange = { value ->
-                !(exporting && value == androidx.compose.material3.SheetValue.Hidden)
+                !((saving || exporting) && value == androidx.compose.material3.SheetValue.Hidden)
             },
         )
         var format by remember { mutableStateOf(ShareFormat.VIDEO) }
@@ -687,11 +716,16 @@ fun PosterLaguScreen(
         }
         var fps by remember { mutableIntStateOf(30) }
         var exportProgress by remember { mutableFloatStateOf(0f) }
+        val shareSongs = posterSongs.ifEmpty { chosen }
+        val safeSongIndex = songIndex.coerceIn(0, (shareSongs.size - 1).coerceAtLeast(0))
+        if (songIndex != safeSongIndex) {
+            songIndex = safeSongIndex
+        }
         // While something is being made the sheet stays: closing it would
         // hide the only progress the user has and leave the work running
         // with no way to see how it went.
         ModalBottomSheet(
-            onDismissRequest = { if (!exporting) shareOpen = false },
+            onDismissRequest = { if (!exporting && !saving) shareOpen = false },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.background,
         ) {
@@ -731,17 +765,24 @@ fun PosterLaguScreen(
                     Spacer(Modifier.height(8.dp))
                     // Every song on the poster, not a sample of three: the
                     // user picked them, so all of them are choosable.
-                    val shareSongs = posterSongs.ifEmpty { chosen }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        shareSongs.forEachIndexed { index, song ->
-                            PosterChip(
-                                label = song.title.take(18),
-                                selected = songIndex == index,
-                                onClick = { songIndex = index },
-                            )
+                    if (shareSongs.isEmpty()) {
+                        Text(
+                            "Belum ada lagu dipilih.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            shareSongs.forEachIndexed { index, song ->
+                                PosterChip(
+                                    label = song.title.take(18),
+                                    selected = songIndex == index,
+                                    onClick = { songIndex = index },
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -807,75 +848,103 @@ fun PosterLaguScreen(
                 Spacer(Modifier.height(18.dp))
                 Button(
                     onClick = {
+                        if (saving || exporting) return@Button
+                        val shareSongsNow = posterSongs.ifEmpty { chosen }
+                        val selectedSong = shareSongsNow.getOrNull(songIndex.coerceIn(0, (shareSongsNow.size - 1).coerceAtLeast(0)))
                         if (format == ShareFormat.IMAGE) {
-                            if (exporting) return@Button
                             exporting = true
                             exportProgress = 0f
                             scope.launch {
+                                var bitmap: Bitmap? = null
                                 try {
-                                    exportProgress = 0.3f
-                                    val bitmap = withContext(Dispatchers.Default) { snapshot(true) }
-                                        ?: return@launch
-                                    exportProgress = 0.8f
-                                    val saved = withContext(Dispatchers.IO) { savePoster(context, bitmap, state.format) }
-                                    exportProgress = 1f
-                                    Toast.makeText(
-                                        context,
-                                        if (saved) "Poster disimpan" else "Gagal menyimpan poster",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                    // Kept open on failure so the user can retry.
-                                    if (saved) shareOpen = false
+                                    exportLock.withLock {
+                                        exportProgress = 0.3f
+                                        bitmap = withContext(Dispatchers.Default) { snapshot(true) }
+                                        val result = bitmap
+                                        if (result == null) {
+                                            Toast.makeText(context, "Poster belum siap", Toast.LENGTH_SHORT).show()
+                                            return@withLock
+                                        }
+                                        exportProgress = 0.8f
+                                        val saved = withContext(Dispatchers.IO) { savePoster(context, result, state.format) }
+                                        exportProgress = 1f
+                                        Toast.makeText(
+                                            context,
+                                            if (saved) "Poster disimpan" else "Gagal menyimpan poster",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        // Kept open on failure so the user can retry.
+                                        if (saved) shareOpen = false
+                                    }
                                 } finally {
+                                    runCatching { bitmap?.recycle() }
                                     exporting = false
                                 }
                             }
                             return@Button
                         }
-                        if (exporting) return@Button
+                        if (audio == ShareAudio.SONG && selectedSong == null) {
+                            Toast.makeText(context, "Pilih lagu untuk audio dulu", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         exporting = true
                         exportProgress = 0f
                         scope.launch {
+                            var reusable: Bitmap? = null
+                            var out: File? = null
                             try {
-                            val art = artwork
-                            if (art == null) return@launch
-                            val (w, h) = videoSize(state.aspect, quality)
-                            val folder = File(context.cacheDir, "shared").apply { mkdirs() }
-                            val out = File(folder, "Auva-poster.mp4")
-                            val reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                            val song = (posterSongs.ifEmpty { chosen }).getOrNull(songIndex)
-                            val ok = exportPosterVideo(
-                                context = context,
-                                song = song,
-                                startMs = startMs,
-                                durationMs = duration.toLong() * 1000L,
-                                withAudio = audio == ShareAudio.SONG,
-                                width = w,
-                                height = h,
-                                out = out,
-                            ) { timeMs ->
-                                exportProgress = (timeMs.toFloat() / (duration * 1000f)).coerceIn(0f, 1f)
-                                renderPosterFrame(art, w, h, timeMs, into = reusable, fast = true)
-                            }
-                            if (ok) {
-                                val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out) }
-                                exportProgress = 1f
-                                Toast.makeText(
-                                    context,
-                                    if (saved) "Video poster disimpan" else "Gagal menyimpan video",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                                // Closed only once the file is really saved.
-                                if (saved) shareOpen = false
-                            } else {
-                                Toast.makeText(context, "Gagal membuat video", Toast.LENGTH_SHORT).show()
-                            }
+                                exportLock.withLock {
+                                    val art = artwork
+                                    if (art == null) {
+                                        Toast.makeText(context, "Poster belum siap", Toast.LENGTH_SHORT).show()
+                                        return@withLock
+                                    }
+                                    val (w, h) = videoSize(state.aspect, quality)
+                                    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+                                    out = File(folder, "Auva-poster-${System.currentTimeMillis()}.mp4")
+                                    reusable = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                    val frameBitmap = reusable!!
+                                    val ok = exportPosterVideo(
+                                        context = context,
+                                        song = selectedSong,
+                                        startMs = startMs,
+                                        durationMs = duration.toLong() * 1000L,
+                                        withAudio = audio == ShareAudio.SONG,
+                                        width = w,
+                                        height = h,
+                                        fps = fps,
+                                        out = out!!,
+                                    ) { timeMs ->
+                                        exportProgress = (timeMs.toFloat() / (duration * 1000f)).coerceIn(0f, 1f)
+                                        renderPosterFrame(art, w, h, timeMs, into = frameBitmap, fast = true)
+                                    }
+                                    if (ok) {
+                                        val saved = withContext(Dispatchers.IO) { savePosterVideo(context, out!!) }
+                                        exportProgress = 1f
+                                        Toast.makeText(
+                                            context,
+                                            if (saved) "Video poster disimpan" else "Gagal menyimpan video",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        // Closed only once the file is really saved.
+                                        if (saved) shareOpen = false
+                                    } else {
+                                        val message = if (audio == ShareAudio.SONG) {
+                                            "Gagal membuat video. Pastikan lagu bisa diputar/dimuat."
+                                        } else {
+                                            "Gagal membuat video"
+                                        }
+                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             } finally {
+                                runCatching { reusable?.recycle() }
+                                runCatching { out?.delete() }
                                 exporting = false
                             }
                         }
                     },
-                    enabled = !exporting,
+                    enabled = !exporting && !saving,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 ) {
@@ -1786,11 +1855,19 @@ private suspend fun savePoster(context: Context, bitmap: Bitmap, format: PosterF
                 }
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-            resolver.openOutputStream(uri)?.use { stream ->
-                val fmt = if (format == PosterFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                bitmap.compress(fmt, 95, stream)
-            } ?: return@runCatching false
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            val savedToMediaStore = if (uri != null) {
+                val wrote = resolver.openOutputStream(uri)?.use { stream ->
+                    val fmt = if (format == PosterFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    bitmap.compress(fmt, 95, stream)
+                } ?: false
+                if (!wrote) runCatching { resolver.delete(uri, null, null) }
+                wrote
+            } else {
+                false
+            }
+            if (savedToMediaStore) return@runCatching true
+
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 @Suppress("DEPRECATION")
                 val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Auva")
@@ -1799,7 +1876,8 @@ private suspend fun savePoster(context: Context, bitmap: Bitmap, format: PosterF
                     val fmt = if (format == PosterFormat.PNG) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                     bitmap.compress(fmt, 95, stream)
                 }
+                return@runCatching true
             }
-            true
+            false
         }.getOrDefault(false)
     }

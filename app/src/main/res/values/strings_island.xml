@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="island_settings_title">Dynamic Island</string>
+    <string name="island_preview_title">Pratinjau (real-time)</string>
+    <string name="island_section_display">TAMPILAN</string>
+    <string name="island_section_behavior">KEPADATAN TINGKAH</string>
+    <string name="island_section_expanded">KARTU DIPERLUAS</string>
+    <string name="island_style_label">Gaya</string>
+    <string name="island_style_klasik">Klasik</string>
+    <string name="island_style_kaca">Kaca</string>
+    <string name="island_style_warna_sampul">Warna sampul</string>
+    <string name="island_style_terang">Terang</string>
+    <string name="island_style_kaca_cair">Kaca cair</string>
+    <string name="island_style_warna_sendiri">Warna sendiri</string>
+</resources>

@@ -194,32 +194,20 @@ enum class SongSort {
     DATE_ADDED_DESC,
 }
 
-/**
- * The Dynamic Island's six presets. A preset is a shortcut: picking one
- * writes its four values into the matching settings below, and the sliders
- * stay free to move afterwards. Persisted by name, so the order can change
- * freely.
- *
- * @property size the island's size as a scale of its default.
- * @property cornerRadiusDp the island's corner radius in dp.
- * @property opacity the island's opacity, 0.5–1.
- * @property accentArgb the island's accent colour as ARGB; 0 follows the app
- *   theme's primary.
- */
-enum class DynamicIslandPreset(
-    val size: Float,
-    val cornerRadiusDp: Int,
-    val opacity: Float,
-    val accentArgb: Int,
-) {
-    /** Standar / compact: a solid pill that stays out of the way. */
-    COMPACT(0.95f, 28, 0.96f, 0),
-
-    /** iPhone / liquid glass: translucent, with a bright rim and a soft sheen. */
-    LIQUID_GLASS(0.95f, 28, 0.78f, 0),
-
-    /** Frosted glass: a lighter, milky blur that lets the wallpaper through. */
-    FROSTED_GLASS(0.95f, 24, 0.68f, 0),
+/** The Dynamic Island's six looks (Apple-style). */
+enum class DynamicIslandPreset {
+    /** Klasik: hitam pekat, teks putih. */
+    KLASIK,
+    /** Kaca: kaca buram gelap dengan kilau. */
+    KACA,
+    /** Warna sampul: mengikuti warna sampul (dominant accent). */
+    WARNA_SAMPUL,
+    /** Terang: putih dengan teks gelap. */
+    TERANG,
+    /** Kaca cair: liquid glass bening di atas sampul buram. */
+    KACA_CAIR,
+    /** Warna sendiri: gradasi dua warna pilihan. */
+    WARNA_SENDIRI,
 }
 
 /** Which overlay hosts the island: the plain app overlay, or accessibility above the shade. */
@@ -706,7 +694,24 @@ object AppSettings {
     val dynamicIslandEnabled = MutableStateFlow(false)
 
     /** Which of the three island looks was applied last; the four values below are what it wrote. */
-    val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.COMPACT)
+    val dynamicIslandPreset = MutableStateFlow(DynamicIslandPreset.KLASIK)
+
+    /** Warna teks island (ARGB). 0 = otomatis mengikuti preset/gaya. */
+    val dynamicIslandTextColor = MutableStateFlow(0)
+    /** Warna isi/border mode "warna sendiri" warna kedua (ARGB). 0 = ikut accent/auto. */
+    val dynamicIslandSecondaryColor = MutableStateFlow(0)
+    /** Tebal garis tepi (dp). */
+    val dynamicIslandEdgeThickness = MutableStateFlow(1)
+    /** Warna garis tepi (ARGB). 0 = otomatis. */
+    val dynamicIslandEdgeColor = MutableStateFlow(0)
+    /** Aktifkan pendar/glow. */
+    val dynamicIslandGlowEnabled = MutableStateFlow(false)
+    /** Intensitas pendar (0..1). */
+    val dynamicIslandGlowIntensity = MutableStateFlow(0.35f)
+    /** Warna pendar (ARGB). 0 = ikut aksen. */
+    val dynamicIslandGlowColor = MutableStateFlow(0)
+    /** Bentuk sampul album: 0 = persegi rounded, 1 = lingkaran. */
+    val dynamicIslandArtShape = MutableStateFlow(0)
 
     /** Which host draws the island. Overlay by default; accessibility is opt-in. */
     val islandHost = MutableStateFlow(IslandHost.OVERLAY)
@@ -856,6 +861,9 @@ object AppSettings {
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
+
+    /** Left panel content in ambient player mode. */
+    val ambientLeftPanel = MutableStateFlow(AmbientLeftPanel.CLOCK)
 
     /**
      * Time-synced lyrics on the player, lit up as they are sung.
@@ -1333,14 +1341,20 @@ object AppSettings {
             prefs.getInt(KEY_ISLAND_NOTCH_TOP_RADIUS, 0).coerceIn(0, 24)
         dynamicIslandPreset.value = runCatching {
             when (val stored = prefs.getString(KEY_DYNAMIC_ISLAND_PRESET, null)) {
-                null -> DynamicIslandPreset.COMPACT
-                // Presets retired in favour of the three that are left.
-                "CLASSIC", "MINIMAL" -> DynamicIslandPreset.COMPACT
-                "GLASS", "BOLD" -> DynamicIslandPreset.LIQUID_GLASS
-                "NEON" -> DynamicIslandPreset.FROSTED_GLASS
-                else -> DynamicIslandPreset.valueOf(stored)
+                null -> DynamicIslandPreset.KLASIK
+                // Old -> new mapping
+                "COMPACT", "CLASSIC", "MINIMAL" -> DynamicIslandPreset.KLASIK
+                "LIQUID_GLASS" -> DynamicIslandPreset.KACA_CAIR
+                "FROSTED_GLASS" -> DynamicIslandPreset.KACA
+                "KACA_CAIR" -> DynamicIslandPreset.KACA_CAIR
+                "KACA" -> DynamicIslandPreset.KACA
+                "KLASIK" -> DynamicIslandPreset.KLASIK
+                "WARNA_SAMPUL" -> DynamicIslandPreset.WARNA_SAMPUL
+                "TERANG" -> DynamicIslandPreset.TERANG
+                "WARNA_SENDIRI" -> DynamicIslandPreset.WARNA_SENDIRI
+                else -> runCatching { DynamicIslandPreset.valueOf(stored) }.getOrDefault(DynamicIslandPreset.KLASIK)
             }
-        }.getOrDefault(DynamicIslandPreset.COMPACT)
+        }.getOrDefault(DynamicIslandPreset.KLASIK)
         dynamicIslandPosition.value = runCatching {
             DynamicIslandPosition.valueOf(
                 prefs.getString(KEY_DYNAMIC_ISLAND_POSITION, null) ?: DynamicIslandPosition.TOP_CENTER.name,
@@ -1363,6 +1377,14 @@ object AppSettings {
             prefs.getInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28).coerceIn(0, 32)
         dynamicIslandOpacity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_OPACITY, 1f).coerceIn(0.5f, 1f)
         dynamicIslandAccent.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
+        dynamicIslandTextColor.value = prefs.getInt(KEY_DYNAMIC_ISLAND_TEXT_COLOR, 0)
+        dynamicIslandSecondaryColor.value = prefs.getInt(KEY_DYNAMIC_ISLAND_SECONDARY_COLOR, 0)
+        dynamicIslandEdgeThickness.value = prefs.getInt(KEY_DYNAMIC_ISLAND_EDGE_THICKNESS, 1).coerceIn(0, 6)
+        dynamicIslandEdgeColor.value = prefs.getInt(KEY_DYNAMIC_ISLAND_EDGE_COLOR, 0)
+        dynamicIslandGlowEnabled.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_GLOW_ENABLED, false)
+        dynamicIslandGlowIntensity.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_GLOW_INTENSITY, 0.35f).coerceIn(0f, 1f)
+        dynamicIslandGlowColor.value = prefs.getInt(KEY_DYNAMIC_ISLAND_GLOW_COLOR, 0)
+        dynamicIslandArtShape.value = prefs.getInt(KEY_DYNAMIC_ISLAND_ART_SHAPE, 0).coerceIn(0, 1)
         dynamicIslandOffsetX.value = prefs.getInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
         dynamicIslandOffsetY.value = prefs.getInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
         suasanaAmbience.value = runCatching {
@@ -1394,7 +1416,6 @@ object AppSettings {
         islandLyricsShown.value = prefs.getBoolean(KEY_ISLAND_LYRICS_SHOWN, true)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
-            .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         if (highPerformanceMode.value) {
             reduceAnimation.value = false
@@ -1422,6 +1443,11 @@ object AppSettings {
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
             )
         }.getOrDefault(LastPlayerScreen.MAIN)
+        ambientLeftPanel.value = runCatching {
+            AmbientLeftPanel.valueOf(
+                prefs.getString(KEY_AMBIENT_LEFT_PANEL, null) ?: AmbientLeftPanel.CLOCK.name,
+            )
+        }.getOrDefault(AmbientLeftPanel.CLOCK)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
@@ -1984,25 +2010,39 @@ object AppSettings {
 
     /** Back to the shipped island settings; the on/off switch is left alone. */
     fun resetIslandSettings() {
-        dynamicIslandPreset.value = DynamicIslandPreset.COMPACT
+        dynamicIslandPreset.value = DynamicIslandPreset.KLASIK
         islandHost.value = IslandHost.OVERLAY
         dynamicIslandPosition.value = DynamicIslandPosition.TOP_CENTER
         dynamicIslandSize.value = 0.95f
         dynamicIslandCornerRadius.value = 28
         dynamicIslandOpacity.value = 0.96f
         dynamicIslandAccent.value = 0
+        dynamicIslandTextColor.value = 0
+        dynamicIslandSecondaryColor.value = 0
+        dynamicIslandEdgeThickness.value = 1
+        dynamicIslandEdgeColor.value = 0
+        dynamicIslandGlowEnabled.value = false
+        dynamicIslandGlowIntensity.value = 0.35f
+        dynamicIslandGlowColor.value = 0
         dynamicIslandOffsetX.value = 0
         dynamicIslandOffsetY.value = 0
         islandShapeMode.value = IslandShapeMode.PILL
         islandNotchTopRadius.value = 0
         prefs.edit()
-            .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.COMPACT.name)
+            .putString(KEY_DYNAMIC_ISLAND_PRESET, DynamicIslandPreset.KLASIK.name)
             .putString(KEY_ISLAND_HOST, IslandHost.OVERLAY.name)
             .putString(KEY_DYNAMIC_ISLAND_POSITION, DynamicIslandPosition.TOP_CENTER.name)
             .putFloat(KEY_DYNAMIC_ISLAND_SIZE, 0.95f)
             .putInt(KEY_DYNAMIC_ISLAND_CORNER_RADIUS, 28)
             .putFloat(KEY_DYNAMIC_ISLAND_OPACITY, 0.96f)
             .putInt(KEY_DYNAMIC_ISLAND_ACCENT, 0)
+            .putInt(KEY_DYNAMIC_ISLAND_TEXT_COLOR, 0)
+            .putInt(KEY_DYNAMIC_ISLAND_SECONDARY_COLOR, 0)
+            .putInt(KEY_DYNAMIC_ISLAND_EDGE_THICKNESS, 1)
+            .putInt(KEY_DYNAMIC_ISLAND_EDGE_COLOR, 0)
+            .putBoolean(KEY_DYNAMIC_ISLAND_GLOW_ENABLED, false)
+            .putFloat(KEY_DYNAMIC_ISLAND_GLOW_INTENSITY, 0.35f)
+            .putInt(KEY_DYNAMIC_ISLAND_GLOW_COLOR, 0)
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_X, 0)
             .putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, 0)
             .putString(KEY_ISLAND_SHAPE_MODE, IslandShapeMode.PILL.name)
@@ -2054,6 +2094,49 @@ object AppSettings {
         val coerced = value.coerceIn(-80, 120)
         dynamicIslandOffsetY.value = coerced
         prefs.edit().putInt(KEY_DYNAMIC_ISLAND_OFFSET_Y, coerced).apply()
+    }
+
+    fun setDynamicIslandTextColor(value: Int) {
+        dynamicIslandTextColor.value = value
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_TEXT_COLOR, value).apply()
+    }
+
+    fun setDynamicIslandSecondaryColor(value: Int) {
+        dynamicIslandSecondaryColor.value = value
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_SECONDARY_COLOR, value).apply()
+    }
+
+    fun setDynamicIslandEdgeThickness(value: Int) {
+        val v = value.coerceIn(0, 6)
+        dynamicIslandEdgeThickness.value = v
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_EDGE_THICKNESS, v).apply()
+    }
+
+    fun setDynamicIslandEdgeColor(value: Int) {
+        dynamicIslandEdgeColor.value = value
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_EDGE_COLOR, value).apply()
+    }
+
+    fun setDynamicIslandGlowEnabled(value: Boolean) {
+        dynamicIslandGlowEnabled.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_GLOW_ENABLED, value).apply()
+    }
+
+    fun setDynamicIslandGlowIntensity(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        dynamicIslandGlowIntensity.value = v
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_GLOW_INTENSITY, v).apply()
+    }
+
+    fun setDynamicIslandGlowColor(value: Int) {
+        dynamicIslandGlowColor.value = value
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_GLOW_COLOR, value).apply()
+    }
+
+    fun setDynamicIslandArtShape(value: Int) {
+        val v = value.coerceIn(0, 1)
+        dynamicIslandArtShape.value = v
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_ART_SHAPE, v).apply()
     }
 
     fun setSuasanaAmbience(value: AmbienceSound) {
@@ -2150,10 +2233,9 @@ object AppSettings {
     }
 
     fun setLyricsOffsetMs(value: Int) {
-        val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
-        if (lyricsOffsetMs.value == normalized) return
-        lyricsOffsetMs.value = normalized
-        prefs.edit().putInt(KEY_LYRICS_OFFSET_MS, normalized).apply()
+        if (lyricsOffsetMs.value == value) return
+        lyricsOffsetMs.value = value
+        prefs.edit().putInt(KEY_LYRICS_OFFSET_MS, value).apply()
     }
 
     /** Blank restores "follow the app language"; see [translationLanguage]. */
@@ -2320,6 +2402,12 @@ object AppSettings {
         if (lastPlayerScreen.value == value) return
         lastPlayerScreen.value = value
         prefs.edit().putString(KEY_LAST_PLAYER_SCREEN, value.name).apply()
+    }
+
+    fun setAmbientLeftPanel(value: AmbientLeftPanel) {
+        if (ambientLeftPanel.value == value) return
+        ambientLeftPanel.value = value
+        prefs.edit().putString(KEY_AMBIENT_LEFT_PANEL, value.name).apply()
     }
 
     /**
@@ -2752,9 +2840,6 @@ object AppSettings {
     /** The cache limit with no ceiling: only free storage bounds it. */
     const val UNLIMITED_CACHE_LIMIT_BYTES = Long.MAX_VALUE
 
-    const val MIN_LYRICS_OFFSET_MS = -5_000
-    const val MAX_LYRICS_OFFSET_MS = 5_000
-
     const val DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS = 5
     const val MIN_UPGRADE_LENGTH_SLACK_SECONDS = 0
     const val MAX_UPGRADE_LENGTH_SLACK_SECONDS = 10
@@ -2879,12 +2964,21 @@ object AppSettings {
     private const val KEY_PRIORITIZE_SPOTIFY_CANVAS = "prioritize_spotify_canvas"
     private const val KEY_SIGNATURE_API_ENABLED = "signature_api_enabled"
     private const val KEY_SIGNATURE_API_URL = "signature_api_url"
+    private const val KEY_DYNAMIC_ISLAND_TEXT_COLOR = "dynamic_island_text_color"
+    private const val KEY_DYNAMIC_ISLAND_SECONDARY_COLOR = "dynamic_island_secondary_color"
+    private const val KEY_DYNAMIC_ISLAND_EDGE_THICKNESS = "dynamic_island_edge_thickness"
+    private const val KEY_DYNAMIC_ISLAND_EDGE_COLOR = "dynamic_island_edge_color"
+    private const val KEY_DYNAMIC_ISLAND_GLOW_ENABLED = "dynamic_island_glow_enabled"
+    private const val KEY_DYNAMIC_ISLAND_GLOW_INTENSITY = "dynamic_island_glow_intensity"
+    private const val KEY_DYNAMIC_ISLAND_GLOW_COLOR = "dynamic_island_glow_color"
+    private const val KEY_DYNAMIC_ISLAND_ART_SHAPE = "dynamic_island_art_shape"
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
     private const val KEY_FULL_BLEED_DETAIL_ARTWORK = "full_bleed_detail_artwork"
     private const val KEY_SHOW_TOTAL_DURATION = "show_total_duration"
     private const val KEY_PLAYER_THEME = "player_theme"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
+    private const val KEY_AMBIENT_LEFT_PANEL = "ambient_left_panel"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"
     private const val KEY_LYRICS_SOURCES = "lyrics_sources"
     private const val KEY_LYRICS_SOURCES_SEEN = "lyrics_sources_seen"

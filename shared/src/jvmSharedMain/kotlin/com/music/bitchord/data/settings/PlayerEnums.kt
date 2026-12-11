@@ -29,14 +29,17 @@ enum class AudioQuality(
 
 /** What the phone's main player stands on, below the artwork. */
 enum class PlayerTheme {
-    /** The artwork's own colours hung off its bottom edge, as a mesh. */
+    /** Liquid-glass look: cover-led mesh with soft translucent chrome. */
     DEFAULT,
 
-    /** v1.5's four quantised blobs, drifting behind the whole screen. */
-    LEGACY,
-
-    /** The cover blurred across the whole screen, as the lyrics and queue are. */
+    /** Full blurred cover with a frosted, airy treatment. */
     SIMPLE,
+
+    /** Cover-driven color tint, cleaner and flatter than blur. */
+    COVER_TINT,
+
+    /** Legacy mesh kept for persisted-value compatibility; not shown in UI. */
+    LEGACY,
 }
 
 /** The surface that was last open inside the expanded player. */
@@ -44,4 +47,10 @@ enum class LastPlayerScreen {
     MAIN,
     LYRICS,
     QUEUE,
+}
+
+/** Left panel content in ambient player mode. */
+enum class AmbientLeftPanel {
+    CLOCK,
+    LYRICS,
 }

@@ -919,13 +919,12 @@
     <string name="playlist_updates_channel">Pembaruan playlist</string>
 
     <string name="player_theme">Tema pemutar</string>
-    <string name="player_theme_default">Default</string>
-    <string name="player_theme_legacy">Lama</string>
-    <string name="player_theme_simple">Sederhana</string>
-    <string name="player_theme_default_subtitle">Warna sampul berlanjut di bawahnya</string>
-    <string name="player_theme_simple_subtitle">Sampul buram di belakang seluruh pemutar</string>
-
-    <string name="player_theme_legacy_subtitle">Kembalikan efek warna mengalir di belakang pemutar dari v1.5</string>
+    <string name="player_theme_liquid_glass">Liquid Glass</string>
+    <string name="player_theme_frosted">Frosted</string>
+    <string name="player_theme_cover_tint">Cover Tint</string>
+    <string name="player_theme_liquid_glass_subtitle">Nuansa kaca cair ala Apple dengan kedalaman lembut dan warna sampul</string>
+    <string name="player_theme_frosted_subtitle">Sampul diburamkan dengan rasa kaca buram</string>
+    <string name="player_theme_cover_tint_subtitle">Tint warna sampul yang bersih dengan chrome kaca lebih ringan</string>
 
     <string name="liquid_glass">Kaca Cair</string>
 
@@ -1664,4 +1663,13 @@
     <string name="settings_data_detail">Unduhan, penyimpanan, data kamu</string>
     <string name="pin_song">Pin lagu</string>
     <string name="unpin_song">Lepas pin</string>
+    <string name="sound_style_bit_perfect_title">Bit perfect aktif</string>
+    <string name="sound_style_bit_perfect_message">Gaya suara memakai DSP yang tidak bisa berjalan di jalur bit perfect. Matikan Bit perfect dulu untuk memakainya.</string>
+    <string name="sound_style_bit_perfect_disable">Matikan Bit perfect</string>
+    <string name="sound_style_bit_perfect_back">Kembali</string>
+    <string name="ambient_mode">Mode ambient</string>
+    <string name="ambient_exit">Keluar mode ambient</string>
+    <string name="ambient_left_panel">Panel kiri ambient</string>
+    <string name="ambient_show_clock">Jam</string>
+    <string name="ambient_show_lyrics">Lirik</string>
 </resources>

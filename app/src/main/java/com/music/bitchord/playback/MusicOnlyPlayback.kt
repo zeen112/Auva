@@ -42,10 +42,10 @@ object MusicOnlyPlayback {
     private const val TAG = "BitChord"
 
     /** How long a row waits for its audio version before playing the video's own audio. */
-    const val ANSWER_TIMEOUT_MS = 15_000L
+    const val ANSWER_TIMEOUT_MS = 4_000L
 
     /** The hold's own limit, past [ANSWER_TIMEOUT_MS]: nothing may wait on the service forever. */
-    private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 5_000L
+    private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 1_000L
 
     /** Videos the listener switched to by hand from the player, which stay videos. */
     private val kept = MutableStateFlow<Set<String>>(emptySet())

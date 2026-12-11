@@ -106,13 +106,19 @@ private fun IslandPreview() {
     val duration = player.durationMs
     val position = player.position.positionMs
     val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val preset by AppSettings.dynamicIslandPreset.collectAsState()
+    val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
+    val accent = if (accentArgb != 0) Color(accentArgb) else MaterialTheme.colorScheme.primary
 
-    WidgetCard(title = "Pratinjau") {
+    WidgetCard(title = "Pratinjau (real-time)") {
+        Text("Di layar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        // Mini pill
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFF1C1C1E))
+                .background(Color(0xFF121212))
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -141,40 +147,117 @@ private fun IslandPreview() {
                         Modifier
                             .width(3.dp)
                             .height(bar.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                            .background(accent, RoundedCornerShape(2.dp)),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (song != null) {
-                "${song.artist} · ${formatTime(position)} / ${formatTime(duration)}"
-            } else {
-                "Belum ada lagu diputar."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
+        Spacer(Modifier.height(14.dp))
+        Text("Kartu diperluas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        // Expanded card preview (real-time)
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF121212))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = song?.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        text = song?.title ?: "Judul lagu",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF5F4F0),
+                    )
+                    Text(
+                        text = song?.artist ?: "Artis",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFF5F4F0).copy(alpha = 0.72f),
+                    )
+                }
+            }
+            Text(
+                text = if (song != null) "♪ Lirik sedang menyanyi (pratinjau)" else "Tidak ada lirik",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFF5F4F0).copy(alpha = 0.85f),
             )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = formatTime(position),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                    modifier = Modifier.width(40.dp),
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(accent),
+                    )
+                }
+                Text(
+                    text = "-" + formatTime((duration - position).coerceAtLeast(0L)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFF5F4F0).copy(alpha = 0.62f),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { controller?.seekToPrevious() }) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Sebelumnya", tint = Color(0xFFF5F4F0))
+                }
+                IconButton(onClick = { if (player.isPlaying) controller?.pause() else controller?.play() }) {
+                    Icon(
+                        if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Putar/Jeda",
+                        tint = Color(0xFFF5F4F0),
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = { controller?.seekToNext() }) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Berikutnya", tint = Color(0xFFF5F4F0))
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Text("Lirik", style = MaterialTheme.typography.labelSmall, color = Color(0xFFF5F4F0))
+                }
+            }
         }
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Hanya pratinjau. Kontrol pemutaran ada di pemutar utama.",
+            text = "Pratinjau memakai data lagu yang sedang diputar (real-time).",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -189,106 +272,140 @@ private fun IslandSettingsWidget() {
     val radius by AppSettings.dynamicIslandCornerRadius.collectAsState()
     val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
     val accent by AppSettings.dynamicIslandAccent.collectAsState()
+    val textColor by AppSettings.dynamicIslandTextColor.collectAsState()
+    val edgeThickness by AppSettings.dynamicIslandEdgeThickness.collectAsState()
+    val edgeColor by AppSettings.dynamicIslandEdgeColor.collectAsState()
+    val glowEnabled by AppSettings.dynamicIslandGlowEnabled.collectAsState()
+    val glowIntensity by AppSettings.dynamicIslandGlowIntensity.collectAsState()
+    val glowColor by AppSettings.dynamicIslandGlowColor.collectAsState()
+    val artShape by AppSettings.dynamicIslandArtShape.collectAsState()
     val offsetX by AppSettings.dynamicIslandOffsetX.collectAsState()
     val offsetY by AppSettings.dynamicIslandOffsetY.collectAsState()
+    val shapeMode by AppSettings.islandShapeMode.collectAsState()
+    val lyricsShown by AppSettings.islandLyricsShown.collectAsState()
 
-    WidgetCard(title = "Tampilan island") {
-        Text("Preset", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DynamicIslandPreset.entries.forEach { option ->
-                ChoiceChip(
-                    label = when (option) {
-                        DynamicIslandPreset.COMPACT -> "Standar"
-                        DynamicIslandPreset.LIQUID_GLASS -> "Liquid"
-                        DynamicIslandPreset.FROSTED_GLASS -> "Frosted"
-                    },
-                    selected = option == preset,
-                    onClick = { AppSettings.setDynamicIslandPreset(option) },
-                )
-            }
-        }
-        Text("Posisi", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DynamicIslandPosition.entries.forEach { option ->
-                ChoiceChip(
-                    label = when (option) {
-                        DynamicIslandPosition.TOP_LEFT -> "Kiri"
-                        DynamicIslandPosition.TOP_CENTER -> "Tengah"
-                        DynamicIslandPosition.TOP_RIGHT -> "Kanan"
-                    },
-                    selected = option == position,
-                    onClick = { AppSettings.setDynamicIslandPosition(option) },
-                )
-            }
-        }
-        Text("Model", style = MaterialTheme.typography.labelMedium)
-        val shapeMode by AppSettings.islandShapeMode.collectAsState()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.music.bitchord.data.settings.IslandShapeMode.entries.forEach { option ->
-                ChoiceChip(option.label, shapeMode == option) {
-                    AppSettings.setIslandShapeMode(option)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // TAMPLIAN
+        SettingsSection(title = "TAMPILAN") {
+            SettingsRowLabel("Gaya")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                    DynamicIslandPreset.entries.take(3).forEach { option ->
+                        ChoiceChipFull(
+                            label = presetLabel(option),
+                            selected = option == preset,
+                            onClick = { AppSettings.setDynamicIslandPreset(option) },
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                    DynamicIslandPreset.entries.drop(3).forEach { option ->
+                        ChoiceChipFull(
+                            label = presetLabel(option),
+                            selected = option == preset,
+                            onClick = { AppSettings.setDynamicIslandPreset(option) },
+                        )
+                    }
                 }
             }
-        }
-        Text("Posisi manual (joystick)", style = MaterialTheme.typography.labelMedium)
-        SliderRow("Geser X", "$offsetX dp", offsetX.toFloat(), -120f..120f) {
-            AppSettings.setDynamicIslandOffsetX(it.roundToInt())
-        }
-        SliderRow("Geser Y", "$offsetY dp", offsetY.toFloat(), -80f..160f) {
-            AppSettings.setDynamicIslandOffsetY(it.roundToInt())
-        }
-        SliderRow("Ukuran", "${(size * 100).roundToInt()}%", size, 0.8f..1.3f) {
-            AppSettings.setDynamicIslandSize(it)
-        }
-        SliderRow("Radius", "$radius dp", radius.toFloat(), 0f..32f) {
-            AppSettings.setDynamicIslandCornerRadius(it.roundToInt())
-        }
-        SliderRow("Opasitas", "${(opacity * 100).roundToInt()}%", opacity, 0.5f..1f) {
-            AppSettings.setDynamicIslandOpacity(it)
-        }
-        Text("Warna aksen", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            (listOf(0) + listOf(
-                0xFFF5F4F0.toInt(),
-                0xFFFFB020.toInt(),
-                0xFF00E5A0.toInt(),
-                0xFF6CB8FF.toInt(),
-                0xFFB388FF.toInt(),
-                0xFFFF7A90.toInt(),
-            )).forEach { argb ->
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .background(
-                            if (argb == 0) MaterialTheme.colorScheme.primary else Color(argb),
-                            CircleShape,
-                        )
-                        .clickable { AppSettings.setDynamicIslandAccent(argb) }
-                        .then(
-                            if (argb == accent) {
-                                Modifier.background(Color.White.copy(alpha = 0.25f), CircleShape)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                )
+            SliderRow("Kelengkungan sudut", "$radius dp", radius.toFloat(), 0f..32f) {
+                AppSettings.setDynamicIslandCornerRadius(it.roundToInt())
+            }
+            SliderRow("Opasitas", "${(opacity * 100).roundToInt()}%", opacity, 0.5f..1f) {
+                AppSettings.setDynamicIslandOpacity(it)
+            }
+            ColorRow("Warna teks", textColor) { c -> AppSettings.setDynamicIslandTextColor(c) }
+            ColorRow("Warna aksen", accent) { c -> AppSettings.setDynamicIslandAccent(c) }
+            SliderRow("Tebal garis tepi", "$edgeThickness dp", edgeThickness.toFloat(), 0f..6f) {
+                AppSettings.setDynamicIslandEdgeThickness(it.roundToInt())
+            }
+            ColorRow("Warna garis tepi", edgeColor) { c -> AppSettings.setDynamicIslandEdgeColor(c) }
+            ToggleRow("Pendar", glowEnabled) { AppSettings.setDynamicIslandGlowEnabled(it) }
+            if (glowEnabled) {
+                SliderRow("Intensitas pendar", "${(glowIntensity * 100).roundToInt()}%", glowIntensity, 0f..1f) {
+                    AppSettings.setDynamicIslandGlowIntensity(it)
+                }
+                ColorRow("Warna pendar", glowColor) { c -> AppSettings.setDynamicIslandGlowColor(c) }
+            }
+            SettingsRowLabel("Bentuk sampul")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChoiceChip("Persegi", artShape == 0) { AppSettings.setDynamicIslandArtShape(0) }
+                ChoiceChip("Lingkaran", artShape == 1) { AppSettings.setDynamicIslandArtShape(1) }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.surface)
-                .clickable { AppSettings.resetIslandSettings() }
-                .padding(horizontal = 16.dp, vertical = 9.dp),
-        ) {
+
+        // KEPADATAN TINGKAH (hanya yang ada)
+        SettingsSection(title = "KEPADATAN TINGKAH") {
+            SettingsRowLabel("Model")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.music.bitchord.data.settings.IslandShapeMode.entries.forEach { option ->
+                    ChoiceChip(option.label, shapeMode == option) {
+                        AppSettings.setIslandShapeMode(option)
+                    }
+                }
+            }
+            SliderRow("Lebar (skala)", "${(size * 100).roundToInt()}%", size, 0.8f..1.3f) {
+                AppSettings.setDynamicIslandSize(it)
+            }
+            SliderRow("Posisi X", "$offsetX dp", offsetX.toFloat(), -160f..160f) {
+                AppSettings.setDynamicIslandOffsetX(it.roundToInt())
+            }
+            SliderRow("Posisi Y", "$offsetY dp", offsetY.toFloat(), -80f..120f) {
+                AppSettings.setDynamicIslandOffsetY(it.roundToInt())
+            }
+            SettingsRowLabel("Posisi")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DynamicIslandPosition.entries.forEach { option ->
+                    ChoiceChip(
+                        label = when (option) {
+                            DynamicIslandPosition.TOP_LEFT -> "Kiri"
+                            DynamicIslandPosition.TOP_CENTER -> "Tengah"
+                            DynamicIslandPosition.TOP_RIGHT -> "Kanan"
+                        },
+                        selected = option == position,
+                        onClick = { AppSettings.setDynamicIslandPosition(option) },
+                    )
+                }
+            }
+            // Baris yang belum ada setting-nya: tidak ditampilkan (sesuai batasan).
+        }
+
+        // KARTU DIPERLUAS
+        SettingsSection(title = "KARTU DIPERLUAS") {
+            ToggleRow("Tampilkan lirik", lyricsShown) { AppSettings.setIslandLyricsShown(it) }
+        }
+
+        // POSISI & UKURAN (ringkas)
+        SettingsSection(title = "POSISI DAN UKURAN") {
             Text(
-                "Atur ulang ke bawaan",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                "Atur via Posisi + geser X/Y di atas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { AppSettings.resetIslandSettings() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Atur ulang ke bawaan", style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(8.dp))
     }
+}
+
+private fun presetLabel(p: DynamicIslandPreset): String = when (p) {
+    DynamicIslandPreset.KLASIK -> "Klasik"
+    DynamicIslandPreset.KACA -> "Kaca"
+    DynamicIslandPreset.WARNA_SAMPUL -> "Warna sampul"
+    DynamicIslandPreset.TERANG -> "Terang"
+    DynamicIslandPreset.KACA_CAIR -> "Kaca cair"
+    DynamicIslandPreset.WARNA_SENDIRI -> "Warna sendiri"
 }
 
 @Composable
@@ -410,6 +527,114 @@ private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
             else MaterialTheme.colorScheme.onSurface,
         )
     }
+}
+
+@Composable
+private fun ChoiceChipFull(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surface,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingsRowLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        com.music.bitchord.ui.components.IosSwitch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ColorRow(label: String, argb: Int, onPick: (Int) -> Unit) {
+    val options = listOf(
+        0 to "Auto",
+        0xFFF5F4F0.toInt() to "Putih",
+        0xFF111111.toInt() to "Hitam",
+        0xFFFFB020.toInt() to "Kuning",
+        0xFF00E5A0.toInt() to "Hijau",
+        0xFF6CB8FF.toInt() to "Biru",
+        0xFFB388FF.toInt() to "Ungu",
+        0xFFFF7A90.toInt() to "Merah muda",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.take(4).forEach { (v, _) ->
+                ColorDot(selected = argb == v, color = if (v == 0) MaterialTheme.colorScheme.primary else Color(v)) {
+                    onPick(v)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.drop(4).forEach { (v, _) ->
+                ColorDot(selected = argb == v, color = if (v == 0) MaterialTheme.colorScheme.primary else Color(v)) {
+                    onPick(v)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorDot(selected: Boolean, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(color)
+            .clickable(onClick = onClick)
+            .then(if (selected) Modifier.background(Color.White.copy(alpha = 0.25f), CircleShape) else Modifier),
+    )
 }
 
 @Composable

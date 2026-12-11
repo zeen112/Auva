@@ -319,6 +319,7 @@ interface PlayerSettingsSource {
     val syncedLyrics: StateFlow<Boolean>
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
+    val ambientLeftPanel: StateFlow<com.music.bitchord.data.settings.AmbientLeftPanel>
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
@@ -331,10 +332,6 @@ internal val PlayerSettings: PlayerSettingsSource
     get() = PlayerPlatform.host.settings
 
 private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> = MutableStateFlow(AutoMixArtworkPreferences())
-
-/** The lyric offset sheet's range, in milliseconds either way. */
-const val MIN_LYRICS_OFFSET_MS = -5_000
-const val MAX_LYRICS_OFFSET_MS = 5_000
 
 /** A system output level, 0..1, and the means to set it. */
 interface SystemVolume {

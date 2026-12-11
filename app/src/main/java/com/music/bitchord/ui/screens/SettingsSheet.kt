@@ -1296,16 +1296,36 @@ fun SettingsScreen(
                 )
             }
             val playerThemeTitle = stringResource(R.string.player_theme)
-            row(playerThemeTitle, "background", "player", "mesh", "gradient", "legacy", "simple", "blur") {
+            val selectablePlayerThemes = listOf(PlayerTheme.DEFAULT, PlayerTheme.SIMPLE, PlayerTheme.COVER_TINT)
+            val effectivePlayerTheme = if (playerTheme == PlayerTheme.LEGACY) PlayerTheme.DEFAULT else playerTheme
+            row(playerThemeTitle, "background", "player", "glass", "liquid", "blur", "cover", "tint") {
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = playerThemeTitle,
-                    subtitle = playerTheme.description(),
+                    subtitle = effectivePlayerTheme.description(),
                 )
                 SegmentedControl(
-                    options = PlayerTheme.entries.map { it.localizedLabel() },
-                    selectedIndex = PlayerTheme.entries.indexOf(playerTheme),
-                    onSelect = { AppSettings.setPlayerTheme(PlayerTheme.entries[it]) },
+                    options = selectablePlayerThemes.map { it.localizedLabel() },
+                    selectedIndex = selectablePlayerThemes.indexOf(effectivePlayerTheme).coerceAtLeast(0),
+                    onSelect = { AppSettings.setPlayerTheme(selectablePlayerThemes[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val ambientLeftPanelTitle = stringResource(R.string.ambient_left_panel)
+            val ambientLeftPanel by AppSettings.ambientLeftPanel.collectAsStateWithLifecycle()
+            row(ambientLeftPanelTitle, "ambient", "clock", "lyrics", "jam", "lirik") {
+                SettingsRow(
+                    icon = SfIcons.Clock,
+                    title = ambientLeftPanelTitle,
+                    subtitle = when (ambientLeftPanel) {
+                        com.music.bitchord.data.settings.AmbientLeftPanel.CLOCK -> stringResource(R.string.ambient_show_clock)
+                        com.music.bitchord.data.settings.AmbientLeftPanel.LYRICS -> stringResource(R.string.ambient_show_lyrics)
+                    },
+                )
+                SegmentedControl(
+                    options = listOf(stringResource(R.string.ambient_show_clock), stringResource(R.string.ambient_show_lyrics)),
+                    selectedIndex = com.music.bitchord.data.settings.AmbientLeftPanel.entries.indexOf(ambientLeftPanel),
+                    onSelect = { AppSettings.setAmbientLeftPanel(com.music.bitchord.data.settings.AmbientLeftPanel.entries[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
@@ -2535,18 +2555,20 @@ private fun ThemeMode.localizedLabel(): String = stringResource(
 @Composable
 private fun PlayerTheme.localizedLabel(): String = stringResource(
     when (this) {
-        PlayerTheme.DEFAULT -> R.string.player_theme_default
-        PlayerTheme.LEGACY -> R.string.player_theme_legacy
-        PlayerTheme.SIMPLE -> R.string.player_theme_simple
+        PlayerTheme.DEFAULT -> R.string.player_theme_liquid_glass
+        PlayerTheme.SIMPLE -> R.string.player_theme_frosted
+        PlayerTheme.COVER_TINT -> R.string.player_theme_cover_tint
+        PlayerTheme.LEGACY -> R.string.player_theme_liquid_glass
     },
 )
 
 @Composable
 private fun PlayerTheme.description(): String = stringResource(
     when (this) {
-        PlayerTheme.DEFAULT -> R.string.player_theme_default_subtitle
-        PlayerTheme.LEGACY -> R.string.player_theme_legacy_subtitle
-        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle
+        PlayerTheme.DEFAULT -> R.string.player_theme_liquid_glass_subtitle
+        PlayerTheme.SIMPLE -> R.string.player_theme_frosted_subtitle
+        PlayerTheme.COVER_TINT -> R.string.player_theme_cover_tint_subtitle
+        PlayerTheme.LEGACY -> R.string.player_theme_liquid_glass_subtitle
     },
 )
 
@@ -3364,13 +3386,14 @@ private fun DynamicIslandPresetChips(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(
-                        when (preset) {
-                            DynamicIslandPreset.COMPACT -> R.string.dynamic_island_preset_standard
-                            DynamicIslandPreset.LIQUID_GLASS -> R.string.dynamic_island_preset_liquid
-                            DynamicIslandPreset.FROSTED_GLASS -> R.string.dynamic_island_preset_frosted
-                        },
-                    ),
+                    text = when (preset) {
+                        DynamicIslandPreset.KLASIK -> "Klasik"
+                        DynamicIslandPreset.KACA -> "Kaca"
+                        DynamicIslandPreset.WARNA_SAMPUL -> "Warna sampul"
+                        DynamicIslandPreset.TERANG -> "Terang"
+                        DynamicIslandPreset.KACA_CAIR -> "Kaca cair"
+                        DynamicIslandPreset.WARNA_SENDIRI -> "Warna sendiri"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurfaceVariant,

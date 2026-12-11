@@ -464,34 +464,41 @@ internal suspend fun exportPosterVideo(
     withAudio: Boolean,
     width: Int,
     height: Int,
+    fps: Int,
     out: File,
     frameAt: (Long) -> Bitmap,
 ): Boolean {
     val folder = out.parentFile ?: return false
     folder.mkdirs()
+    val baseFile = File(folder, "poster-base-${System.currentTimeMillis()}-${System.nanoTime()}.png")
     val first = frameAt(0)
-    val baseFile = File(folder, "poster-base.png")
-    runCatching {
+    val wroteBase = runCatching {
         baseFile.outputStream().use { first.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }.getOrElse { return false }
-
-    val overlay = object : BitmapOverlay() {
-        override fun getBitmap(presentationTimeUs: Long): Bitmap = frameAt(presentationTimeUs / 1000)
+    }.isSuccess
+    if (!wroteBase) {
+        runCatching { baseFile.delete() }
+        return false
     }
-    val still = EditedMediaItem.Builder(
-        MediaItem.Builder()
-            .setUri(Uri.fromFile(baseFile))
-            .setMimeType(MimeTypes.IMAGE_PNG)
-            .setImageDurationMs(durationMs)
-            .build(),
-    )
-        .setFrameRate(30)
-        .setEffects(Effects(emptyList(), listOf(fit(width, height))))
-        .build()
-    val video = EditedMediaItemSequence.Builder(still).build()
+    return try {
+        val overlay = object : BitmapOverlay() {
+            override fun getBitmap(presentationTimeUs: Long): Bitmap = frameAt(presentationTimeUs / 1000)
+        }
+        val still = EditedMediaItem.Builder(
+            MediaItem.Builder()
+                .setUri(Uri.fromFile(baseFile))
+                .setMimeType(MimeTypes.IMAGE_PNG)
+                .setImageDurationMs(durationMs)
+                .build(),
+        )
+            .setFrameRate(fps.coerceIn(1, 60))
+            .setEffects(Effects(emptyList(), listOf(fit(width, height))))
+            .build()
+        val video = EditedMediaItemSequence.Builder(still).build()
 
-    val audio = if (withAudio && song != null) {
-        shareOpusFor(song)?.let { (factory, uri) ->
+        val audio = if (withAudio) {
+            val selectedSong = song ?: return false
+            val resolved = shareOpusFor(selectedSong) ?: return false
+            val (factory, uri) = resolved
             ShareAudio(
                 factory,
                 uri,
@@ -501,11 +508,13 @@ internal suspend fun exportPosterVideo(
                     durationMs = durationMs,
                 ),
             )
+        } else {
+            null
         }
-    } else {
-        null
+        transform(context, video, audio, overlay, out)
+    } finally {
+        runCatching { baseFile.delete() }
     }
-    return transform(context, video, audio, overlay, out)
 }
 
 /** [video] handed to another app, through the same FileProvider folder the card goes through. */

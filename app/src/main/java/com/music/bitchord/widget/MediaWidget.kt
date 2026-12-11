@@ -15,6 +15,7 @@ import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.ThemeMode
 import com.music.bitchord.playback.PlayerDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -233,16 +234,24 @@ abstract class MediaWidget : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layout)
             art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
 
-            // Follow the app's theme: the band is a glassy tint when Liquid
-            // Glass is on and a quieter solid wash otherwise, with the text
-            // flipping for a light theme.
-            val dark = (context.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            // Follow the app's theme mode and Liquid Glass setting.
+            val dark = when (AppSettings.themeMode.value) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and
+                    Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            }
             val glass = AppSettings.liquidGlass.value
-            val alpha = if (glass) 0x33 else 0x66
+            val alpha = when {
+                glass && dark -> 0x44
+                glass -> 0x55
+                dark -> 0x66
+                else -> 0x88
+            }
             val tint = ((if (dark) 0x000000 else 0xFFFFFF) or (alpha shl 24))
             views.setInt(R.id.widget_band, "setBackgroundColor", tint)
-            val textColor = if (dark) 0xFFF5F4F0.toInt() else 0xFF121212.toInt()
+            val textColor = if (dark) 0xFFF5F5F7.toInt() else 0xFF111111.toInt()
+            val secondaryTextColor = if (dark) 0xD9F5F5F7.toInt() else 0xCC1C1C1E.toInt()
             views.setTextColor(R.id.widget_title, textColor)
 
             // Both layouts carry the title; only the wide one has room for the
@@ -257,7 +266,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             )
             if (size.wide) {
                 views.setTextViewText(R.id.widget_artist, snapshot.artist)
-                views.setTextColor(R.id.widget_artist, textColor)
+                views.setTextColor(R.id.widget_artist, secondaryTextColor)
                 views.setViewVisibility(
                     R.id.widget_artist,
                     if (snapshot.artist.isBlank()) View.GONE else View.VISIBLE,

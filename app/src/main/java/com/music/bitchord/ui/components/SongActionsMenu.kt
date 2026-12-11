@@ -9,6 +9,7 @@ import com.music.bitchord.R
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.LikeStatus
+import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -173,6 +176,9 @@ fun SongActionsMenu(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
+    /** Toggles ambient player mode. Null hides the row. */
+    onToggleAmbientMode: (() -> Unit)? = null,
+    ambientModeActive: Boolean = false,
     /**
      * Opens the Automix mix popup on the next transition. Null hides the row —
      * the player passes one only while Automix is on.
@@ -206,6 +212,8 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    var showingSoundStyle by remember(song.videoId) { mutableStateOf(false) }
+    var showingBitPerfectWarning by remember(song.videoId) { mutableStateOf(false) }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
@@ -234,7 +242,7 @@ fun SongActionsMenu(
             IosMenuQuickActions {
                 if (canRate) {
                     IosMenuQuickAction(
-                        icon = if (liked) SfIcons.StarFill else SfIcons.Star,
+                        icon = if (liked) SfIcons.HeartFill else SfIcons.Heart,
                         label = stringResource(R.string.like),
                         tint = if (liked) palette.accent else null,
                         onClick = onToggleLike,
@@ -404,9 +412,30 @@ fun SongActionsMenu(
         // about the song as a thing in a library.
         val hasPlayerActions = showSleepTimer || onOpenSuasana != null || onCreateMemoryCard != null ||
             onLyricsOffset != null || onAutomixOverview != null || onOpenPoster != null ||
-            onTogglePinSong != null || onCopyLog != null
+            onTogglePinSong != null || onCopyLog != null || onToggleAmbientMode != null
         if (hasPlayerActions) {
             if (startsGroup()) IosMenuSeparator()
+            val soundStyle by com.music.bitchord.playback.SoundStyleState.style.collectAsStateWithLifecycle()
+            val bitPerfectMode by AppSettings.bitPerfectMode.collectAsStateWithLifecycle()
+            val bitPerfectOn = bitPerfectMode != BitPerfectMode.OFF
+            Box(Modifier.graphicsLayer { alpha = if (bitPerfectOn) 0.45f else 1f }) {
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.sound_style),
+                    value = when (soundStyle) {
+                        com.music.bitchord.playback.SoundStyle.NORMAL -> stringResource(R.string.sound_style_normal)
+                        com.music.bitchord.playback.SoundStyle.SPED_UP -> stringResource(R.string.sound_style_sped_up)
+                        com.music.bitchord.playback.SoundStyle.SLOWED_REVERB -> stringResource(R.string.sound_style_slowed_reverb)
+                        com.music.bitchord.playback.SoundStyle.NIGHTCORE -> stringResource(R.string.sound_style_nightcore)
+                        com.music.bitchord.playback.SoundStyle.LOFI -> stringResource(R.string.sound_style_lofi)
+                        com.music.bitchord.playback.SoundStyle.EIGHT_D -> stringResource(R.string.sound_style_8d)
+                        com.music.bitchord.playback.SoundStyle.CONCERT -> stringResource(R.string.sound_style_concert)
+                    },
+                    accent = palette.accent,
+                ) {
+                    if (bitPerfectOn) showingBitPerfectWarning = true else showingSoundStyle = true
+                }
+            }
             if (showSleepTimer) {
                 ActionRow(
                     icon = SfIcons.SleepTimer,
@@ -464,6 +493,14 @@ fun SongActionsMenu(
             // Local files and completed downloads use the same player lyric
             // clock (including embedded synced lyrics), so they need this
             // control just as much as streamed songs do.
+            onToggleAmbientMode?.let {
+                ActionRow(
+                    icon = SfIcons.Fullscreen,
+                    label = stringResource(if (ambientModeActive) R.string.ambient_exit else R.string.ambient_mode),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
             onLyricsOffset?.let {
                 ActionRow(
                     icon = SfIcons.Sliders,
@@ -483,10 +520,17 @@ fun SongActionsMenu(
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             // The player's menu has the sleep timer, and swaps its rows for
             // the picker in place.
-            if (pickingSleepTimer) {
-                SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
-            } else {
-                rows()
+            when {
+                pickingSleepTimer -> SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+                showingBitPerfectWarning -> SoundStyleBitPerfectWarning(
+                    onBack = { showingBitPerfectWarning = false },
+                    onDisable = {
+                        AppSettings.setBitPerfectMode(BitPerfectMode.OFF)
+                        showingBitPerfectWarning = false
+                    },
+                )
+                showingSoundStyle -> SoundStyleSheet(onBack = { showingSoundStyle = false }, onDone = { showingSoundStyle = false })
+                else -> rows()
             }
         }
     }

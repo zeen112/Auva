@@ -21,34 +21,42 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppFont
 
-// Apple Music's signature red. No longer the primary accent, but kept for the
-// spots (Replay's rank badge, the active tab) that want that specific red
-// regardless of theme.
+// Apple Music's signature red, used as accent and for specific brand spots.
 val AppleMusicAccent = Color(0xFFFA2D48)
 val AccentRed = AppleMusicAccent
 
 private val DarkColors = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
-    background = Color(0xFF121212),
-    onBackground = Color.White,
-    surface = Color(0xFF0D0D0F),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    outline = Color(0xFF2C2C2E),
+    secondary = AppleMusicAccent,
+    onSecondary = Color.White,
+    tertiary = Color(0xFFFF6B81),
+    onTertiary = Color.White,
+    background = Color(0xFF0A0A0C),
+    onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF141416),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF1C1C1F),
+    onSurfaceVariant = Color(0xFFAEAEB2),
+    outline = Color(0xFF3A3A3C),
+    outlineVariant = Color(0xFF2C2C2E),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color.Black,
+    primary = Color(0xFF111111),
     onPrimary = Color.White,
-    background = Color(0xFFF5F4F0),
-    onBackground = Color.Black,
-    surface = Color(0xFFF7F7F9),
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    outline = Color(0xFFE5E5EA),
+    secondary = AppleMusicAccent,
+    onSecondary = Color.White,
+    tertiary = Color(0xFFD70015),
+    onTertiary = Color.White,
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF111111),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF111111),
+    surfaceVariant = Color(0xFFEAEAEE),
+    onSurfaceVariant = Color(0xFF636366),
+    outline = Color(0xFFC7C7CC),
+    outlineVariant = Color(0xFFD1D1D6),
 )
 
 /**

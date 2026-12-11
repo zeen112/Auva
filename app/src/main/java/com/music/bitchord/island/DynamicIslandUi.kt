@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import android.provider.Settings
 import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -20,6 +21,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -100,8 +103,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.session.SessionCommand
 import coil3.compose.AsyncImage
+import com.music.bitchord.auth.SignedIn
+import com.music.bitchord.data.LikeState
+import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.lyrics.LyricLine
@@ -109,11 +117,13 @@ import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.IslandShapeMode
 import com.music.bitchord.data.settings.DynamicIslandPreset
+import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.ui.components.rememberRemoteArtworkUrl
+import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.theme.BitChordTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -151,14 +161,22 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
     // copy when the island opens.
     val artwork = rememberRemoteArtworkUrl(song)?.artworkAt(CARD_ART_PX)
 
-    val size by AppSettings.dynamicIslandSize.collectAsState()
-    val preset by AppSettings.dynamicIslandPreset.collectAsState()
-    val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
-    val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
-    val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
-    val enabled by AppSettings.dynamicIslandEnabled.collectAsState()
-    val shapeMode by AppSettings.islandShapeMode.collectAsState()
-    val notchTop by AppSettings.islandNotchTopRadius.collectAsState()
+        val size by AppSettings.dynamicIslandSize.collectAsState()
+        val preset by AppSettings.dynamicIslandPreset.collectAsState()
+        val cornerRadius by AppSettings.dynamicIslandCornerRadius.collectAsState()
+        val opacity by AppSettings.dynamicIslandOpacity.collectAsState()
+        val accentArgb by AppSettings.dynamicIslandAccent.collectAsState()
+        val enabled by AppSettings.dynamicIslandEnabled.collectAsState()
+        val shapeMode by AppSettings.islandShapeMode.collectAsState()
+        val notchTop by AppSettings.islandNotchTopRadius.collectAsState()
+        val textColorArgb by AppSettings.dynamicIslandTextColor.collectAsState()
+        val secondaryColorArgb by AppSettings.dynamicIslandSecondaryColor.collectAsState()
+        val edgeThickness by AppSettings.dynamicIslandEdgeThickness.collectAsState()
+        val edgeColorArgb by AppSettings.dynamicIslandEdgeColor.collectAsState()
+        val glowEnabled by AppSettings.dynamicIslandGlowEnabled.collectAsState()
+        val glowIntensity by AppSettings.dynamicIslandGlowIntensity.collectAsState()
+        val glowColorArgb by AppSettings.dynamicIslandGlowColor.collectAsState()
+        val artShape by AppSettings.dynamicIslandArtShape.collectAsState()
     var expanded by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableLongStateOf(0L) }
     // The expanded card's buttons only separate once the morph settles.
@@ -232,18 +250,43 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 RoundedCornerShape(animatedCorner)
             }
         }
-        // Three looks, not six knobs: a solid pill, a liquid-glass one and a
-        // frosted one. The sliders still tune size, radius and opacity under
-        // whichever is picked.
+        // 6 preset styles (Apple-like)
         val background = when (preset) {
-            DynamicIslandPreset.COMPACT -> Color(0xFF000000)
-            DynamicIslandPreset.LIQUID_GLASS -> Color(0xFF05070A)
-            DynamicIslandPreset.FROSTED_GLASS -> Color(0xFF23262C).copy(alpha = 0.82f)
+            DynamicIslandPreset.KLASIK -> Color(0xFF000000).copy(alpha = opacity)
+            DynamicIslandPreset.KACA -> Color(0xFF0A0A0A).copy(alpha = opacity.coerceAtMost(0.72f))
+            DynamicIslandPreset.WARNA_SAMPUL -> (if (accentArgb != 0) Color(accentArgb) else IslandCream).copy(alpha = opacity.coerceAtMost(0.90f))
+            DynamicIslandPreset.TERANG -> Color(0xFFF7F7F7).copy(alpha = opacity)
+            DynamicIslandPreset.KACA_CAIR -> Color(0xFF0B1020).copy(alpha = opacity.coerceAtMost(0.62f))
+            DynamicIslandPreset.WARNA_SENDIRI -> {
+                val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
+                val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else a.copy(alpha = 0.6f)
+                // blend-ish: use a as base (gradient effect not directly here; keep solid base)
+                a.copy(alpha = opacity.coerceAtMost(0.94f))
+            }
         }
-        val rim = when (preset) {
-            DynamicIslandPreset.COMPACT -> Color.White.copy(alpha = 0.10f)
-            DynamicIslandPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.38f)
-            DynamicIslandPreset.FROSTED_GLASS -> Color.White.copy(alpha = 0.18f)
+        val rim = when {
+            edgeColorArgb != 0 -> Color(edgeColorArgb)
+            preset == DynamicIslandPreset.KLASIK -> Color.White.copy(alpha = 0.12f)
+            preset == DynamicIslandPreset.TERANG -> Color(0xFF1C1C1E).copy(alpha = 0.18f)
+            preset == DynamicIslandPreset.KACA -> Color.White.copy(alpha = 0.35f)
+            preset == DynamicIslandPreset.KACA_CAIR -> Color.White.copy(alpha = 0.55f)
+            preset == DynamicIslandPreset.WARNA_SAMPUL -> Color.White.copy(alpha = 0.25f)
+            preset == DynamicIslandPreset.WARNA_SENDIRI -> Color.White.copy(alpha = 0.28f)
+            else -> Color.White.copy(alpha = 0.12f)
+        }
+        val textColor = when {
+            textColorArgb != 0 -> Color(textColorArgb)
+            preset == DynamicIslandPreset.TERANG -> Color(0xFF111111)
+            else -> IslandCream
+        }
+        val backgroundBrush: Brush = if (preset == DynamicIslandPreset.WARNA_SENDIRI) {
+            val a = if (accentArgb != 0) Color(accentArgb) else Color(0xFF3A7AFE)
+            val b = if (secondaryColorArgb != 0) Color(secondaryColorArgb) else a.copy(alpha = 0.55f)
+            Brush.linearGradient(
+                listOf(a.copy(alpha = opacity.coerceAtMost(0.94f)), b.copy(alpha = opacity.coerceAtMost(0.94f))),
+            )
+        } else {
+            SolidColor(background)
         }
         // One surface sized by two animated values, like the reference:
         // the capsule is 170x37 at any state (playing or paused alike), the
@@ -325,16 +368,22 @@ fun DynamicIslandUi(host: DynamicIslandHost) {
                 song != null -> 1
                 else -> 0
             }
+            val borderWidth = edgeThickness.coerceIn(0, 6).dp
             Box(
                 Modifier
                     .width(surfaceWidth)
                     .height(surfaceHeight)
-                    .background(background, shape)
-                    .border(1.dp, rim, shape)
-                    // One clipped surface: the material and its content can
-                    // never part company, so a content that measures taller
-                    // than the pill is cut by the pill instead of floating
-                    // on the wallpaper below it.
+                    .then(
+                        if (glowEnabled && glowIntensity > 0f) {
+                            Modifier.border(
+                                width = (borderWidth.value + 2f).dp,
+                                color = (if (glowColorArgb != 0) Color(glowColorArgb) else accent).copy(alpha = 0.18f * glowIntensity),
+                                shape = shape,
+                            )
+                        } else Modifier,
+                    )
+                    .background(backgroundBrush, shape)
+                    .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, rim, shape) else Modifier)
                     .clip(shape),
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -563,6 +612,12 @@ private fun ExpandedIsland(
     var sliderValue by remember { mutableStateOf<Float?>(null) }
     var lyricSubtitle by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val signedIn by SignedIn.state(context).collectAsState()
+    val likeOverrides by LikeState.overrides.collectAsState()
+    val offlineLiked by OfflinePlaylists.liked.collectAsState()
+    val liked = song.localUri?.let { it in offlineLiked }
+        ?: (likeOverrides[song.videoId] == LikeStatus.LIKE)
+    val canLike = song.localUri != null || signedIn
     val songId = remember(song) { song.videoId.ifBlank { song.title } }
     var markers by remember(songId) { mutableStateOf(MomentMarkers.list(context, songId)) }
     val lyricShown by AppSettings.islandLyricsShown.collectAsState()
@@ -641,7 +696,7 @@ private fun ExpandedIsland(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                     fontWeight = FontWeight.SemiBold,
-                    color = IslandCream,
+                    color = textColor,
                     modifier = Modifier.basicMarquee(),
                 )
                 Text(
@@ -649,7 +704,7 @@ private fun ExpandedIsland(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = IslandCream.copy(alpha = 0.72f),
+                    color = textColor.copy(alpha = 0.72f),
                 )
             }
             FrequencyBars(color = accent, playing = player.isPlaying, size = size)
@@ -657,7 +712,7 @@ private fun ExpandedIsland(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Tutup",
-                    tint = IslandCream.copy(alpha = 0.85f),
+                    tint = textColor.copy(alpha = 0.85f),
                     modifier = Modifier.size(19.dp),
                 )
             }
@@ -679,14 +734,14 @@ private fun ExpandedIsland(
             Text(
                 text = formatIslandMs(shownMs),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = IslandCream.copy(alpha = 0.62f),
+                color = textColor.copy(alpha = 0.62f),
                 maxLines = 1,
                 modifier = Modifier.widthIn(min = 34.dp),
             )
             PlayerWaveSeek(
                 fraction = sliderValue ?: smoothProgress,
                 playing = player.isPlaying,
-                color = accent,
+                color = if (preset == DynamicIslandPreset.TERANG) (if (accentArgb != 0) Color(accentArgb) else Color(0xFF1C1C1E)) else accent,
                 scale = size,
                 onDragFraction = {
                     sliderValue = it
@@ -702,7 +757,7 @@ private fun ExpandedIsland(
             Text(
                 text = "-" + formatIslandMs((durationMs - shownMs).coerceAtLeast(0L)),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = IslandCream.copy(alpha = 0.62f),
+                color = textColor.copy(alpha = 0.62f),
                 maxLines = 1,
                 textAlign = TextAlign.End,
                 modifier = Modifier.widthIn(min = 38.dp),
@@ -884,19 +939,44 @@ private fun ExpandedIsland(
                 }
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                IconButton(
-                    onClick = {
-                        AppSettings.setIslandLyricsShown(!lyricShown)
-                        onInteraction()
-                    },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        imageVector = com.music.bitchord.ui.icons.SfIcons.MusicNote,
-                        contentDescription = "Tampilkan/sembunyikan lirik",
-                        tint = if (lyricShown) accent else IslandCream.copy(alpha = 0.5f),
-                        modifier = Modifier.size(22.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canLike) {
+                        IconButton(
+                            onClick = {
+                                onInteraction()
+                                if (song.localUri != null) {
+                                    OfflinePlaylists.toggleLike(song)
+                                } else {
+                                    controller?.sendCustomCommand(
+                                        SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY),
+                                        Bundle.EMPTY,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (liked) SfIcons.HeartFill else SfIcons.Heart,
+                                contentDescription = if (liked) "Hapus dari yang disukai" else "Suka",
+                                tint = if (liked) accent else IslandCream.copy(alpha = 0.7f),
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            AppSettings.setIslandLyricsShown(!lyricShown)
+                            onInteraction()
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = SfIcons.MusicNote,
+                            contentDescription = "Tampilkan/sembunyikan lirik",
+                            tint = if (lyricShown) accent else IslandCream.copy(alpha = 0.5f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }

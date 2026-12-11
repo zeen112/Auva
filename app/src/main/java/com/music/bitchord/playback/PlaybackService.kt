@@ -27,6 +27,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
@@ -154,6 +155,7 @@ import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
+import com.music.bitchord.data.chords.ChordTimelineStore
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
 import com.music.bitchord.ui.player.prefetchAutoMixArtwork
 import com.music.bitchord.widget.MediaWidget
@@ -674,6 +676,8 @@ class PlaybackService : MediaLibraryService() {
     private val equalizerProcessorB = EqualizerProcessor()
     private val transitionFilterA = TransitionFilterProcessor()
     private val transitionFilterB = TransitionFilterProcessor()
+    private val soundStyleProcessorA = SoundStyleProcessor()
+    private val soundStyleProcessorB = SoundStyleProcessor()
 
     /**
      * Loudness normalization, one per player like the other stages — see
@@ -1512,6 +1516,33 @@ class PlaybackService : MediaLibraryService() {
                     if (lost.isNotEmpty()) onCeilingLowered(ceiling, lost)
                 }
         }
+        scope.launch {
+            var chordJob: Job? = null
+            var analyzedId: String? = null
+            ChordTimelineStore.requested.collectLatest { requestedId ->
+                val videoId = requestedId ?: return@collectLatest
+                val active = player ?: return@collectLatest
+                val item = active.currentMediaItem ?: return@collectLatest
+                if (item.mediaId != videoId) return@collectLatest
+                if (ChordTimelineStore.byTrack.value.containsKey(videoId)) return@collectLatest
+                if (analyzedId == videoId && chordJob?.isActive == true) return@collectLatest
+                chordJob?.cancel()
+                analyzedId = videoId
+                val uri = item.localConfiguration?.uri ?: return@collectLatest
+                val durationSeconds = active.duration.takeIf { it > 0 }?.div(1000.0)
+                    ?: item.mediaMetadata.durationMs?.div(1000.0)
+                    ?: 0.0
+                chordJob = launch(Dispatchers.IO) {
+                    ChordTimelineStore.markAnalyzing(videoId, true)
+                    try {
+                        val segments = trackAnalyzer.chordTimeline(videoId, uri, durationSeconds).orEmpty()
+                        ChordTimelineStore.set(videoId, segments)
+                    } finally {
+                        ChordTimelineStore.markAnalyzing(videoId, false)
+                    }
+                }
+            }
+        }
 
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
             // Which track everything below is for, said once, because none of
@@ -1881,6 +1912,7 @@ class PlaybackService : MediaLibraryService() {
             spatialAudioProcessorA,
             equalizerProcessorA,
             transitionFilterA,
+            soundStyleProcessorA,
             loudnessA,
             ownsSession = true,
         )
@@ -1888,6 +1920,7 @@ class PlaybackService : MediaLibraryService() {
             spatialAudioProcessorB,
             equalizerProcessorB,
             transitionFilterB,
+            soundStyleProcessorB,
             loudnessB,
             ownsSession = false,
         )
@@ -2475,7 +2508,9 @@ class PlaybackService : MediaLibraryService() {
             try {
                 val startPosition = activePlayer.currentPosition
                 val alignmentOffsetMs = if (measureAlignment) {
-                    prepareVersionAlignment(sourceSong, targetSong, startPosition)
+                    withTimeoutOrNull(VERSION_ALIGN_TIMEOUT_MS) {
+                        prepareVersionAlignment(sourceSong, targetSong, startPosition)
+                    } ?: 0L
                 } else {
                     0L
                 }
@@ -2552,7 +2587,7 @@ class PlaybackService : MediaLibraryService() {
             standbyPlayer.prepare()
 
             // Wait for standby to buffer and reach STATE_READY in the background
-            val timeoutAt = SystemClock.elapsedRealtime() + 7_000L
+            val timeoutAt = SystemClock.elapsedRealtime() + 2_500L
             var isReady = false
             while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
                 if (player !== activePlayer ||
@@ -2609,7 +2644,7 @@ class PlaybackService : MediaLibraryService() {
                 // behind — a few hundred reads as a doubled word rather than
                 // as an alignment.
                 standbyPlayer.play()
-                val runningTimeout = SystemClock.elapsedRealtime() + 600L
+                val runningTimeout = SystemClock.elapsedRealtime() + 400L
                 while (isActive && !standbyPlayer.isPlaying && SystemClock.elapsedRealtime() < runningTimeout) {
                     delay(10)
                 }
@@ -2620,7 +2655,7 @@ class PlaybackService : MediaLibraryService() {
                     // the drift accumulated above collapses to this seek's own
                     // resume time, which is the one part that cannot go.
                     standbyPlayer.seekTo(currentIndex, alignedPosition(activePlayer.currentPosition))
-                    val resyncTimeout = SystemClock.elapsedRealtime() + 300L
+                    val resyncTimeout = SystemClock.elapsedRealtime() + 200L
                     while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < resyncTimeout) {
                         delay(10)
                     }
@@ -2629,7 +2664,7 @@ class PlaybackService : MediaLibraryService() {
                 // Paused swap: nothing is running on either side, so the first
                 // seek is already exact — it only has to finish before the
                 // fade adopts the player.
-                val seekTimeout = SystemClock.elapsedRealtime() + 400L
+                val seekTimeout = SystemClock.elapsedRealtime() + 200L
                 while (isActive && standbyPlayer.playbackState != Player.STATE_READY && SystemClock.elapsedRealtime() < seekTimeout) {
                     delay(10)
                 }
@@ -4167,10 +4202,11 @@ class PlaybackService : MediaLibraryService() {
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
         filter: TransitionFilterProcessor,
+        soundStyle: SoundStyleProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, soundStyle, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -7552,6 +7588,7 @@ class PlaybackService : MediaLibraryService() {
         spatial: SpatialAudioProcessor,
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
+        soundStyle: SoundStyleProcessor,
         loudness: LoudnessProcessor,
     ) = object : FfmpegFallbackRenderersFactory(this) {
         init {
@@ -7633,7 +7670,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, equalizer, transition, soundStyle, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -7659,7 +7696,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun applySettings(player: ExoPlayer) {
         player.skipSilenceEnabled = AppSettings.skipSilence.value
-        player.setPlaybackSpeed(AppSettings.playbackSpeed.value)
+        applySoundStyle(SoundStyleState.style.value, player = player)
         // Restore persisted shuffle and repeat states on startup. Assign both
         // values: Android can destroy and recreate the service while retaining
         // this process, so QueueShuffle's process-wide object may still hold
@@ -7888,6 +7925,7 @@ class PlaybackService : MediaLibraryService() {
             spatialAudioProcessorA,
             equalizerProcessorA,
             transitionFilterA,
+            soundStyleProcessorA,
             loudnessA,
             ownsSession = true,
         )
@@ -7895,6 +7933,7 @@ class PlaybackService : MediaLibraryService() {
             spatialAudioProcessorB,
             equalizerProcessorB,
             transitionFilterB,
+            soundStyleProcessorB,
             loudnessB,
             ownsSession = false,
         )
@@ -8007,6 +8046,17 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
         }
         scope.launch {
+            SoundStyleState.style.collect { style ->
+                applySoundStyle(style)
+            }
+        }
+        scope.launch {
+            // Bit-perfect changes route/output path; keep style in sync (forced normal when active).
+            AppSettings.bitPerfectMode.drop(1).collect {
+                applySoundStyle(SoundStyleState.style.value)
+            }
+        }
+        scope.launch {
             // The queue as it stands is re-judged at once, rather than at the
             // next track, and read-ahead may have been warming a video.
             AppSettings.preferMusicOnly.drop(1).collect {
@@ -8082,7 +8132,12 @@ class PlaybackService : MediaLibraryService() {
             // when it restores the rate, so the change still lands.
             AppSettings.playbackSpeed.collect { speed ->
                 if (crossfade?.isTransitioning() == true) return@collect
-                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                val style = resolveSoundStyle(SoundStyleState.style.value)
+                if (style != SoundStyle.NORMAL) {
+                    applySoundStyle(style)
+                } else {
+                    crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                }
             }
         }
         scope.launch {
@@ -8159,6 +8214,37 @@ class PlaybackService : MediaLibraryService() {
         val balance = AppSettings.equalizerBalance.value
         equalizerProcessorA.setTuning(enabled, curve, balance)
         equalizerProcessorB.setTuning(enabled, curve, balance)
+    }
+
+    private fun resolveSoundStyle(requested: SoundStyle): SoundStyle {
+        if (requested == SoundStyle.NORMAL) return requested
+        // Bit-perfect modes bypass/replace normal output assumptions; avoid DSP/style mutation.
+        return if (AppSettings.bitPerfectMode.value == BitPerfectMode.OFF) requested else SoundStyle.NORMAL
+    }
+
+    private fun applySoundStyle(requested: SoundStyle, player: ExoPlayer? = this.player) {
+        val style = resolveSoundStyle(requested)
+        val params = style.playbackParameters()
+        soundStyleProcessorA.setMode(style)
+        soundStyleProcessorB.setMode(style)
+        val targetSpeed = if (style == SoundStyle.NORMAL) AppSettings.playbackSpeed.value else params.speed
+        val target = PlaybackParameters(targetSpeed, params.pitch)
+        val applyTo: (ExoPlayer) -> Unit = { exo ->
+            if (exo.playbackParameters.speed != target.speed || exo.playbackParameters.pitch != target.pitch) {
+                // Keep Automix transitions stable; normal speed changes are applied when idle.
+                if (crossfade?.isTransitioning() == true && style == SoundStyle.NORMAL) {
+                    crossfade?.applyPlaybackSpeed(target.speed)
+                } else {
+                    exo.playbackParameters = target
+                }
+            }
+        }
+        if (player != null) {
+            applyTo(player)
+            spare?.let(applyTo)
+        } else {
+            eachPlayer(applyTo)
+        }
     }
 
     /**
@@ -10300,6 +10386,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
 
     private companion object {
+        const val VERSION_ALIGN_TIMEOUT_MS = 1_200L
         const val MEDIA_ROOT_ID = "root"
         const val MEDIA_RECENTS_ID = "recents"
         const val MEDIA_QUICK_PICKS_ID = "quick_picks"

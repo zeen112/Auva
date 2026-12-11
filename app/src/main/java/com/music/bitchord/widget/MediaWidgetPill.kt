@@ -147,6 +147,9 @@ class MediaWidgetPill : AppWidgetProvider() {
                 views.setInt(R.id.widget_pill_bg, "setBackgroundResource", 0)
             }
 
+            val textColor = 0xFFF5F5F7.toInt()
+            views.setTextColor(R.id.widget_title, textColor)
+
             views.setTextViewText(
                 R.id.widget_title,
                 when {

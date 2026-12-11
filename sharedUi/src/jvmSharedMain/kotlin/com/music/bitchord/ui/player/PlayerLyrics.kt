@@ -136,10 +136,14 @@ import com.music.bitchord.data.lyrics.LyricAlignment
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.translationLanguageName
+import com.music.bitchord.data.chords.ChordSegment
+import com.music.bitchord.data.chords.chordAt
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
+
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.music.bitchord.ui.rememberIsForeground
 import java.util.Locale
 import kotlin.math.PI
@@ -1795,6 +1799,10 @@ internal fun LyricsPanel(
      * under each original line. Null shows the originals alone.
      */
     subLines: List<LyricLine>? = null,
+    /** Chord segments synchronized to playback time. */
+    chords: List<ChordSegment> = emptyList(),
+    /** Optional small status shown while chord analysis is running. */
+    chordStatus: String? = null,
     trackKey: String,
     playhead: LyricPlayhead,
     /** Whether a lookup for this track is still in flight. */
@@ -2070,9 +2078,55 @@ internal fun LyricsPanel(
         return
     }
 
+    var showChordSheet by rememberSaveable(trackKey) { mutableStateOf(false) }
+    var chordSheetState by remember(trackKey) { mutableStateOf(ChordSheetState()) }
+    val chordModeActive = chords.isNotEmpty() || chordStatus != null
+    Box(modifier = modifier) {
+    if (chordModeActive) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 8.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.Black.copy(alpha = 0.18f))
+                .clickable { showChordSheet = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = BitChordIcons.Guitar,
+                contentDescription = stringResource(Res.string.chord_settings),
+                tint = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.size(16.dp),
+            )
+            if (chordStatus != null) {
+                Text(
+                    text = chordStatus,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+            } else {
+                Text(
+                    text = stringResource(Res.string.chord_sheet_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                )
+            }
+        }
+    }
+    if (showChordSheet) {
+        ChordSettingsSheet(
+            chords = chords,
+            state = chordSheetState,
+            onStateChange = { chordSheetState = it },
+            onDismiss = { showChordSheet = false },
+        )
+    }
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .bleedHorizontally(PLAYER_GUTTER)
             .nestedScroll(controlsOnScroll)
             .nestedScroll(keepScroll)
@@ -2407,6 +2461,19 @@ internal fun LyricsPanel(
                     lineHeight = SUB_LYRIC_LINE_HEIGHT,
                     fontWeight = FontWeight.Bold,
                 )
+                val chordRaw = remember(chords, line.timeMs) { chords.chordAt(line.timeMs) }
+                val chordName = remember(chordRaw, chordSheetState) {
+                    val raw = chordRaw ?: return@remember null
+                    val transpose = when (chordSheetState.mode) {
+                        ChordMode.KEY_C -> {
+                            val key = ChordLibrary.keyFromChords(chords)
+                            ((0 - (key?.rootIndex ?: 0)) % 12 + 12) % 12
+                        }
+                        ChordMode.EASY, ChordMode.ORIGINAL -> chordSheetState.transpose
+                    }
+                    val simplify = chordSheetState.mode == ChordMode.EASY || chordSheetState.simplify
+                    ChordLibrary.transformedName(raw, transpose, simplify)
+                }
                 // The answering voice is only on screen while it is being sung,
                 // the way Apple Music keeps it: it opens on its own clock, just
                 // ahead of its first word, and folds away once its last one is
@@ -2452,6 +2519,18 @@ internal fun LyricsPanel(
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Column(modifier = shape) {
+                    if (chordName != null) {
+                        Text(
+                            text = chordName,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = Color(0xFFFFD28A).copy(alpha = if (isActive || sung) 0.95f else 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = GLOW_ROOM, end = GLOW_ROOM, bottom = 2.dp),
+                        )
+                    }
                     PanelVoice(
                         line = line,
                         clock = clock,
@@ -2566,6 +2645,34 @@ internal fun LyricsPanel(
                 }
             }
         }
+    }
+    val showResync by remember(panelPlaying, browsingByDrag, activeOnScreen, listState) {
+        derivedStateOf {
+            panelPlaying && browsingByDrag && !activeOnScreen && isSynced
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showResync,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+        enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+        exit = fadeOut(tween(140)) + slideOutVertically { it / 2 },
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.18f))
+                .clickable {
+                    browsingByDrag = false
+                }
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.lyrics_resync),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+            )
+        }
+    }
     }
 }
 

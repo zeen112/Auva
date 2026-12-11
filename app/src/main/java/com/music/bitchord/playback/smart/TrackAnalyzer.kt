@@ -33,6 +33,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.chords.ChordSegment
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -1542,6 +1543,31 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         return bands
     }
 
+    /**
+     * Estimates a chord timeline for [trackId] by streaming decoded mono PCM.
+     * Returns null when no readable audio source is available.
+     */
+    fun chordTimeline(trackId: String, uri: Uri, durationSeconds: Double): List<ChordSegment>? {
+        if (trackId.isBlank()) return null
+        if (stopped) return null
+        val maxSeconds = durationSeconds.takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_CHORD_SECONDS)
+            ?: MAX_CHORD_SECONDS
+        val copy = runCatching { copyToRead(trackId, uri, durationSeconds) }.getOrNull() ?: return null
+        val analyzer = ChordAnalyzer()
+        val decoded = copy.open()?.use { source ->
+            AudioDecoder.streamRegion(
+                source = source,
+                startSeconds = 0.0,
+                endSeconds = maxSeconds.toDouble(),
+                abort = { stopped || Thread.currentThread().isInterrupted },
+            ) { samples, atSeconds, sampleRate ->
+                analyzer.feed(samples, atSeconds, sampleRate)
+            }
+        } ?: return null
+        Log.d(TAG, "Chord timeline $trackId: decoded from ${"%.1f".format(Locale.ROOT, decoded.second)}s")
+        return analyzer.finish()
+    }
+
     fun release() {
         executor.shutdownNow()
         sourceResolutionScope.cancel()
@@ -1562,6 +1588,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     private companion object {
         const val TAG = "BitChordTrackAnalyzer"
+        const val MAX_CHORD_SECONDS = 15.0 * 60.0
 
         /**
          * What an unmeasured instant reads as. Below the policy's VOCAL_ACTIVE_THRESHOLD by

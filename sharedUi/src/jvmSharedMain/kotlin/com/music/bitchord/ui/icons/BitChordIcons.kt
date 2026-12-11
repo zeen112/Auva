@@ -811,6 +811,54 @@ object BitChordIcons {
             }
         }.build()
     }
+
+    /** Simple guitar glyph for chord mode toggle. */
+    val Guitar: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_guitar",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            // Body
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9.2f, 9.8f)
+                arcToRelative(4.2f, 4.2f, 0f, true, false, 0f, 6.0f)
+                arcToRelative(3.4f, 3.4f, 0f, false, false, 2.2f, -0.8f)
+                lineTo(15.2f, 11.2f)
+                arcToRelative(3.4f, 3.4f, 0f, false, false, -0.8f, -2.2f)
+                arcToRelative(4.2f, 4.2f, 0f, false, false, -5.2f, 0.8f)
+                close()
+            }
+            // Sound hole
+            path(fill = stroke) {
+                moveTo(8.8f, 12.8f)
+                arcToRelative(1.1f, 1.1f, 0f, true, true, 2.2f, 0f)
+                arcToRelative(1.1f, 1.1f, 0f, true, true, -2.2f, 0f)
+                close()
+            }
+            // Neck and head
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(13.8f, 10.2f)
+                lineTo(18.8f, 5.2f)
+                moveTo(17.4f, 3.8f)
+                lineTo(20.2f, 6.6f)
+                moveTo(16.2f, 6.8f)
+                lineTo(17.2f, 7.8f)
+                moveTo(18.0f, 5.0f)
+                lineTo(19.0f, 6.0f)
+            }
+        }.build()
+    }
     /**
      * AirPlay: three open rings over a solid triangle, the mark for sending the
      * sound somewhere else. Apple's outlines, a touch heavier to sit with the

@@ -5170,6 +5170,8 @@ private fun BitChordApp(
                 value = song.localUri == null &&
                     withContext(Dispatchers.IO) { AudioCache.holds(song.videoId) }
             }
+            val ambientModeActive by com.music.bitchord.ui.player.AmbientModeState.enabled
+                .collectAsStateWithLifecycle()
             SongActionsMenu(
                 song = song,
                 fromQueue = fromQueue,
@@ -5207,6 +5209,8 @@ private fun BitChordApp(
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
                 onToggleLike = { toggleLikeOf(song) },
+                ambientModeActive = ambientModeActive,
+                onToggleAmbientMode = { com.music.bitchord.ui.player.AmbientModeState.toggle() },
                 onToggleDislike = {
                     val previousStatus = viewModel.toggleDislike(song.videoId)
                     if (

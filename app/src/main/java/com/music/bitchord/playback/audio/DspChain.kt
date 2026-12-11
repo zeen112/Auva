@@ -4,6 +4,8 @@ import android.util.Log
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.LoudnessProcessor
+import com.music.bitchord.playback.SoundStyle
+import com.music.bitchord.playback.SoundStyleProcessor
 import com.music.bitchord.playback.SpatialAudioProcessor
 import com.music.bitchord.playback.TransitionFilterProcessor
 
@@ -11,7 +13,7 @@ import com.music.bitchord.playback.TransitionFilterProcessor
  * Composite DSP chain executing Auva's custom audio processors in their canonical sequence:
  *
  * AudioBlock(Float32) -> SpatialAudioProcessor -> EqualizerProcessor
- *   -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
+ *   -> TransitionFilterProcessor -> SoundStyleProcessor -> LoudnessProcessor -> AudioBlock(Float32)
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
  * preserving full dynamic range and headroom.
@@ -35,6 +37,7 @@ class DspChain(
     val spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
+    val soundStyle: SoundStyleProcessor = SoundStyleProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
 ) : FloatAudioProcessor {
 
@@ -46,6 +49,7 @@ class DspChain(
         spatial.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
+        soundStyle.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
 
@@ -80,6 +84,7 @@ class DspChain(
         spatial.process(block)
         equalizer.process(block)
         transition.process(block)
+        soundStyle.process(block)
         // The equaliser leaves its overs in place for the stages after it to
         // see; the loudness stage's limiter is what catches whatever survives.
         // Spatial width, transition filtering and echo can all push the mix
@@ -89,7 +94,7 @@ class DspChain(
             spatialEnabled = spatial.enabled,
             transitionFiltering = transition.isFiltering,
             echoEngaged = transition.isEchoing,
-        )
+        ) || soundStyle.currentMode() != SoundStyle.NORMAL
 
         loudness.process(block)
     }
@@ -99,6 +104,7 @@ class DspChain(
         spatial.flush()
         equalizer.flush()
         transition.flush()
+        soundStyle.flush()
         loudness.flush()
     }
 
@@ -107,6 +113,7 @@ class DspChain(
         spatial.reset()
         equalizer.reset()
         transition.reset()
+        soundStyle.reset()
         loudness.reset()
     }
 
