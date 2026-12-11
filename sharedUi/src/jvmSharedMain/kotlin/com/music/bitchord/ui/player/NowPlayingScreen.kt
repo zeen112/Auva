@@ -4669,7 +4669,6 @@ fun NowPlayingScreen(
                                 )
                             }
                         }
-                        }
 
                         // [lyricsOpen] asked first: a close has already hidden the
                         // panel, and doesn't then listen for the sleeve leaving the

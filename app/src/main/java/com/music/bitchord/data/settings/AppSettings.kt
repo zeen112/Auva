@@ -862,6 +862,10 @@ object AppSettings {
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
 
+    /** The tab and page stack the listener left open, restored on the next launch. */
+    val lastMainTab = MutableStateFlow(0)
+    val lastNavStack = MutableStateFlow("")
+
     /** Content shown in ambient player mode. */
     val ambientPanelContent = MutableStateFlow(AmbientPanelContent.CLOCK)
 
@@ -1446,6 +1450,8 @@ object AppSettings {
                 prefs.getString(KEY_LAST_PLAYER_SCREEN, null) ?: LastPlayerScreen.MAIN.name,
             )
         }.getOrDefault(LastPlayerScreen.MAIN)
+        lastMainTab.value = prefs.getInt(KEY_LAST_MAIN_TAB, 0)
+        lastNavStack.value = prefs.getString(KEY_LAST_NAV_STACK, "").orEmpty()
         ambientPanelContent.value = runCatching {
             AmbientPanelContent.valueOf(
                 prefs.getString(KEY_AMBIENT_PANEL_CONTENT, null) ?: AmbientPanelContent.CLOCK.name,
@@ -2412,6 +2418,18 @@ object AppSettings {
         prefs.edit().putString(KEY_LAST_PLAYER_SCREEN, value.name).apply()
     }
 
+    fun setLastMainTab(value: Int) {
+        if (lastMainTab.value == value) return
+        lastMainTab.value = value
+        prefs.edit().putInt(KEY_LAST_MAIN_TAB, value).apply()
+    }
+
+    fun setLastNavStack(value: String) {
+        if (lastNavStack.value == value) return
+        lastNavStack.value = value
+        prefs.edit().putString(KEY_LAST_NAV_STACK, value).apply()
+    }
+
     fun setAmbientPanelContent(value: AmbientPanelContent) {
         if (ambientPanelContent.value == value) return
         ambientPanelContent.value = value
@@ -2992,6 +3010,8 @@ object AppSettings {
     private const val KEY_PLAYER_THEME = "player_theme"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"
+    private const val KEY_LAST_MAIN_TAB = "last_main_tab"
+    private const val KEY_LAST_NAV_STACK = "last_nav_stack"
     private const val KEY_AMBIENT_PANEL_CONTENT = "ambient_left_panel"
     private const val KEY_AMBIENT_CLOCK_STYLE = "ambient_clock_style"
     private const val KEY_SYNCED_LYRICS = "synced_lyrics"

@@ -67,6 +67,52 @@ sealed interface AppRoute {
     data object MemoryCards : AppRoute
 }
 
+/** Stable text form of a route, for remembering the stack across launches. */
+fun AppRoute.encode(): String? = when (this) {
+    is AppRoute.SettingsSection -> "section:${category.name}"
+    is AppRoute.SettingsChoice -> "choice:${choice.name}"
+    is AppRoute.LibraryShowAll, is AppRoute.ArtistShelf -> null
+    else -> this::class.simpleName
+}
+
+fun decodeRoute(token: String): AppRoute? {
+    if (token.startsWith("section:")) {
+        return runCatching {
+            AppRoute.SettingsSection(SettingsCategory.valueOf(token.removePrefix("section:")))
+        }.getOrNull()
+    }
+    if (token.startsWith("choice:")) {
+        return runCatching {
+            AppRoute.SettingsChoice(SettingsChoiceKind.valueOf(token.removePrefix("choice:")))
+        }.getOrNull()
+    }
+    return simpleRoutes.firstOrNull { it::class.simpleName == token }
+}
+
+private val simpleRoutes: List<AppRoute> = listOf(
+    AppRoute.Settings,
+    AppRoute.AccountScrobbling,
+    AppRoute.Sources,
+    AppRoute.ListenTogether,
+    AppRoute.WearOs,
+    AppRoute.Equalizer,
+    AppRoute.Replay,
+    AppRoute.Streak,
+    AppRoute.Mix,
+    AppRoute.PosterLagu,
+    AppRoute.About,
+    AppRoute.History,
+    AppRoute.Discord,
+    AppRoute.Spotify,
+    AppRoute.Downloads,
+    AppRoute.DriveBackup,
+    AppRoute.DriveDevices,
+    AppRoute.Moods,
+    AppRoute.EqualizerPresets,
+    AppRoute.Suasana,
+    AppRoute.MemoryCards,
+)
+
 /**
  * One route on the stack.
  *

@@ -182,6 +182,8 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
 import com.music.bitchord.ui.components.VolumeHud
 import com.music.bitchord.ui.navigation.AppDestination
 import com.music.bitchord.ui.navigation.AppRoute
+import com.music.bitchord.ui.navigation.decodeRoute
+import com.music.bitchord.ui.navigation.encode
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.components.SpotifyImportAlert
@@ -857,6 +859,27 @@ private fun BitChordApp(
     // [AppNavigator]. Whatever was opened last is what is on screen, and back
     // (the gesture or the bar's button alike) undoes exactly that.
     val navigator = viewModel.navigator
+    var navRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (navRestored) return@LaunchedEffect
+        navRestored = true
+        val tokens = AppSettings.lastNavStack.value.split('\n').filter { it.isNotBlank() }
+        val routes = buildList {
+            for (token in tokens) {
+                val route = decodeRoute(token) ?: break
+                add(route)
+            }
+        }
+        if (routes.isNotEmpty()) navigator.reset(*routes.toTypedArray())
+        selectedTab = AppSettings.lastMainTab.value.coerceIn(TAB_HOME, TAB_SEARCH)
+    }
+    LaunchedEffect(navigator.entries.toList(), selectedTab, navRestored) {
+        if (!navRestored) return@LaunchedEffect
+        AppSettings.setLastMainTab(selectedTab)
+        AppSettings.setLastNavStack(
+            navigator.entries.mapNotNull { it.route.encode() }.joinToString("\n"),
+        )
+    }
     // Kartu Kenangan: the song a card is being made for, set from a
     // song's menu — null means "the song playing now" — and how many
     // cards have their anniversary today, for the badge on Home.
