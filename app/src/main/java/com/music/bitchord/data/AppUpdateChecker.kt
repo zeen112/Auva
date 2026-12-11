@@ -102,16 +102,26 @@ object AppUpdateChecker {
                 .mapNotNull { release ->
                     val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                     val version = tag.removePrefix("v")
-                    version to release
+                    // A release tag ends in the build's versionCode (see the
+                    // android workflow), so the installed build is compared by
+                    // the same number Android uses rather than by name alone.
+                    val code = Regex("""\.(\d{6,})$""").find(version)
+                        ?.groupValues?.get(1)?.toLongOrNull()
+                    Triple(version, release, code)
                 }
-                .filter { (version, _) -> isNewer(version, BuildConfig.VERSION_NAME) }
-                .maxByOrNull { (version, _) -> parseVersion(version).parts.fold(0L) { acc, part -> acc * 1000 + part } }
+                .filter { (version, _, code) ->
+                    if (code != null) code > BuildConfig.VERSION_CODE
+                    else isNewer(version, BuildConfig.VERSION_NAME)
+                }
+                .maxByOrNull { (version, _, code) ->
+                    code ?: parseVersion(version).parts.fold(0L) { acc, part -> acc * 1000 + part }
+                }
             if (best != null) {
-                val (version, release) = best
+                val (version, release, code) = best
                 val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: ACTIONS_URL
                 val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
                 _available.value = UpdateInfo(
-                    version = version,
+                    version = if (code != null) version.substringBeforeLast('.') else version,
                     releaseUrl = url,
                     apkUrl = asset?.url,
                     apkSha256 = asset?.sha256,
