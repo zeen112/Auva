@@ -148,9 +148,10 @@ object AppUpdateChecker {
                 .find(raw)?.groupValues?.get(1)?.toLongOrNull()
             val declaredName = Regex("""bitchordVersionName"\]\s*=\s*"([^"]+)"""")
                 .find(raw)?.groupValues?.get(1)
+            val currentCode = BuildConfig.VERSION_CODE.toLong()
             val newer = when {
-                declaredCode != null && declaredCode > BuildConfig.VERSION_CODE -> true
-                declaredCode == BuildConfig.VERSION_CODE && declaredName != null ->
+                declaredCode != null && declaredCode > currentCode -> true
+                declaredCode == currentCode && declaredName != null ->
                     isNewer(declaredName, BuildConfig.VERSION_NAME)
                 declaredCode == null && declaredName != null ->
                     isNewer(declaredName, BuildConfig.VERSION_NAME)
