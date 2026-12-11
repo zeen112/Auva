@@ -2987,9 +2987,11 @@ fun NowPlayingScreen(
                         )
                     }
                     if (coverTintBackdrop) {
-                        val tint = remember(ambient.incoming?.primary, ambient.incoming?.secondary, ambient.incoming?.tertiary) {
-                            ambient.incoming?.let { androidx.compose.ui.graphics.lerp(it.primary, it.secondary, 0.35f).copy(alpha = 0.92f) }
-                                ?: Color(0xFF1C1C1E)
+                        val tint = remember(ambient.incoming?.palette) {
+                            val slots = ambient.incoming?.palette?.colors
+                            val first = slots?.getOrNull(0) ?: Color(0xFF1C1C1E)
+                            val second = slots?.getOrNull(1) ?: first
+                            androidx.compose.ui.graphics.lerp(first, second, 0.35f).copy(alpha = 0.92f)
                         }
                         Box(
                             Modifier
