@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,7 +137,7 @@ private fun Modifier.clickableNoRippleCompat(onClick: () -> Unit): Modifier {
     val interaction = androidx.compose.runtime.remember {
         androidx.compose.foundation.interaction.MutableInteractionSource()
     }
-    return androidx.compose.foundation.clickable(
+    return this.clickable(
         interactionSource = interaction,
         indication = null,
         onClick = onClick,

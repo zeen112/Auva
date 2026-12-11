@@ -280,7 +280,7 @@ class SoundStyleProcessor : BaseAudioProcessor(), FloatAudioProcessor {
         combFilterStore.fill(0f)
     }
 
-    override fun reset() {
+    override fun onReset() {
         onFlush()
         lofiState = FloatArray(2)
         panDelay = FloatArray(0)
