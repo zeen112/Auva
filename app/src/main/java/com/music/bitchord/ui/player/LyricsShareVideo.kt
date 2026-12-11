@@ -132,7 +132,7 @@ internal fun shareTimeline(lines: List<LyricsShareLine>, offsetMs: Int = 0): Sha
  *
  * When the lines are synced the video is the song itself: the stretch of the
  * track the lines are sung over is cut from the song's YouTube Opus — see
- * [shareOpusFor] — and [painter] is asked for the card with each line lit as
+ * [shareAudioFor] — and [painter] is asked for the card with each line lit as
  * the vocal reaches it; the cover loops underneath for as long as that takes.
  * If no Opus can be had the same video is made silent, and unsynced lyrics
  * get the card as it is, held for [MIN_LENGTH_MS].
@@ -178,7 +178,7 @@ internal suspend fun exportLyricsVideo(
     }
 
     // Looked up once: for an addon or JioSaavn row it is a YouTube search.
-    val opus = timeline?.let { shareOpusFor(request.song) }?.let { (factory, uri) ->
+    val opus = timeline?.let { shareAudioFor(request.song, context) }?.let { (factory, uri) ->
         ShareAudio(factory, uri, timeline)
     }
 

@@ -862,7 +862,7 @@ private fun ExpandedIsland(
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = null,
-                        tint = if (player.shuffleMode) accent else controlTint.copy(alpha = 0.7f),
+                        tint = if (controller?.shuffleModeEnabled == true) accent else controlTint.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp),
                     )
                 }

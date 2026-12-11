@@ -1343,7 +1343,6 @@ fun SettingsScreen(
                             com.music.bitchord.data.settings.AmbientClockStyle.DIGITAL -> stringResource(R.string.ambient_clock_digital)
                             com.music.bitchord.data.settings.AmbientClockStyle.ANALOG -> stringResource(R.string.ambient_clock_analog)
                         },
-                        modifier = Modifier.padding(start = 12.dp),
                     )
                     SegmentedControl(
                         options = listOf(stringResource(R.string.ambient_clock_digital), stringResource(R.string.ambient_clock_analog)),
