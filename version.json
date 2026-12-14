@@ -1,9 +1,9 @@
 {
-  "versionName": "1.22.0",
-  "versionCode": 1797284277,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.22.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.22.0/Auva-1.22.0_arm64-v8a.apk",
-  "apkSha256": "b0ecaf998b08665f4cf01ce2cab559a75e4a412195b5b0548c308d9c8ecea098",
-  "apkSize": 58674829,
-  "notes": "Langkah 1 glassmorphism Pengaturan."
+  "versionName": "1.23.0",
+  "versionCode": 1797288602,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.23.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.23.0/Auva-1.23.0_arm64-v8a.apk",
+  "apkSha256": "59d33a9d047dac4b8440134dbe59a77dba64d66a62589922c44e17952668fe09",
+  "apkSize": 58626536,
+  "notes": "Glassmorphism Pengaturan dan Beranda; pratinjau Dynamic Island hanya visual."
 }
