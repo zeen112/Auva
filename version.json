@@ -1,9 +1,9 @@
 {
-  "versionName": "1.21.0",
-  "versionCode": 1797259989,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.21.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.21.0/Auva-1.21.0_arm64-v8a.apk",
-  "apkSha256": "5863f8043f7a31c7e42a47e5abe5ccdef2919c6a9322e9219b0593cf31f9a587",
-  "apkSize": 58674848,
-  "notes": "Updater membaca repo publik Auva dan mirror jsDelivr."
+  "versionName": "1.22.0",
+  "versionCode": 1797284277,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.22.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.22.0/Auva-1.22.0_arm64-v8a.apk",
+  "apkSha256": "b0ecaf998b08665f4cf01ce2cab559a75e4a412195b5b0548c308d9c8ecea098",
+  "apkSize": 58674829,
+  "notes": "Langkah 1 glassmorphism Pengaturan."
 }
