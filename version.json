@@ -1,9 +1,9 @@
 {
-  "versionName": "1.24.0",
-  "versionCode": 1797329769,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.24.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.24.0/Auva-1.24.0_arm64-v8a.apk",
-  "apkSha256": "a9c80e37ff505cc59490cd34b944bad3f17119a6d715b1cef337e2ddb5956d00",
-  "apkSize": 58645974,
-  "notes": "Batch UI besar: api streak, menu ringkas, Replay full screen, ambient, motion Apple, notifikasi update, perkakas, cutout poster."
+  "versionName": "1.25.0",
+  "versionCode": 1797333701,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.25.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.25.0/Auva-1.25.0_arm64-v8a.apk",
+  "apkSha256": "8a3c57637018352e7aa995458033bc02b42651bb5fcc9bedb175e35a7f7b637d",
+  "apkSize": 58645958,
+  "notes": "Kontras efek kaca kartu Pengaturan dipertegas."
 }
