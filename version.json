@@ -1,9 +1,9 @@
 {
-  "versionName": "1.27.0",
-  "versionCode": 1797374434,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.27.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.27.0/Auva-1.27.0_arm64-v8a.apk",
-  "apkSha256": "c8f02330ce3f7f33dd169b3f4cc2a88f7dfe0d0e791fd1201026905e1222b06b",
-  "apkSize": 58603070,
-  "notes": "SF Symbols Apple dilepas; ikon memakai Material Icons."
+  "versionName": "1.28.0",
+  "versionCode": 1797377593,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.28.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.28.0/Auva-1.28.0_arm64-v8a.apk",
+  "apkSha256": "eee8e2e68bf45d3624979630396b4545a4f8d1164d5319c933efd446a4bdbb03",
+  "apkSize": 58604364,
+  "notes": "DSP waveform Automix dimigrasikan ke Rust dengan fallback Kotlin."
 }
