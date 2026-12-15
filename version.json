@@ -1,9 +1,9 @@
 {
-  "versionName": "1.26.0",
-  "versionCode": 1797352339,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.26.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.26.0/Auva-1.26.0_arm64-v8a.apk",
-  "apkSha256": "7912ac87119cd8221c11689492ed624a262f2a16fd9ef42c137cff006193d07d",
-  "apkSize": 58608905,
-  "notes": "Ikon aplikasi diganti dari SF Symbols ke Material Icons."
+  "versionName": "1.27.0",
+  "versionCode": 1797374434,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.27.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.27.0/Auva-1.27.0_arm64-v8a.apk",
+  "apkSha256": "c8f02330ce3f7f33dd169b3f4cc2a88f7dfe0d0e791fd1201026905e1222b06b",
+  "apkSize": 58603070,
+  "notes": "SF Symbols Apple dilepas; ikon memakai Material Icons."
 }
