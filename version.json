@@ -1,9 +1,9 @@
 {
-  "versionName": "1.28.0",
-  "versionCode": 1797377593,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.28.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.28.0/Auva-1.28.0_arm64-v8a.apk",
-  "apkSha256": "eee8e2e68bf45d3624979630396b4545a4f8d1164d5319c933efd446a4bdbb03",
-  "apkSize": 58604364,
-  "notes": "DSP waveform Automix dimigrasikan ke Rust dengan fallback Kotlin."
+  "versionName": "1.29.0",
+  "versionCode": 1797403139,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.29.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.29.0/Auva-1.29.0_arm64-v8a.apk",
+  "apkSha256": "11232251c4f960c71b6c7db3b20f6cbf786ff40ddf176d2c4bba83a9b846d8ed",
+  "apkSize": 58604591,
+  "notes": "Padding tab Perkakas Musisi diperbaiki; Automix aktif secara default."
 }
