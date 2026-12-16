@@ -1,9 +1,9 @@
 {
-  "versionName": "1.29.0",
-  "versionCode": 1797403139,
-  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.29.0",
-  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.29.0/Auva-1.29.0_arm64-v8a.apk",
-  "apkSha256": "11232251c4f960c71b6c7db3b20f6cbf786ff40ddf176d2c4bba83a9b846d8ed",
-  "apkSize": 58604591,
-  "notes": "Padding tab Perkakas Musisi diperbaiki; Automix aktif secara default."
+  "versionName": "1.31.0",
+  "versionCode": 1797422104,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.31.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.31.0/Auva-1.31.0_arm64-v8a.apk",
+  "apkSha256": "73d2d22a0e7bd8cb0734063751073198d6c03a909befb1ac9d991184f469359f",
+  "apkSize": 58604625,
+  "notes": "Mode karaoke full screen, menu panjang, chord lebih cepat."
 }
