@@ -1,9 +1,7 @@
 {
-  "versionName": "1.33.0",
-  "versionCode": 1797545643,
-  "releaseUrl": "https://github.com/zeen112/Auva-hybrid/releases/tag/v1.33.0",
-  "apkUrl": "https://github.com/zeen112/Auva-hybrid/releases/download/v1.33.0/app-dev-arm64-v8a-release.apk",
-  "apkSha256": "e11d6d585059e9ba0eb31134f2b44b7ac316491fa363d6c715b7ce46571f83ed",
-  "apkSize": 58623906,
-  "notes": "Karaoke: \u76f4\u63a5\u641c\u7d22\u5e76\u64ad\u653e YouTube Music \u4e0a\u7684\u5b98\u65b9 karaoke \u89c6\u9891\uff0c\u4e0d\u518d\u4f7f\u7528 center cancel \u5904\u7406\u3002\u6784\u5efa\u6e20\u9053\u62c6\u5206\u4e3a dev/prod\uff0c\u9ed8\u8ba4\u6784\u5efa dev\u3002"
+  "versionName": "1.31.0",
+  "versionCode": 1797422104,
+  "releaseUrl": "https://github.com/zeen112/Auva/releases/tag/v1.31.0",
+  "apkUrl": "https://github.com/zeen112/Auva/releases/download/v1.31.0/Auva-1.31.0_arm64-v8a.apk",
+  "notes": "Versi publik stabil terakhir."
 }
